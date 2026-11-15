@@ -19,8 +19,14 @@ League One, Rules 1 League Two, ... A competition picks its set through "Match D
 - No 8-, 16- or 32-bit layout holding 13, 35, 18 and 3 (and 20) together, near the competition's objects or
   anywhere, turned out to be the rules: every hit was a table of statistics or image data.
 
-## Next
+## Two careers diffed (15 November 2026)
 
-The screen's numbers are likely put together from rule entries (a kind and a value) of the nation's rule sets, not
-stored as one record. A second test career from the same file with one number changed (13 → 14) would allow a
-diff of the rule manager's lists between the two.
+A second career from the same file with the foreign limit at 14 instead of 13. The objects reachable from the
+competition (`db::COMP`, its game object), `GAME_RULE_GROUP_MANAGER` (two pointers deep, 4,429 and 5,263 objects) and
+the nation (`db::NATION`, three deep, 8,501 and 8,551) were read by the path that reaches them and compared: no place
+read 13 in one and 14 in the other but in people's records (generated anew in each career), a match engine record
+(`simatchshared::BASE_PLAYING_DATA`), strings' lengths and dates. The rules are not within those depths of those
+objects, or are not kept as the number shown.
+
+Left there: the remaining way is reading the game's code that builds the registration screen, which is beyond this
+editor's reach. Competition rules stay the Pre-Game Editor's, for new careers.
