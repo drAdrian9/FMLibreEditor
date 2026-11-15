@@ -96,6 +96,17 @@ enum Command {
         #[arg(long, default_value_t = 2000)]
         max: usize,
     },
+    /// List the objects of a class (by its RTTI name, e.g. db::PLAYING_HISTORY); with --holding, only those whose
+    /// first --span bytes hold one of these 8-byte values (e.g. a player's object or person block). Only reads memory.
+    Objects {
+        class: String,
+        #[arg(long, value_delimiter = ',')]
+        holding: Vec<String>,
+        #[arg(long, default_value = "0x400")]
+        span: String,
+        #[arg(long, default_value_t = 20)]
+        max: usize,
+    },
     /// List the competitions (db::COMP) whose name holds TEXT: address, names, nation, and the game's object for each.
     Comps {
         /// Words to look for in the competition's full or short name.
@@ -1314,6 +1325,12 @@ fn run(cli: Cli) -> Result<()> {
                 let _ = (addr, len, reads, seconds, max);
                 bail!("watch is for Windows only")
             }
+        }
+        Command::Objects { class, holding, span, max } => {
+            let modules = list_modules(&process).context("listing modules")?;
+            let holding = holding.iter().map(|a| resolve(a, &modules)).collect::<Result<Vec<_>>>()?;
+            let span = resolve(&span, &modules)?;
+            objects_of(&process, &modules, &class, &holding, span as usize, max)
         }
         Command::Comps { text } => {
             let modules = list_modules(&process).context("listing modules")?;
@@ -7357,6 +7374,51 @@ fn comps(process: &Process, modules: &[Module], text: &str) -> Result<()> {
         }
         let game = process.read_u64(at + 0xB0).unwrap_or(0);
         println!("  {at:#x}  {full} ({short})  game object {game:#x}");
+    }
+    Ok(())
+}
+
+/// The objects of `class`, optionally only those holding one of `holding` in their first `span` bytes.
+fn objects_of(
+    process: &Process,
+    modules: &[Module],
+    class: &str,
+    holding: &[u64],
+    span: usize,
+    max: usize,
+) -> Result<()> {
+    let plugin = find_module(modules, GAME_PLUGIN).with_context(|| format!("{GAME_PLUGIN} is not loaded"))?;
+    let vtables = class_vtables(process, plugin, class)?;
+    let objects: Vec<u64> = words_equal_to(process, 0x1_0000, 0x7FFF_FFFF_0000, &vtables)
+        .into_iter()
+        .map(|(at, _)| at)
+        .filter(|&at| !(plugin.base..plugin.end()).contains(&at))
+        .collect();
+    println!("{} object(s)", objects.len());
+    let mut shown = 0;
+    for at in objects {
+        if shown >= max {
+            break;
+        }
+        let offsets: Vec<String> = if holding.is_empty() {
+            Vec::new()
+        } else {
+            let Ok(bytes) = process.read_bytes(at, span) else { continue };
+            let found: Vec<String> = bytes
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, w)| holding.contains(&u64::from_le_bytes(**w)))
+                .map(|(i, _)| format!("+{:#x}", i * 8))
+                .collect();
+            if found.is_empty() {
+                continue;
+            }
+            found
+        };
+        shown += 1;
+        println!("  {at:#x} {}", offsets.join(" "));
     }
     Ok(())
 }
