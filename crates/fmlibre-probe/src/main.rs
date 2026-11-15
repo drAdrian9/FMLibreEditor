@@ -4,6 +4,9 @@
 //! Pass) and to map where the game keeps its data. Only `set` writes to the game, one
 //! field at a time, through the same checks as the app.
 
+#[cfg(windows)]
+mod watch;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -74,6 +77,24 @@ enum BridgeAction {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Attach as a debugger for a while and report every instruction that reads or writes ADDR (Windows only).
+    /// The game is not changed; the hardware breakpoint is taken off before detaching.
+    Watch {
+        /// The address to watch, aligned to --len.
+        addr: String,
+        /// How many bytes: 1, 2, 4 or 8.
+        #[arg(long, default_value_t = 4)]
+        len: u8,
+        /// Catch reads as well as writes.
+        #[arg(long)]
+        reads: bool,
+        /// How long to watch, in seconds.
+        #[arg(long, default_value_t = 20)]
+        seconds: u64,
+        /// Stop after this many hits.
+        #[arg(long, default_value_t = 2000)]
+        max: usize,
+    },
     /// List the competitions (db::COMP) whose name holds TEXT: address, names, nation, and the game's object for each.
     Comps {
         /// Words to look for in the competition's full or short name.
@@ -1278,6 +1299,20 @@ fn run(cli: Cli) -> Result<()> {
                 TieArg::Permit => (Tie::WorkPermit, TieUid::Nation(target)),
             };
             tie_change(&session, uid, Some(TieAction::Add { tie, target, rule }), restore)
+        }
+        Command::Watch { addr, len, reads, seconds, max } => {
+            #[cfg(windows)]
+            {
+                let modules = list_modules(&process).context("listing modules")?;
+                let address = resolve(&addr, &modules)?;
+                let access = if reads { watch::Access::ReadWrite } else { watch::Access::Write };
+                watch::watch(process.pid(), &process, &modules, address, len, access, seconds, max)
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (addr, len, reads, seconds, max);
+                bail!("watch is for Windows only")
+            }
         }
         Command::Comps { text } => {
             let modules = list_modules(&process).context("listing modules")?;
@@ -7307,7 +7342,11 @@ fn comps(process: &Process, modules: &[Module], text: &str) -> Result<()> {
         .collect();
     let wanted = fmlibre_core::fold(text);
     let name_at = |at: u64, offset: u64| {
-        process.read_u64(at + offset).ok().and_then(|ptr| fmlibre_core::read_fm_string(process, ptr)).unwrap_or_default()
+        process
+            .read_u64(at + offset)
+            .ok()
+            .and_then(|ptr| fmlibre_core::read_fm_string(process, ptr))
+            .unwrap_or_default()
     };
     println!("{} competitions", objects.len());
     for at in objects {
