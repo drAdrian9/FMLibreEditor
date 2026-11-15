@@ -30,3 +30,14 @@ objects, or are not kept as the number shown.
 
 Left there: the remaining way is reading the game's code that builds the registration screen, which is beyond this
 editor's reach. Competition rules stay the Pre-Game Editor's, for new careers.
+
+## Debugger attempt (2026-11-15)
+
+`fmlibre-probe watch` (hardware watchpoints, up to 4 addresses) works: writes to the in-game date were caught at
+game_plugin.dll+0x1674be7 and the game carried on. On the registration screen FM shows "Maximum of 14 foreign
+players" as a UTF-8 string assembled from pooled pieces ("Maximum of " + number + " foreign players"); the
+dll only holds "Maximum of [%number#1] foreign or naturalised players in ..." templates. Read watchpoints on the
+four pooled "Maximum of " copies caught nothing when the screen was reopened, only a constant stream of
+single-step exceptions at game_plugin.dll+0x82ea160 (identical registers every time, scrambled values, stack in
+the dll's protected sections .ecode/.xcode): the game's anti-tamper raising its own single steps, not our
+watchpoint. Stopped here: the rule lookup sits behind that protection.
