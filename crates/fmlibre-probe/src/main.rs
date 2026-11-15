@@ -80,8 +80,9 @@ enum Command {
     /// Attach as a debugger for a while and report every instruction that reads or writes ADDR (Windows only).
     /// The game is not changed; the hardware breakpoint is taken off before detaching.
     Watch {
-        /// The address to watch, aligned to --len.
-        addr: String,
+        /// The addresses to watch (1 to 4), each aligned to --len.
+        #[arg(num_args = 1..=4, required = true)]
+        addr: Vec<String>,
         /// How many bytes: 1, 2, 4 or 8.
         #[arg(long, default_value_t = 4)]
         len: u8,
@@ -1304,9 +1305,9 @@ fn run(cli: Cli) -> Result<()> {
             #[cfg(windows)]
             {
                 let modules = list_modules(&process).context("listing modules")?;
-                let address = resolve(&addr, &modules)?;
+                let addresses = addr.iter().map(|a| resolve(a, &modules)).collect::<Result<Vec<_>>>()?;
                 let access = if reads { watch::Access::ReadWrite } else { watch::Access::Write };
-                watch::watch(process.pid(), &process, &modules, address, len, access, seconds, max)
+                watch::watch(process.pid(), &process, &modules, &addresses, len, access, seconds, max)
             }
             #[cfg(not(windows))]
             {
