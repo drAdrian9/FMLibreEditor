@@ -4,6 +4,9 @@
 //! Pass) and to map where the game keeps its data. Only `set` writes to the game, one
 //! field at a time, through the same checks as the app.
 
+#[cfg(windows)]
+mod watch;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -74,6 +77,49 @@ enum BridgeAction {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Attach as a debugger for a while and report every instruction that reads or writes ADDR (Windows only).
+    /// The game is not changed; the hardware breakpoint is taken off before detaching.
+    Watch {
+        /// The addresses to watch (1 to 4), each aligned to --len.
+        #[arg(num_args = 1..=4, required = true)]
+        addr: Vec<String>,
+        /// How many bytes: 1, 2, 4 or 8.
+        #[arg(long, default_value_t = 4)]
+        len: u8,
+        /// Catch reads as well as writes.
+        #[arg(long)]
+        reads: bool,
+        /// How long to watch, in seconds.
+        #[arg(long, default_value_t = 20)]
+        seconds: u64,
+        /// Stop after this many hits.
+        #[arg(long, default_value_t = 2000)]
+        max: usize,
+    },
+    /// List the objects of a class (by its RTTI name, e.g. db::PLAYING_HISTORY); with --holding, only those whose
+    /// first --span bytes hold one of these 8-byte values (e.g. a player's object or person block). Only reads memory.
+    Objects {
+        class: String,
+        #[arg(long, value_delimiter = ',')]
+        holding: Vec<String>,
+        #[arg(long, default_value = "0x400")]
+        span: String,
+        #[arg(long, default_value_t = 20)]
+        max: usize,
+    },
+    /// List the competitions (db::COMP) whose name holds TEXT: address, names, nation, and the game's object for each.
+    Comps {
+        /// Words to look for in the competition's full or short name.
+        text: String,
+    },
+    /// Show a player's statistics this season, a line per competition.
+    Season {
+        /// The player's unique ID.
+        uid: u32,
+        /// Also list every competition the game keeps statistics for.
+        #[arg(long)]
+        competitions: bool,
+    },
     /// Show the process, storefront, modules and the layout of the game plugin (default).
     Info,
     /// Run the checks the editor makes before it writes, and show what each found.
@@ -615,6 +661,15 @@ enum Command {
         rule: Option<u8>,
         #[command(flatten)]
         restore: RestoreArgs,
+    },
+    /// The squad advice the app's Advisor gives for a club: its places, and the players suggested for each with how
+    /// likely they are to come. Reads only.
+    Advice {
+        /// The club's UID; the club the human manager runs when left out.
+        club: Option<u32>,
+        /// Every suggestion, not only those likely to come.
+        #[arg(long)]
+        all: bool,
     },
     /// Swap two players between their clubs in the running game.
     Swap {
@@ -1479,6 +1534,34 @@ fn run(cli: Cli) -> Result<()> {
             };
             tie_change(&session, uid, Some(TieAction::Add { tie, target, rule }), restore)
         }
+        Command::Watch { addr, len, reads, seconds, max } => {
+            #[cfg(windows)]
+            {
+                let modules = list_modules(&process).context("listing modules")?;
+                let addresses = addr.iter().map(|a| resolve(a, &modules)).collect::<Result<Vec<_>>>()?;
+                let access = if reads { watch::Access::ReadWrite } else { watch::Access::Write };
+                watch::watch(process.pid(), &process, &modules, &addresses, len, access, seconds, max)
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (addr, len, reads, seconds, max);
+                bail!("watch is for Windows only")
+            }
+        }
+        Command::Objects { class, holding, span, max } => {
+            let modules = list_modules(&process).context("listing modules")?;
+            let holding = holding.iter().map(|a| resolve(a, &modules)).collect::<Result<Vec<_>>>()?;
+            let span = resolve(&span, &modules)?;
+            objects_of(&process, &modules, &class, &holding, span as usize, max)
+        }
+        Command::Comps { text } => {
+            let modules = list_modules(&process).context("listing modules")?;
+            comps(&process, &modules, &text)
+        }
+        Command::Season { uid, competitions } => {
+            season(&Session::connect(process, ArraySource::ProfileFirst)?, uid, competitions)
+        }
+        Command::Advice { club, all } => advice(&connect(process, ArraySource::ProfileFirst)?, club, !all),
         Command::Swap { uid, other, restore } => {
             swap_players(&connect(process, ArraySource::ProfileFirst)?, uid, other, restore)
         }
@@ -3933,6 +4016,7 @@ impl PlayerFilterArgs {
             loan_listed: self.loan_listed,
             women: (self.women || self.men).then_some(self.women),
             attributes,
+            ..PlayerFilter::default()
         };
         let by = match self.sort.as_deref() {
             None => return Ok((filter, None)),
@@ -6330,7 +6414,12 @@ fn scout(
         let tactics = session.club_tactics(club, &players)?;
         println!("\n{} tactic(s) in {:.1} s", tactics.len(), started.elapsed().as_secs_f64());
         for (i, tactic) in tactics.iter().enumerate() {
-            println!("tactic {i} (style {}, {} copies)", tactic.style.as_deref().unwrap_or("?"), tactic.copies);
+            println!(
+                "tactic {i} (style {}, {} copies, block {:#x})",
+                tactic.style.as_deref().unwrap_or("?"),
+                tactic.copies,
+                tactic.block
+            );
             for s in &tactic.slots {
                 println!(
                     "  {:>2}  {:<5} {:<5} {:<5} {}",
@@ -8560,6 +8649,91 @@ mod tests {
     }
 }
 
+/// Prints the Advisor's advice for `club`, or the human manager's: each place, how badly it wants someone, and the
+/// players suggested with how likely they are to come and why; `strict` keeps to those likely to.
+fn advice(session: &Session, club: Option<u32>, strict: bool) -> Result<()> {
+    use fmlibre_core::{AdviceOptions, ClubIndex, INTEREST_POOL, PlayerIndex, StaffIndex, advise, refine};
+    let players = PlayerIndex::new(session.players()?);
+    let staff = StaffIndex::new(session.staff()?);
+    let clubs = ClubIndex::new(session.clubs()?);
+    let human: Vec<u32> = staff.iter().filter(|s| s.is_human).filter_map(|s| s.club_uid).collect();
+    let uid = club.or_else(|| human.first().copied()).ok_or_else(|| anyhow::anyhow!("the save names no human club"))?;
+    let summary = clubs.get(uid).ok_or_else(|| anyhow::anyhow!("no club with UID {uid}"))?;
+    let squad: Vec<u32> = players.iter().filter(|p| p.club_uid == Some(uid)).map(|p| p.uid).collect();
+    let options = AdviceOptions { interested: strict, ..AdviceOptions::default() };
+    let wide = AdviceOptions {
+        per_role: if strict { options.per_role * INTEREST_POOL } else { options.per_role },
+        ..options.clone()
+    };
+    let mut advice = advise(summary, &squad, None, &players, &staff, &clubs, &human, session.game_date(), &wide);
+    advice.finances = session.club_details(summary).ok().flatten().and_then(|details| details.finances);
+    refine(&mut advice, |player| session.player_details(player).ok().flatten(), &options);
+    // The eleven by role fit for the tactic the manager plays.
+    if let Ok(tactics) = session.club_tactics(summary, &players)
+        && let Some(tactic) = tactics.first()
+    {
+        let places: Vec<fmlibre_core::TacticPlace> = tactic
+            .slots
+            .iter()
+            .filter_map(|slot| {
+                let position = slot.position.or_else(|| (slot.index == 0).then_some("gk")).or_else(|| {
+                    let player = players.get(slot.player?)?;
+                    let best = (0..fmlibre_core::POSITIONS.len())
+                        .filter(|&i| fmlibre_core::POSITIONS[i] != "sw")
+                        .max_by_key(|&i| player.position_ratings[i])?;
+                    Some(fmlibre_core::POSITIONS[best])
+                })?;
+                Some((position, slot.in_possession, slot.out_of_possession))
+            })
+            .collect();
+        let members: Vec<&fmlibre_core::PlayerSummary> = squad.iter().filter_map(|&uid| players.get(uid)).collect();
+        println!("eleven by role fit ({} places):", places.len());
+        for place in fmlibre_core::tactic_eleven(&members, &places) {
+            let best: Vec<String> = place.best.iter().map(|f| format!("{} {}", f.player.name, f.fit)).collect();
+            println!(
+                "  {:>4} {:<5} {:<5}  {:<24} {:>3}   best: {}",
+                place.position,
+                place.in_possession.unwrap_or("?"),
+                place.out_of_possession.unwrap_or("?"),
+                place.picked.as_ref().map_or("-".to_owned(), |f| f.player.name.clone()),
+                place.picked.as_ref().map_or(0, |f| f.fit),
+                best.join(", ")
+            );
+        }
+    }
+    println!(
+        "{} (reputation {}): {} players, best XI level {}",
+        summary.name,
+        summary.reputation.unwrap_or(0),
+        advice.squad_size,
+        advice.level
+    );
+    for role in &advice.roles {
+        println!(
+            "\n{:>4}  {:?}, best {}, wanting CA {}+: {} suggested",
+            role.key,
+            role.need,
+            role.best_ability.map_or("-".to_owned(), |ca| ca.to_string()),
+            role.target_ability,
+            role.candidates.len()
+        );
+        for c in &role.candidates {
+            println!(
+                "      {:<26} {:>3} CA {:>3} rep {:>5}  {:<24} {:?}  + {:?}  - {:?}",
+                c.player.name,
+                c.player.age.unwrap_or(0),
+                c.player.current_ability,
+                c.player.reputation,
+                c.player.club.as_deref().unwrap_or("(free agent)"),
+                c.interest,
+                c.pros,
+                c.cons
+            );
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod cohesion_tests {
     use super::*;
@@ -8606,4 +8780,137 @@ mod cohesion_tests {
         assert_eq!(most_named(&BTreeMap::from([(7, 2), (5, 2)])), Some((5, 2)));
         assert_eq!(most_named(&BTreeMap::new()), None);
     }
+}
+
+/// Prints a player's statistics this season, a line per competition.
+fn season(session: &Session, uid: u32, competitions: bool) -> Result<()> {
+    use fmlibre_core::{CompetitionKind, PlayerIndex, SeasonStats};
+    let index = PlayerIndex::new(session.players()?);
+    let player = index.get(uid).with_context(|| format!("no player with UID {uid}"))?;
+    let id = player.id.context("this build's layout does not place the players' ids")?;
+    let started = Instant::now();
+    let season = session.season().context("found no season statistics in this build")?;
+    println!(
+        "{} (UID {uid}, id {id}): read {} competitions' statistics in {:.1} s",
+        player.name,
+        season.competitions().len(),
+        started.elapsed().as_secs_f64()
+    );
+    if competitions {
+        for c in season.competitions() {
+            println!("    {} ({}): domestic {}, league {}", c.name, c.full_name, c.domestic, c.league);
+        }
+    }
+    if season.lines(id).is_empty() {
+        // Where the layout's id finds nothing, look for the u32 of his object that does: the place of the id.
+        let process = &session.process;
+        for offset in (0x200..0x480u64).step_by(4) {
+            let Ok(value) = process.read_u32(player.address + offset) else { continue };
+            let found = season.lines(value);
+            if !found.is_empty() {
+                println!("  his u32 at +{offset:#x} ({value}) names {} lines", found.len());
+            }
+        }
+    }
+    let mut all = SeasonStats::default();
+    for line in &season.lines(id) {
+        let s = &line.stats;
+        let team = line.team.as_ref().map_or("-", |team| team.name.as_str());
+        println!(
+            "  {:<28} {:<12} {:<18} {:>2} apps ({} sub) {:>4} min {} G {} A  xG {:.2} xA {:.2}  rating {:.2}",
+            line.competition,
+            format!("{:?}", line.kind),
+            team,
+            s.appearances,
+            s.substitute,
+            s.minutes,
+            s.goals,
+            s.assists,
+            s.expected_goals,
+            s.expected_assists,
+            f64::from(s.rating_tenths) / 10.0 / f64::from(s.rated.max(1)),
+        );
+        if line.kind != CompetitionKind::International {
+            all.add(s);
+        }
+    }
+    println!(
+        "  club competitions: {} apps, {} min, {} goals, {} assists",
+        all.appearances, all.minutes, all.goals, all.assists
+    );
+    Ok(())
+}
+
+/// Prints the competitions whose full or short name holds `text`.
+fn comps(process: &Process, modules: &[Module], text: &str) -> Result<()> {
+    let plugin = find_module(modules, GAME_PLUGIN).with_context(|| format!("{GAME_PLUGIN} is not loaded"))?;
+    let vtables = class_vtables(process, plugin, "db::COMP")?;
+    let objects: Vec<u64> = words_equal_to(process, 0x1_0000, 0x7FFF_FFFF_0000, &vtables)
+        .into_iter()
+        .map(|(at, _)| at)
+        .filter(|&at| !(plugin.base..plugin.end()).contains(&at))
+        .collect();
+    let wanted = fmlibre_core::fold(text);
+    let name_at = |at: u64, offset: u64| {
+        process
+            .read_u64(at + offset)
+            .ok()
+            .and_then(|ptr| fmlibre_core::read_fm_string(process, ptr))
+            .unwrap_or_default()
+    };
+    println!("{} competitions", objects.len());
+    for at in objects {
+        let (full, short) = (name_at(at, 0x40), name_at(at, 0x48));
+        if !fmlibre_core::fold(&full).contains(&wanted) && !fmlibre_core::fold(&short).contains(&wanted) {
+            continue;
+        }
+        let game = process.read_u64(at + 0xB0).unwrap_or(0);
+        println!("  {at:#x}  {full} ({short})  game object {game:#x}");
+    }
+    Ok(())
+}
+
+/// The objects of `class`, optionally only those holding one of `holding` in their first `span` bytes.
+fn objects_of(
+    process: &Process,
+    modules: &[Module],
+    class: &str,
+    holding: &[u64],
+    span: usize,
+    max: usize,
+) -> Result<()> {
+    let plugin = find_module(modules, GAME_PLUGIN).with_context(|| format!("{GAME_PLUGIN} is not loaded"))?;
+    let vtables = class_vtables(process, plugin, class)?;
+    let objects: Vec<u64> = words_equal_to(process, 0x1_0000, 0x7FFF_FFFF_0000, &vtables)
+        .into_iter()
+        .map(|(at, _)| at)
+        .filter(|&at| !(plugin.base..plugin.end()).contains(&at))
+        .collect();
+    println!("{} object(s)", objects.len());
+    let mut shown = 0;
+    for at in objects {
+        if shown >= max {
+            break;
+        }
+        let offsets: Vec<String> = if holding.is_empty() {
+            Vec::new()
+        } else {
+            let Ok(bytes) = process.read_bytes(at, span) else { continue };
+            let found: Vec<String> = bytes
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, w)| holding.contains(&u64::from_le_bytes(**w)))
+                .map(|(i, _)| format!("+{:#x}", i * 8))
+                .collect();
+            if found.is_empty() {
+                continue;
+            }
+            found
+        };
+        shown += 1;
+        println!("  {at:#x} {}", offsets.join(" "));
+    }
+    Ok(())
 }

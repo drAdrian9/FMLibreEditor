@@ -91,11 +91,14 @@ export function ScoutingBrowser({
   version,
   active,
   gameDate,
+  focus,
 }: {
   version: number;
   active: boolean;
   /** The in-game date, for the scout reports. */
   gameDate: FmDate | null;
+  /** A position to advise on, asked from elsewhere (the Advisor): picked, with its roles left to the advice. */
+  focus?: { position: string; inPossession?: string; outOfPossession?: string; nonce: number } | null;
 }) {
   const [saved] = useState(() => restored("scouting", readSaved));
   const [overview, setOverview] = useState<ScoutingOverview | null>(null);
@@ -118,6 +121,17 @@ export function ScoutingBrowser({
     similar,
     depthView,
   }));
+  useEffect(() => {
+    if (focus) {
+      setChosen((old) => ({
+        ...old,
+        position: focus.position,
+        inPossession: focus.inPossession ?? "",
+        outOfPossession: focus.outOfPossession ?? "",
+      }));
+      setTab("recommend");
+    }
+  }, [focus]);
 
   // The data version the club was read at; it is read again when the tab is shown after the data changed.
   const loadedVersion = useRef<number | null>(null);

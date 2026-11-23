@@ -3,6 +3,7 @@
 
 #![cfg(any(windows, target_os = "macos"))]
 
+mod advice;
 mod arranged;
 #[cfg(target_os = "macos")]
 pub mod bridge_setup;
@@ -56,6 +57,11 @@ mod transfer;
 mod tree;
 mod youth_intake;
 
+pub use advice::{
+    AdviceOptions, Candidate, ClubAdvice, Disposition, FORMATIONS, INTEREST_POOL, Interest, JADED, LOW_MORALE, Need,
+    Readiness, RoleAdvice, RoleFit, RoleMember, StaffAdvice, StaffPick, TIRED, TacticPlace, Tag, TeamChoice, UNSHARP,
+    XiPick, advise, best_eleven, home_nation, judge, refine, tactic_eleven,
+};
 pub use arranged::{Arranged, ArrangedPlan};
 pub use calibrate::{ArrayRef, EntityArrays, calibrate};
 pub use clauses::{
@@ -113,10 +119,15 @@ pub use scout_lists::{
     KIND_MOST, KindCount, OPPORTUNITY_KINDS, Opportunities, Opportunity, OpportunityKind, OpportunityRequest,
     POOL_MOST, Similar, SimilarPlayer, SimilarRequest, Starter, Why,
 };
+mod season;
 pub use scouting::{
     Buyer, ClubTactic, Fitting, LIKELY, Line, NOT_FOR_SALE, Phase, Purpose, ROLES, Reason, Role, SCOUT_POSITIONS,
-    ScoutError, ScoutOrder, ScoutPosition, ScoutRequest, Scouted, Side, Suggestion, TacticSlot, role, role_of_mask,
-    scout_position,
+    ScoutError, ScoutOrder, ScoutPosition, ScoutRequest, Scouted, Side, Suggestion, TacticSlot, measure_fit, role,
+    role_of_mask, scout_position,
+};
+pub use season::{
+    Competition as SeasonCompetition, CompetitionKind, PositionGroup, SeasonComparison, SeasonIndex, SeasonLine,
+    SeasonStats, SeasonTeam, read_season,
 };
 pub use session::{ArraySource, IGNORE_PROFILES, SaveVouched, Session, SessionError, find_game, profiles_ignored};
 pub use signing::NewContract;
@@ -129,7 +140,8 @@ pub use staff::{
     read_staff_details,
 };
 pub use staff_move::{
-    DIRECTOR_OF_FOOTBALL, Department, MANAGER, NewStaffContract, Post, STAFF_JOBS, StaffChange, StaffPlan, post_of,
+    DIRECTOR_OF_FOOTBALL, Department, MANAGER, NewStaffContract, Post, STAFF_JOBS, Severance, StaffChange, StaffPlan,
+    post_of,
 };
 pub use tactical_areas::area_options;
 pub use text::{fold, is_name_like, read_fm_string, read_name_entry};

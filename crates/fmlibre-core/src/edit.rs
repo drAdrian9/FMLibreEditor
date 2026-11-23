@@ -1494,6 +1494,7 @@ mod tests {
         let mut position_ratings = [1u8; 15];
         position_ratings[12] = 18; // ST
         let mut player = PlayerSummary {
+            id: None,
             uid: 1,
             name: "A".to_owned(),
             full_name: None,
@@ -1514,6 +1515,10 @@ mod tests {
             loan_listed: false,
             transfer_value: None,
             woman: None,
+            reputation: 0,
+            wage: None,
+            asking_price: None,
+            value: None,
             address: 0,
             shift: 0,
         };

@@ -75,6 +75,13 @@ function notesOf(change: LoggedChange): string[] {
   if (moved?.fee !== undefined) {
     notes.push(text.fee(formatMoney(moved.fee)));
   }
+  if (moved?.ending !== undefined) {
+    notes.push(
+      moved.ending.kind === "terminate"
+        ? text.terminated(formatMoney(moved.ending.paid))
+        : text.mutualEnd(formatMoney(moved.ending.paid)),
+    );
+  }
   if (moved?.arranged !== undefined) {
     notes.push(text.arranged(formatDate(dateFromNumber(moved.arranged))));
   }

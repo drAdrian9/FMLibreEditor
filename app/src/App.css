@@ -469,7 +469,8 @@ dd,
 .move-mode,
 .squad-teams,
 .change-session,
-.teams-switch {
+.teams-switch,
+.season-scopes {
   display: inline-flex;
   align-self: flex-start;
   overflow: hidden;
@@ -480,7 +481,8 @@ dd,
 .move-mode button,
 .squad-teams button,
 .change-session button,
-.teams-switch button {
+.teams-switch button,
+.season-scopes button {
   min-width: 40px;
   min-height: 26px;
   padding: 3px 10px;
@@ -496,14 +498,16 @@ dd,
 .move-mode button + button,
 .squad-teams button + button,
 .change-session button + button,
-.teams-switch button + button {
+.teams-switch button + button,
+.season-scopes button + button {
   border-left: 1px solid var(--border-strong);
 }
 
 .move-mode button:hover:not(:disabled, [aria-pressed="true"]),
 .squad-teams button:hover:not(:disabled, [aria-pressed="true"]),
 .change-session button:hover:not(:disabled, [aria-pressed="true"]),
-.teams-switch button:hover:not(:disabled, [aria-pressed="true"]) {
+.teams-switch button:hover:not(:disabled, [aria-pressed="true"]),
+.season-scopes button:hover:not(:disabled, [aria-pressed="true"]) {
   background: var(--hover);
   color: var(--text);
 }
@@ -511,7 +515,8 @@ dd,
 .move-mode button[aria-pressed="true"],
 .squad-teams button[aria-pressed="true"],
 .change-session button[aria-pressed="true"],
-.teams-switch button[aria-pressed="true"] {
+.teams-switch button[aria-pressed="true"],
+.season-scopes button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -519,7 +524,8 @@ dd,
 .move-mode button:focus-visible,
 .squad-teams button:focus-visible,
 .change-session button:focus-visible,
-.teams-switch button:focus-visible {
+.teams-switch button:focus-visible,
+.season-scopes button:focus-visible {
   outline-offset: -2px;
 }
 
@@ -7777,3 +7783,765 @@ kbd {
 .national-grid td.col-league {
   width: 18%;
 }
+
+
+/* Advisor */
+
+/* The view scrolls as a whole: the summary, the list of places and the tables of the one picked. */
+.players.advice {
+  overflow: auto;
+  padding-bottom: 18px;
+}
+
+.advice-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.advice-option.check {
+  cursor: pointer;
+}
+
+.advice-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-variant-numeric: tabular-nums;
+}
+
+.advice-summary small {
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.advice-tabs {
+  margin-bottom: 12px;
+  padding: 0;
+}
+
+/* The places (or jobs) on the left, the one picked on the right; one above the other in a narrow window. */
+.advice-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.advice-body.stale {
+  opacity: 0.6;
+}
+
+@media (max-width: 900px) {
+  .advice-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.advice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.advice-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  text-align: left;
+}
+
+.advice-item:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+
+.advice-item.picked {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.advice-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.advice-item-name {
+  font-weight: 750;
+}
+
+.advice-item-sub,
+.advice-item-facts {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.advice-item-facts {
+  display: flex;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* How badly a place wants someone, on FM's bands: short is the worst band, covered the best. */
+.need {
+  padding: 0 6px;
+  border-radius: 2px;
+  color: var(--on-tier);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.3px;
+  line-height: 17px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.need-short {
+  background: var(--tier-1);
+}
+
+.need-weak {
+  background: var(--tier-2);
+}
+
+.need-thin {
+  background: var(--tier-3);
+}
+
+.need-covered {
+  background: var(--tier-4);
+}
+
+.advice-detail {
+  min-width: 0;
+}
+
+.advice-detail h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.advice-detail h4 {
+  margin: 16px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.advice-detail .grid {
+  width: 100%;
+}
+
+.advice-detail .view-note {
+  margin: 0 0 6px;
+}
+
+.advice-grid .value {
+  font-size: 14px;
+}
+
+.advice-attr {
+  max-width: 7.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.advice-main {
+  color: var(--ok);
+  font-size: 10px;
+}
+
+.advice-gain {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.advice-gain.up {
+  color: var(--ok);
+  font-weight: 750;
+}
+
+.advice-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.advice-tag-freeAgent,
+.advice-tag-expiring {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.advice-tag-prospect {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+/* How likely a suggested player is to come: green when likely, amber when maybe. */
+.advice-interest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.interest-likely {
+  background: var(--tier-4);
+}
+
+.interest-maybe {
+  background: var(--tier-2);
+}
+
+.interest-unlikely {
+  background: var(--tier-1);
+}
+
+.advice-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 220px;
+}
+
+.advice-reason {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.advice-reason.pro {
+  color: var(--ok);
+}
+
+.advice-reason.con {
+  color: var(--danger);
+}
+
+.advice-reason.pro::before {
+  content: "+ ";
+}
+
+.advice-reason.con::before {
+  content: "− ";
+}
+
+/* Money in a filter range takes two columns: wide enough for rupiah's long amounts. */
+.filter-fields .filter-money-range {
+  grid-column: span 2;
+}
+
+/* Club Staff tab: the club's staff by department, one table each. */
+.club-staff {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.club-staff-group h3 {
+  margin: 0 0 6px;
+}
+
+.club-staff-group tbody tr {
+  cursor: pointer;
+}
+
+/* The Advisor's suggested signings, local and foreign apart: a small heading over each table. */
+.advice-group {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Make WonderKid beside Max attributes: the level picked, then the button. */
+.wonderkid-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wonderkid-level {
+  min-height: 28px;
+}
+
+/* The mass-edit presets: a line above the rows with the saved ones, Delete, and Save with a name. */
+.mass-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 10px;
+}
+
+.mass-preset-select {
+  min-width: 200px;
+  max-width: 100%;
+}
+
+.mass-preset-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mass-preset-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Quick search: a sentence turned into the player list's filters, above the filter bar. */
+.quick-search {
+  padding: 0 0 8px;
+}
+
+.quick-search-form {
+  display: flex;
+  gap: 8px;
+  max-width: 900px;
+}
+
+.quick-search-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-search-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.quick-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+/* The Advisor's best eleven: the formation picked, then the places laid out as on a pitch, the attack on top. */
+.advice-eleven {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.advice-eleven-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.eleven-pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 980px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.eleven-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  gap: 10px;
+}
+
+.eleven-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 170px;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+}
+
+.eleven-card:hover {
+  border-color: var(--border-strong);
+}
+
+.eleven-card.empty {
+  opacity: 0.6;
+}
+
+.eleven-pos {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.eleven-name {
+  overflow: hidden;
+  max-width: 100%;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eleven-facts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+/* The Advisor's readiness list: why each player is not fully ready, as chips. */
+.advice-readiness {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.readiness-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.readiness-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.readiness-chip.bad {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.readiness-chip.warn {
+  border-color: var(--pending);
+  color: var(--pending);
+}
+
+/* The Scouting tab with the Advisor in it: the switch between the two on top, each one below it. */
+.workspace.scout-hub {
+  flex-direction: column;
+}
+
+.hub-switch {
+  flex: none;
+  margin: 8px 18px 0;
+}
+
+.hub-views {
+  flex: 1;
+}
+
+/* Find in Scouting, beside a place's name in the Advisor. */
+.advice-scout {
+  margin-left: 10px;
+  padding: 2px 10px;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+/* The role fits of the manager's own tactic, under the eleven. */
+.role-fits {
+  max-width: 1100px;
+  margin-top: 16px;
+}
+
+.fit-chip {
+  min-height: 0;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.link-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 750;
+  text-align: left;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/* Player season */
+
+/* The panel of a player's Profile tab: its groups keep the room between them they have in the body itself. */
+.profile-panel > * + * {
+  margin-top: 22px;
+}
+
+/* The Season tab: the switch, the figures, the groups, a note on the percentiles and the table of competitions. Its
+   width decides how many figures and groups share a row. */
+.season-tab {
+  display: grid;
+  gap: 18px;
+  container-type: inline-size;
+}
+
+.season-tab > p {
+  margin: 0;
+}
+
+.season-scopes {
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.season-scopes button {
+  padding: 4px 12px;
+  font-size: 13px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* The figures at the top, as the almanac sets a season's line: a label in small capitals over a large figure and a
+   note, four to a row, parted by hairlines. */
+.season-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--border);
+  background: var(--border);
+}
+
+.season-figure {
+  min-width: 0;
+  padding: 8px 10px 9px;
+  background: var(--panel);
+}
+
+.season-figure dt {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-stretch: 88%;
+  font-weight: 750;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.season-figure dd {
+  margin: 2px 0 0;
+}
+
+.season-figure-value {
+  display: block;
+  font-size: 22px;
+  font-stretch: 85%;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.season-figure-note {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The cards in the Cards figure, in the colours they are on the pitch. */
+.season-card {
+  display: inline-block;
+  width: 10px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 1px;
+  vertical-align: -1px;
+}
+
+.season-card.yellow {
+  background: #f2c200;
+}
+
+.season-card.red {
+  margin-left: 14px;
+  background: #d7263d;
+}
+
+/* The groups, two to a row. */
+.season-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+  align-items: start;
+}
+
+/* A group's rows, as the profile's label and value rows: the name, the season's figure, the value per 90 or the rate,
+   and the percentile. */
+.season-metrics {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.season-metrics tr {
+  border-bottom: 1px solid var(--border);
+}
+
+.season-metrics tbody tr:nth-child(even) {
+  background: var(--zebra);
+}
+
+.season-metrics :is(th, td) {
+  height: 27px;
+  padding: 2px 4px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.season-metrics th {
+  width: 100%;
+  color: var(--muted);
+  text-align: left;
+  white-space: normal;
+}
+
+.season-measure {
+  font-weight: 750;
+}
+
+.season-lower {
+  margin-left: 4px;
+  color: var(--muted);
+  cursor: help;
+}
+
+/* A percentile: a bar in the band of FM's ratings it falls in, and the number. */
+.season-percentile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.season-percentile-track {
+  width: 56px;
+  height: 6px;
+  background: var(--border);
+}
+
+.season-percentile-fill {
+  display: block;
+  height: 100%;
+}
+
+.season-percentile-value {
+  min-width: 22px;
+  font-stretch: 85%;
+  font-weight: 800;
+}
+
+.season-percentile-fill.tier-1 {
+  background: var(--tier-1);
+}
+
+.season-percentile-fill.tier-2 {
+  background: var(--tier-2);
+}
+
+.season-percentile-fill.tier-3 {
+  background: var(--tier-3);
+}
+
+.season-percentile-fill.tier-4 {
+  background: var(--tier-4);
+}
+
+.season-percentile-value.tier-1 {
+  color: var(--tier-1);
+}
+
+.season-percentile-value.tier-2 {
+  color: var(--tier-2);
+}
+
+.season-percentile-value.tier-3 {
+  color: var(--tier-3);
+}
+
+.season-percentile-value.tier-4 {
+  color: var(--tier-4);
+}
+
+/* The table of competitions: read, not picked, and the team under each competition's name. */
+.season-table-wrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+}
+
+.season-grid tbody tr {
+  cursor: default;
+}
+
+.season-grid :is(th, td) {
+  padding: 6px 7px;
+}
+
+.season-competition {
+  font-weight: 700;
+}
+
+.season-grid td .sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* In a profile too narrow for four figures and two groups to a row: two figures, and the groups one under another. */
+@container (max-width: 640px) {
+  .season-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .season-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

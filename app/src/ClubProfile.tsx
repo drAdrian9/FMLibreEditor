@@ -95,7 +95,7 @@ export function ClubProfile({ club, version, tab, onTab, onClose }: ClubProfileP
         </div>
       }
       tabs={details && <ClubTabs tab={shown} base={base} locked={locked} onSelect={onTab} />}
-      wide={details !== undefined && shown === "squad"}
+      wide={details !== undefined && shown !== "overview"}
       loaded={loaded}
       onClose={onClose}
       editing={editing}

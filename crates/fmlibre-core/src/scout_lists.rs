@@ -746,6 +746,11 @@ mod tests {
             loan_listed: false,
             transfer_value: None,
             woman: None,
+            id: None,
+            reputation: 0,
+            wage: None,
+            asking_price: None,
+            value: None,
             address: 0,
             shift: 0,
         }

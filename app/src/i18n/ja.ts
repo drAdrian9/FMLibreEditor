@@ -10,7 +10,7 @@
 // Japanese has no plural, and counts take a counter word after the number ("選手3人", "12クラブ", "3件の変更").
 
 import type { Concern, Entity, ExportEntity, OpportunityKind } from "../types";
-import type { ErrorTexts, Strings } from "./en";
+import { withEnglish, type ErrorTexts, type Strings } from "./en";
 import { fieldName } from "./fieldNames";
 import { reasonText } from "./reasons";
 import { REASONS_JA } from "./reasons/ja";
@@ -389,7 +389,7 @@ const TRAIT_NAMES_JA: readonly string[] = [
   "足元でボールを扱う"
 ];
 
-export const ja: Strings = {
+export const ja: Strings = withEnglish({
   attributes: {
     // Technical
     corners: "コーナーキック",
@@ -3081,4 +3081,4 @@ export const ja: Strings = {
   },
 
   errors,
-};
+});

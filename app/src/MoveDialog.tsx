@@ -26,6 +26,7 @@ import { Ability } from "./Ability";
 import { call } from "./api";
 import {
   arrangeTransfer,
+  clubSquads,
   dateFromNumber,
   isoFromNumber,
   movePlayer,
@@ -46,6 +47,7 @@ import {
   clubListText,
   fieldLabel,
   jobLabel,
+  teamLabel,
   moveText as text,
   positionLabel,
   profileText,
@@ -66,6 +68,7 @@ import {
 import { ReputationMeter } from "./ProfileParts";
 import type {
   ArrangedPreview,
+  ClubTeam,
   ClubPage,
   ClubSummary,
   Contract,
@@ -220,7 +223,8 @@ const planKey = (
   fee: number | undefined,
   release: number | undefined,
   job?: number,
-) => `${club}:${terms.wage ?? ""}:${terms.expires ?? ""}:${fee ?? ""}:${release ?? ""}:${job ?? ""}`;
+  team?: number,
+) => `${club}:${terms.wage ?? ""}:${terms.expires ?? ""}:${fee ?? ""}:${release ?? ""}:${job ?? ""}:${team ?? ""}`;
 
 /** A player the club can release, as one line of the list to pick from: his name, his ability, and what speaks against. */
 const makerLabel = (row: RoomMaker) =>
@@ -546,6 +550,10 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const [job, setJob] = useState<number | null>(ownJob);
   // The jobs the editor gives, once the app has said which.
   const [jobs, setJobs] = useState<number[] | null>(null);
+  // For one signed, the club's team he works for (0 the senior team; an academy's, by its place in the club's list),
+  // and the club's teams to choose from: the senior team and those with an age limit.
+  const [staffTeam, setStaffTeam] = useState(0);
+  const [teams, setTeams] = useState<ClubTeam[] | null>(null);
 
   useModal(dialog, !moving, onClose);
 
@@ -580,6 +588,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const askedJob = staff && job !== null && job !== ownJob ? job : undefined;
   const needsJob = staff && signing && job === null;
   const staffTerms = staff && signing ? terms : undefined;
+  const askedTeam = staff && signing && staffTeam !== 0 ? staffTeam : undefined;
 
   const swap = mode === "swap";
   const arrange = mode === "arrange";
@@ -607,7 +616,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
         ? arrangeKey(club.uid, terms, fee)
         : null
       : club !== null && valid && !needsJob && (fullClub === null || release !== undefined)
-      ? planKey(club.uid, terms, fee, release, askedJob)
+      ? planKey(club.uid, terms, fee, release, askedJob, askedTeam)
       : null;
   const outcome = key !== null && planned?.key === key ? planned.outcome : null;
   const planMade = outcome !== null && ("preview" in outcome || "arranged" in outcome);
@@ -623,7 +632,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
         arrange
           ? arrangeTransfer(player.uid, club.uid, terms, fee)
           : staff
-            ? moveStaff(player.uid, club.uid, askedJob, staffTerms)
+            ? moveStaff(player.uid, club.uid, askedJob, staffTerms, askedTeam)
             : movePlayer(player.uid, club.uid, terms, fee, release));
 
   // The clubs on show. Until the search has answered for what is typed they are the last ones: Enter leaves them alone.
@@ -691,12 +700,12 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
     const asked = termsOf(wage, expires);
     const answer = (result: Planned["outcome"]) => {
       if (!cancelled) {
-        setPlanned({ key: planKey(club.uid, asked, fee, release, askedJob), outcome: result });
+        setPlanned({ key: planKey(club.uid, asked, fee, release, askedJob, askedTeam), outcome: result });
       }
     };
     const timer = setTimeout(() => {
       (staff
-        ? planStaffMove(player.uid, club.uid, askedJob, signing ? asked : undefined)
+        ? planStaffMove(player.uid, club.uid, askedJob, signing ? asked : undefined, askedTeam)
         : planClubMove(player.uid, club.uid, asked, fee, release)
       ).then(
         (made) => answer({ preview: made }),
@@ -712,7 +721,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [swap, arrange, staff, signing, player.uid, club, valid, needsJob, askedJob, wage, expires, fee, release, waitingForLeaver, replans]);
+  }, [swap, arrange, staff, signing, player.uid, club, valid, needsJob, askedJob, askedTeam, wage, expires, fee, release, waitingForLeaver, replans]);
 
   // The same for a transfer arranged for the game, which has no room to make: the plan is asked again only for a
   // change of the club, the terms or the fee.
@@ -738,6 +747,24 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
       clearTimeout(timer);
     };
   }, [arrange, player.uid, club, valid, wage, expires, fee, replans]);
+
+  // The teams of the club picked, for one signed: read again for each club, the senior team picked again meanwhile.
+  const pickedClub = club?.uid ?? null;
+  useEffect(() => {
+    setStaffTeam(0);
+    setTeams(null);
+    if (!staff || !signing || pickedClub === null) {
+      return;
+    }
+    let cancelled = false;
+    clubSquads(pickedClub).then(
+      (found) => !cancelled && setTeams(found.filter((t) => t.index === 0 || t.ageLimit !== null)),
+      () => !cancelled && setTeams([]),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [staff, signing, pickedClub]);
 
   // The players a club with a full squad list can release, asked once the plan found it full, and again after a move
   // the game refused.
@@ -1216,6 +1243,25 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                     ))}
                   </select>
                 </div>
+                {signing && teams !== null && teams.length > 1 && (
+                  <div className="move-term">
+                    <label htmlFor={id("team")}>{text.staffTeam}</label>
+                    <select
+                      id={id("team")}
+                      className="move-input"
+                      value={staffTeam}
+                      disabled={moving}
+                      onChange={(e) => setStaffTeam(Number(e.currentTarget.value))}
+                    >
+                      {teams.map((t) => (
+                        <option key={t.index} value={t.index}>
+                          {teamLabel({ index: t.index, kind: t.kind, ageLimit: t.ageLimit })}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="move-note">{text.staffTeamHint}</p>
+                  </div>
+                )}
               </div>
             </section>
           )}

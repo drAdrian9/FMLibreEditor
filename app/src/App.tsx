@@ -9,6 +9,7 @@ import { CommandPalette, Keys, SearchIcon, type Command, type Found, type FoundK
 import { CompatibilityNotice } from "./CompatibilityNotice";
 import { CopyDiagnostics } from "./CopyDiagnostics";
 import { forgetFieldTables } from "./fieldTables";
+import { currencyForSave } from "./currency";
 import { describeError, describeGame, formatDate } from "./format";
 import { FrozenNotice } from "./FrozenNotice";
 import { GraphicsStatus } from "./GraphicsStatus";
@@ -30,9 +31,9 @@ import type { ListRequest } from "./ListBrowser";
 import { PlayerBrowser } from "./PlayerBrowser";
 import { restored, useSnapshot } from "./restore";
 import { SaveChangedNotice, useSaveChanged } from "./SaveChangedNotice";
-import { ScoutingBrowser } from "./ScoutingBrowser";
 import { MyClub } from "./MyClub";
 import { matches, SHORTCUTS, viewShortcut, withShortcut } from "./shortcuts";
+import { ScoutHub } from "./ScoutHub";
 import { StaffBrowser } from "./StaffBrowser";
 import { StarRequest, useStarRequest } from "./StarRequest";
 import { readTeams, TeamsSwitch, type Teams } from "./TeamsSwitch";
@@ -96,7 +97,8 @@ function focusListSearch(): void {
 }
 
 /** The view the window was in before the language was switched; the first one when there was no such switch. */
-const readView = (value: unknown): View => VIEWS.find(({ id }) => id === value)?.id ?? "home";
+const readView = (value: unknown): View =>
+  value === "advice" ? "scouting" : (VIEWS.find(({ id }) => id === value)?.id ?? "home");
 
 /** The app's mark, as on its icon: FML over FM's four bands. */
 function BrandMark() {
@@ -185,6 +187,10 @@ function App() {
       void reloadLog();
       setRefrozen(again ?? null);
       setDataVersion((v) => v + 1);
+      // Money in the currency of the managed club's country, unless the user chose one.
+      void call<string | null>("human_club_nation")
+        .then(currencyForSave)
+        .catch(() => {});
     });
 
   const reload = () =>
@@ -580,7 +586,7 @@ function App() {
                   active={view === "clubs" && teams === "nationals"}
                   scope={teamsSwitch}
                 />
-                <ScoutingBrowser version={dataVersion} active={view === "scouting"} gameDate={connection.gameDate} />
+                <ScoutHub version={dataVersion} active={view === "scouting"} gameDate={connection.gameDate} />
                 {view === "changes" && (
                   <ChangesView
                     log={log}

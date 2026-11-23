@@ -724,6 +724,9 @@ pub struct ClubTactic {
     pub slots: Vec<TacticSlot>,
     /// How many of the game's copies hold it: the one most copies hold is the tactic in use.
     pub copies: usize,
+    /// Where the first copy found is, for reading what is not decoded yet (team instructions).
+    #[serde(skip)]
+    pub block: u64,
 }
 
 impl Session {
@@ -809,7 +812,7 @@ impl Session {
                     }
                 })
                 .collect();
-            tactics.push((key, eleven, ClubTactic { style, slots, copies: 1 }));
+            tactics.push((key, eleven, ClubTactic { style, slots, copies: 1, block }));
         }
         if tactics.is_empty() {
             return Err(ScoutError::NoTactic { club: club.uid });
@@ -1106,6 +1109,20 @@ impl Measure {
         let fit = ((both - 5.0) / 12.0 * 100.0 * position_factor(rating)).round().clamp(0.0, 100.0) as u8;
         Some(Measured { fit, ip, oop, rating })
     }
+}
+
+/// How `player` measures up to `position` (a key of [`SCOUT_POSITIONS`]) in the roles given by key, or, for a phase
+/// with none, in the role of the position that suits him best: the scouting's own measure, for a squad's player as for
+/// one it recommends. None for a position or role it does not know.
+pub fn measure_fit(player: &PlayerSummary, position: &str, ip: Option<&str>, oop: Option<&str>) -> Option<Fitting> {
+    let request = ScoutRequest {
+        position: position.to_owned(),
+        in_possession: ip.map(str::to_owned),
+        out_of_possession: oop.map(str::to_owned),
+        ..ScoutRequest::default()
+    };
+    let measure = Measure::new(&request).ok()?;
+    measure.of(player).map(|m| fitting(player, m))
 }
 
 pub(crate) fn fitting(player: &PlayerSummary, m: Measured) -> Fitting {

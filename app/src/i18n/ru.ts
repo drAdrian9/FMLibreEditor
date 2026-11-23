@@ -6,7 +6,7 @@
 // like 5); `plural` picks one. Where a count would have to change its case, the sentences put it after a colon instead.
 
 import type { Concern, Entity, OpportunityKind } from "../types";
-import type { ErrorTexts, Strings } from "./en";
+import { withEnglish, type ErrorTexts, type Strings } from "./en";
 import { fieldName } from "./fieldNames";
 import { reasonText } from "./reasons";
 import { REASONS_RU } from "./reasons/ru";
@@ -433,7 +433,7 @@ const TRAIT_NAMES_RU: readonly string[] = [
   "Играет ногами",
 ];
 
-export const ru: Strings = {
+export const ru: Strings = withEnglish({
   attributes: {
     // Technical
     corners: "Угловые",
@@ -3096,4 +3096,4 @@ export const ru: Strings = {
   },
 
   errors,
-};
+});

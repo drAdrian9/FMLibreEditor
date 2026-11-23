@@ -16,7 +16,7 @@ import type {
   StaffSort,
   Storefront,
 } from "../types";
-import type { Strings } from "./en";
+import { withEnglish, type Strings } from "./en";
 import { fieldName } from "./fieldNames";
 import { reasonText } from "./reasons";
 import { REASONS_ZH_CN } from "./reasons/zh-CN";
@@ -400,7 +400,7 @@ const TRAIT_NAMES_ZH: readonly string[] = [
   "用脚处理球"
 ];
 
-export const zhCN: Strings = {
+export const zhCN: Strings = withEnglish({
   attributes: {
     // Technical
     corners: "角球",
@@ -3461,6 +3461,6 @@ export const zhCN: Strings = {
   },
 
   errors,
-};
+});
 
 /** What a dictionary has to provide. */
