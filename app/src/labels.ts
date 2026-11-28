@@ -13,6 +13,7 @@
 import { formatNumber } from "./format";
 import { intlLocale, strings } from "./i18n";
 import type { Strings } from "./i18n/en";
+import { ruleFieldLabel } from "./squadRules";
 import type { CaptainRole, City, EditEntity, Nation } from "./types";
 
 export const ATTRIBUTE_LABELS = strings.attributes;
@@ -137,6 +138,8 @@ export const leaguePrizesText = strings.leaguePrizes;
 export const sponsorshipsText = strings.sponsorships;
 /** The Clubs tab's national teams: the list, the profile of a national team and why there may be none. */
 export const nationalText = strings.national;
+/** The Competitions tab: the competitions with squad rules, and the rules of the one picked, season by season. */
+export const competitionsText = strings.competitions;
 
 /**
  * The app around the lists: the sidebar (and the note at its foot, which depends on the connection, see
@@ -231,14 +234,20 @@ export interface TeamId {
   index: number;
   kind?: number;
   ageLimit?: number | null;
+  /** For a linked team (see `ClubTeam`), the name of the club it belongs to. */
+  linkedClub?: string | null;
 }
 
 /**
  * The name of a club's team as its squad screen shows it: the first team, a team by its age limit ("U21"), a B team,
  * and any other by its place in the club's list ("Team 3"). Where only the place is known, as in the Changes view, a
- * team other than the first is named by it alone.
+ * team other than the first is named by it alone. A linked team goes by its club's name ("FC Nürnberg II"), with the
+ * team's own after it where it is not that club's first.
  */
-export function teamLabel({ index, kind, ageLimit }: TeamId): string {
+export function teamLabel({ index, kind, ageLimit, linkedClub }: TeamId): string {
+  if (linkedClub) {
+    return index === 0 ? linkedClub : `${linkedClub} · ${teamLabel({ index, kind, ageLimit })}`;
+  }
   if (index === 0) {
     return squadText.teams.first;
   }
@@ -301,6 +310,9 @@ export function fieldLabel(entity: EditEntity, key: string): string {
       const place = Number(key.split(".")[2]);
       return name === "place" && Number.isInteger(place) ? strings.leaguePrizes.placeField(place) : key;
     }
+    case "rule":
+      // A competition's squad rule: `rule.current.all_foreign_players_in_squad`.
+      return entity === "competition" ? ruleFieldLabel(key) : key;
     case "team": {
       // A national team's other teams: "team.10.reputation" is the reputation of its under-21s.
       const kind = Number(name);
@@ -317,6 +329,12 @@ export const scoutingText = strings.scouting;
 
 /** "My club", the page the app opens on (see `MyClub`). */
 export const homeText = strings.home;
+
+/** Recipes: ready-made sets of changes to one player or one club (see `RecipeMenu`). */
+export const recipeText = strings.recipes;
+
+/** A player's development: the Development tab of his profile, the note under his abilities, a squad's changes. */
+export const progressText = strings.progress;
 
 /** The command palette and the keyboard shortcuts (see `CommandPalette` and `shortcuts.ts`). */
 export const paletteText = strings.palette;

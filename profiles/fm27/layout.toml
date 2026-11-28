@@ -527,6 +527,12 @@ director_of_football = 0x148
 # Canada. Each of those plays in another nation's leagues, which 0xD8 names (England, the Republic of Ireland,
 # Switzerland, the United States); every other club has the same nation at both.
 nation = 0xE8
+# The teams the club runs that belong to other clubs (#254, found by xyypt21): a list of team pointers like `teams`.
+# The game keeps a B team as a club of its own, and its parent lists that club's senior team here: 1. FC Nürnberg lists
+# 1. FC Nürnberg II's, Real Madrid C.F. those of Real Madrid Castilla C.F. and Real Madrid C.F. C. Read on Game Pass
+# 0.9.2562.0 (probe `linked-teams`): 731 of 29,737 clubs hold one to three, 814 in all, each a team in the list of
+# teams of another club: its senior team (812) or its under-19s (2). No club that is listed lists one itself.
+linked_teams = 0x30
 
 # A club's stadium (db::STADIUM, 0xC0 bytes), which its senior team points at. Read on the Game Pass build with
 # Manchester United's Old Trafford: capacity 74,879, all of it seated, 74,310 in use, room to grow to 95,285; and
@@ -569,6 +575,9 @@ youth_recruitment = 0x12D
 
 # Only clubs in the leagues being played have the full finance record; the others
 # use a smaller class, so readers check that these values look sane before use.
+# The full record is a db::CLUB_FINANCE (386 on the Game Pass save of 4 August 2027), the smaller one a
+# db::CLUB_FINANCE_BASE (33,790). Read with corporate facilities misplaced at 0x8B1 on Game Pass 0.9.2562.0, 10 of the
+# smaller records looked real, values read past their end; so a build without a profile reads only records of `class`.
 [club_finance]
 balance = 0x0C            # i32 pounds
 transfer_budget = 0x7C4   # i32 pounds
@@ -576,6 +585,7 @@ total_wage_budget = 0x808 # i32 pounds per week
 wage_budget = 0x814       # i32 pounds per week, the spending wage budget
 ticket_price = 0x864      # f32 pounds, average match ticket
 corporate = 0x8A9         # u8 1..20, corporate facilities
+class = "db::CLUB_FINANCE"
 
 [nation]
 uid = 0x0C                # u32 (Argentina: 1649, as graphics packs map its flag)
@@ -754,3 +764,79 @@ assists = 0x9A            # u8
 yellow_cards = 0x9F       # u8
 red_cards = 0xA0          # u8
 player_of_the_match = 0xA1 # u8
+
+# A loan agreed for a later day, kept as a transfer is: an offer of its own class in the manager's list, whose first
+# 0x90 bytes are a transfer offer's (kind 1; its fee is the monthly fee, and +0xA8 is not a pointer here), the loan
+# contract the player is to have held by an entry of kind 1, and the move due on that day. Read on Game Pass
+# 0.9.2562.0, on a save of 4 August 2027, from the game's 608 loan offers and the contracts they offered: an offered
+# loan contract holds the offer's terms, and its wage is his own times the share (80% of £18,336 a week: £14,668).
+[transfers.loan]
+offer_class = "LOAN_OFFER"
+offer_size = 0x128        # slots of the game's pool of loan offers
+offer_cleared = [0xB0, 0xB8, 0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8] # two lists and two pointers; +0xE8 the add-ons
+offer_flags = 0xF8        # u32, as the loan contract's flags ([loan.terms])
+offer_wage = [0x100, 0x108] # i32 pounds a week, the part of his wage the club he joins pays
+offer_unused_fee = 0x104  # i32 pounds a month when he is not used
+offer_option_fee = 0x110  # i32 pounds, -1 for none
+# u8, the kind of the future fee, which the game copies into the loan contract (in all 388 loans made on Steam 26797085,
+# save of 30 October 2026): 0xFF where there is none (331 of 333), 0xFE an option the club he joins may take up (all 24,
+# which keep no entry; the game shows an "Optional Future Fee"), and 0x64, 0x14 or 0xFF a mandatory one (30, which keep
+# an entry holding the contract he signs when the fee is paid; a "Mandatory Future Fee").
+offer_fee_kind = 0x124
+contract_fee_kind = 0xF7
+offer_unset = [0x114]     # i32 -1 (482,245 on one loan of 608)
+# Not known, and what the 227 made or accepted loans whose club pays a part of the wage mostly hold: 1 at +0x87 (222),
+# and where the flags are 0x40 (93), 0 at +0x88 and 8 bytes of zero at +0x118, as other loans do not.
+offer_usual = [[0x87, 1], [0x88, 0]]
+offer_usual_zero = [0x118]
+offer_share = [0x120, 0x122] # u16 percent of his wage the club he joins pays (100, 90, 80; 0 where no wage is paid)
+# u32, how long the loan runs, the same in the offer and in the loan contract: 0x1000 for a season (498 of the 529 loan
+# contracts: 382 to 29 June 2028 and 91 to 31 December 2027, as their leagues' seasons end), 0x10, 0x20 and 0x40 for some
+# months (to December 2027, January and February 2028), 0x4000 for more than one season. The loan ends on the loan
+# contract's end, whatever this holds (a recall moves only that); the editor writes 0x1000.
+offer_length = 0x10C
+contract_length = 0xE8
+contract_size = 0x100     # slots of the game's pool of loan contracts
+contract_status_again = 0x56
+contract_wage_again = 0xD4
+contract_cleared = [0x28, 0x30, 0x60, 0x68] # +0x30 reasons to be unhappy, +0x68 the add-ons (null in 407 of 529)
+# What the 187 loan contracts held by entries, not yet in force, all hold: i32 -1 (+0xC4 and +0xC8 on 526 and 528 of
+# the 529 loan contracts; +0xD8, +0xDC and +0xE0 hold amounts in some running ones), and u32 0.
+contract_unset = [0xC4, 0xC8, 0xD8, 0xDC, 0xE0]
+contract_zero = [0xE4]
+
+# The rules a competition's squads are registered under (crates/fmlibre-core/src/rules.rs and
+# docs/recon/fm27-league-rules.md). The game keeps a competition as it is played in an object of its own
+# (sicomps::ACTUAL_COMP), which points at its db::COMP and at its rule group; the rule group points at its nation's
+# rules as the game plays by them, whose fixture rules each hold a list of squad rules and point at next season's.
+# What those lists are made from, the records of the nation's rule files, sits in the container of the nation's men's
+# teams. Read and written on Game Pass 0.9.2524.0, on a save of October 2026: the Süper Lig's "at most 14 foreign
+# players in the squad" (kind 21), changed in the list of each season, showed in the game's Competition Stages screen
+# and counted in Beşiktaş's Registration screen; changed in the two records, it came back from a save.
+[rules]
+competition_class = "sicomps::ACTUAL_COMP"
+competition_db = 0x120        # pointer to its db::COMP
+competition_record = 0x38     # its own rules: a record, (begin, end, capacity) of entries
+competition_group = 0x370     # pointer to its rule group
+db_competition = 0xB0         # in a db::COMP: pointer back to that object
+group_nation_rules = 0x1E0    # in a rule group: pointer to its nation's rules
+nation_fixture_rules = 0x60   # in those: (begin, end, capacity) of pointers to fixture rules, Türkiye's 10
+fixture_next = 0x68           # in fixture rules: pointer to next season's
+fixture_squad_rules = 0x70    # pointer to the list of squad rules: (begin, end, capacity) of pointers
+# The days squads are registered by, where the competitions of a set have such days: UEFA's Champions, Europa and
+# Conference League have six each (one of them their page's "Maximum of 25 players to be registered on Friday 2nd
+# July 2027"); a nation's league has none. The set's table has 74 places, the ones in use pointing at an entry each.
+fixture_registration = 0x18   # in fixture rules: (begin, end) of the table of pointers to those entries
+registration_size = 0x40
+registration_competition = 0x14  # u32 UID of the entry's competition
+registration_key = 0x18       # u32 key 'SqSl', which marks an entry
+registration_most = 0x26      # u8: the most players a squad may register by that day
+rule_size = 0x20
+rule_condition = 0x00         # u32 key of its condition: '1yol', 'Tk24', 'tfrd' (teams from a division), 0 for none
+rule_competition = 0x04       # u32 UID of the competition a 'tfrd' condition names
+rule_value = 0x18             # i32
+rule_kind = 0x1C              # u16: 21 all foreign players in the squad, 9 the squad's size at most
+rule_compare = 0x1E           # i8: -1 at most, 1 at least
+container_rules = 0x570       # in a men's container: the record its rule files make together
+container_files = 0x588       # the list of the records of the files themselves: (begin, end, capacity)
+kind_anchor = "all_foreign_players_in_squad"

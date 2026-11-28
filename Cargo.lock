@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-app"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "core-foundation 0.10.1",
  "fmlibre-core",
@@ -1117,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-bridge"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "fmlibre-mem",
  "libc",
@@ -1126,8 +1126,9 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-core"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
+ "flate2",
  "fmlibre-mem",
  "memchr",
  "serde",
@@ -1138,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-mem"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "libc",
  "mach2",
@@ -1147,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-probe"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "anyhow",
  "clap",

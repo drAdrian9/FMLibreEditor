@@ -6,7 +6,9 @@ import { ChangesView, useChangeFilter, useChangeLog } from "./ChangesView";
 import { ClubBrowser } from "./ClubBrowser";
 import { NationalBrowser } from "./NationalBrowser";
 import { CommandPalette, Keys, SearchIcon, type Command, type Found, type FoundKind } from "./CommandPalette";
+import { CompetitionBrowser } from "./CompetitionBrowser";
 import { CompatibilityNotice } from "./CompatibilityNotice";
+import { recipeCommand, recipesOnShow } from "./RecipeMenu";
 import { CopyDiagnostics } from "./CopyDiagnostics";
 import { forgetFieldTables } from "./fieldTables";
 import { currencyForSave } from "./currency";
@@ -18,6 +20,7 @@ import {
   appText,
   changesText,
   clubListText,
+  competitionsText,
   nationalText,
   homeText,
   paletteText,
@@ -37,6 +40,7 @@ import { ScoutHub } from "./ScoutHub";
 import { StaffBrowser } from "./StaffBrowser";
 import { StarRequest, useStarRequest } from "./StarRequest";
 import { readTeams, TeamsSwitch, type Teams } from "./TeamsSwitch";
+import { Tips } from "./Tips";
 import type {
   BridgeInfo,
   ClubSummary,
@@ -56,7 +60,7 @@ import { useWhatsNew } from "./whatsNew";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import "./App.css";
 
-type View = "home" | "players" | "staff" | "clubs" | "scouting" | "changes";
+type View = "home" | "players" | "staff" | "clubs" | "competitions" | "scouting" | "changes";
 
 // The national teams are listed in the Clubs tab, behind its switch (see `TeamsSwitch`), not in a tab of their own.
 const VIEWS: { id: View; label: string }[] = [
@@ -64,6 +68,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "players", label: playerListText.nav },
   { id: "staff", label: staffListText.nav },
   { id: "clubs", label: clubListText.nav },
+  { id: "competitions", label: competitionsText.nav },
   { id: "scouting", label: scoutingText.nav },
   { id: "changes", label: changesText.nav },
 ];
@@ -275,9 +280,10 @@ function App() {
         ? appText.noteUnknownBuild
         : appText.noteReadOnly;
   const arrangesTransfers = connection?.arrangesTransfers ?? false;
+  const arrangesLoans = connection?.arrangesLoans ?? false;
   const editor = useMemo(
-    () => ({ editable, readOnlyNote: note, arrangesTransfers, onEdited: edited }),
-    [editable, note, arrangesTransfers, edited],
+    () => ({ editable, readOnlyNote: note, arrangesTransfers, arrangesLoans, onEdited: edited }),
+    [editable, note, arrangesTransfers, arrangesLoans, edited],
   );
 
   // With edits pending in the open profile, leaving for another view asks first.
@@ -358,7 +364,8 @@ function App() {
   const game = detection?.games[0];
   const idle = busy === null;
   const searchable =
-    connection !== null && (view === "players" || view === "staff" || view === "clubs" || view === "changes");
+    connection !== null &&
+    (view === "players" || view === "staff" || view === "clubs" || view === "competitions" || view === "changes");
 
   // What the palette lists, read when it opens: the commands of the profile on show, then the lists, then the rest.
   const commands: Command[] = [];
@@ -375,6 +382,11 @@ function App() {
         run: profile.toggleEdit,
       });
     }
+    // The recipes of the player or the club on show, as its Recipes button offers them: found by typing, not listed.
+    const recipes = recipesOnShow();
+    recipes?.keys.forEach((key) =>
+      commands.push({ id: `recipe-${key}`, label: recipeCommand(key), typedOnly: true, run: () => recipes.open(key) }),
+    );
     VIEWS.forEach(({ id, label }, index) =>
       commands.push({
         id: `view-${id}`,
@@ -506,7 +518,7 @@ function App() {
             (connection.gameDate ? (
               <span className="game-date">{formatDate(connection.gameDate)}</span>
             ) : (
-              <span className="game-date missing" title={appText.noDateTitle}>
+              <span className="game-date missing" data-tip={appText.noDateTitle}>
                 {appText.noDate}
               </span>
             ))}
@@ -586,6 +598,7 @@ function App() {
                   active={view === "clubs" && teams === "nationals"}
                   scope={teamsSwitch}
                 />
+                <CompetitionBrowser version={dataVersion} active={view === "competitions"} />
                 <ScoutHub version={dataVersion} active={view === "scouting"} gameDate={connection.gameDate} />
                 {view === "changes" && (
                   <ChangesView
@@ -640,12 +653,14 @@ function App() {
           {!inTauri && <span className="tag">{appText.previewTag}</span>}
         </div>
         <div className="colophon-notes">
-          <p className="sidebar-note" title={note}>
+          <p className="sidebar-note" data-tip={note}>
             {note}
           </p>
           <GraphicsStatus />
         </div>
       </footer>
+
+      <Tips />
 
       {whatsNew.shown && (
         <WhatsNewDialog notes={whatsNew.shown} updated={whatsNew.updated} onClose={whatsNew.close} />

@@ -462,6 +462,10 @@ scouting_staff = 0x90
 # its own staff with another job who does that one too (seven managers, three directors).
 director_of_football = 0x148
 nation = 0xE8             # Cardiff City: Wales (they play in England, which 0xD8 names); see layout.toml
+# The teams of other clubs the club runs, its B team's (#254); see layout.toml. Not read on a Mac yet: placed as on
+# Windows, like the rest of the club. An entry is shown only when it is a team in the list of teams of another club, so
+# a list that sits elsewhere here shows no linked team; probe `linked-teams` says what it holds.
+linked_teams = 0x30
 
 # Stadiums are laid out as on Windows: Old Trafford reads 74,879, 74,310 in use, room to grow to 95,285; the
 # Emirates 60,704, the Tottenham Hotspur Stadium 62,850, the Amex 31,876.
@@ -500,6 +504,8 @@ youth_facilities = 0x12B
 youth_coaching = 0x12C
 youth_recruitment = 0x12D
 
+# The class of the full record by its name on Windows (see layout.toml), which only a build without a profile asks for;
+# not yet read on the Mac (`fmlibre-probe types FINANC` lists the classes).
 [club_finance]
 balance = 0x0C
 transfer_budget = 0x7C4
@@ -507,6 +513,7 @@ total_wage_budget = 0x808
 wage_budget = 0x814
 ticket_price = 0x864
 corporate = 0x8A9
+class = "db::CLUB_FINANCE"
 
 [nation]
 uid = 0x0C                # Argentina: 1649
@@ -555,6 +562,23 @@ container_nation = 0x170      # pointer back to its nation, at all 502
 nation_code = 0x28            # an FM string: "ITA"
 nation_men = 0x110
 nation_women = 0x118
+
+# What a national team's profile shows of its nation and federation (#210, docs/recon/fm27-national-teams.md), read on
+# Steam build 26620374 (Apple silicon, a save of 28 September 2026) and checked against the game's nation page and
+# its staff list: the founding year and continent of Italia, the continent of Brasile and Inghilterra, and the job in
+# the national team and the team of each of the 24 members of staff of Italia's men's teams.
+[national.details]
+founded = 0x870               # u16 in the container: Italia 1898, the same in both of a nation's; 0 where none
+medical_staff = 0x60          # in the container, where a club keeps its departments: Italia's men's, 2 physios
+coaching_staff = 0x78         # 16, of its senior, under-21 and under-20 teams; their 4 managers are not in any
+scouting_staff = 0x90         # 2
+continent = 0xF8              # pointer in the nation to its db::CONTINENT
+continent_name = 0x18         # an FM string there: "Europa", in the game's language
+# In a staff object, right after his contract: the record of his other contracts, whose slot 0x10 points at his
+# contract with one of a federation's teams (db::BASIC_CONTRACT, a manager's db::FULL_CONTRACT), the team at its
+# +0x10 and his job there at its +0x26: Walter Martinelli, with no club, a physio (12) of Italia's senior team.
+staff_contracts = 0x178
+national_contract = 0x10
 
 # The game's transfers, and a move agreed for a later day, laid out as on Windows (see layout.toml and
 # crates/fmlibre-core/src/arranged.rs) but for the player's records, which sit in the person, 0x40 earlier as his other
@@ -608,3 +632,69 @@ due_number = 0x0C
 player_offer_numbers = 0x2E0 # 0x320 on Windows
 player_entries = 0x2E8       # 0x328 on Windows
 record_size = 0x18           # (begin, end, capacity), in a block of 24 of the game's; 0x28 on Windows
+
+# A loan agreed for a later day, laid out as on Windows (see layout.toml). Read on Steam build 26797085, Apple silicon,
+# on the Arsenal save of 18 July 2027: 406 LOAN_OFFERs, 0x128 bytes apart in a pool of their own, and 317 loan
+# contracts, 0x100 apart in theirs. Of the 165 loans the game had made, 140 players are still on them, and each one's
+# loan contract holds what his offer holds where the Windows layout places it: the wage, the monthly fee (twice), how
+# long it runs, the future fee and its kind (0xFF none in 109, 0xFE an option in 15, mandatory 0x64, 0x14 or 0x19 in
+# 16), and +0x114 as the contract's +0xC8. Where an offer's two wages differ (3 loans), +0x108 is the contract's wage
+# and +0x100 its +0xD4.
+[transfers.loan]
+offer_class = "LOAN_OFFER"
+offer_size = 0x128
+offer_cleared = [0xB0, 0xB8, 0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8]
+offer_flags = 0xF8
+offer_wage = [0x100, 0x108]
+offer_unused_fee = 0x104
+offer_option_fee = 0x110
+offer_fee_kind = 0x124
+contract_fee_kind = 0xF7
+offer_unset = [0x114]
+offer_usual = [[0x87, 1], [0x88, 0]]
+offer_usual_zero = [0x118]
+offer_share = [0x120, 0x122]
+offer_length = 0x10C
+contract_length = 0xE8
+contract_size = 0x100
+contract_status_again = 0x56
+contract_wage_again = 0xD4
+contract_cleared = [0x28, 0x30, 0x60, 0x68]
+contract_unset = [0xC4, 0xC8, 0xD8, 0xDC, 0xE0]
+contract_zero = [0xE4]
+
+# The rules a competition's squads are registered under (see layout.toml, crates/fmlibre-core/src/rules.rs and
+# docs/recon/fm27-league-rules.md), read on the Mac (Steam build 26620374, Apple silicon, the Arsenal save of 18 July
+# 2027). A competition as it is played starts with a lock, pthread's ('MUTX'), which takes 0x18 bytes more than the
+# Windows one, so the fields after it sit 0x18 further on; a rule group's pointer to its nation's rules sits 0x10
+# further on, and the records in a nation's container 8. The sets of fixture rules, their lists and the rules are laid
+# out as on Windows, and the records read alike, their traits told by the Itanium names of their classes. As on
+# Windows, 550 competitions read as played, 426 with squad rules, and 451 kinds of rule named by the game; the Premier
+# League (England's fixture rules 6) at least 8 players trained in the nation and at most 25 in the squad, in each
+# season.
+[rules]
+competition_class = "sicomps::ACTUAL_COMP"
+competition_db = 0x138        # 0x120 on Windows
+competition_record = 0x50     # 0x38 on Windows
+competition_group = 0x388     # 0x370 on Windows
+db_competition = 0xB0
+group_nation_rules = 0x1F0    # 0x1E0 on Windows
+nation_fixture_rules = 0x60
+fixture_next = 0x68
+fixture_squad_rules = 0x70
+# The days squads are registered by, as on Windows: UEFA's set holds the Champions, Europa and Conference League's six
+# each, 25 players a day, in a table of 74 places, 18 in use.
+fixture_registration = 0x18
+registration_size = 0x40
+registration_competition = 0x14
+registration_key = 0x18
+registration_most = 0x26
+rule_size = 0x20
+rule_condition = 0x00
+rule_competition = 0x04
+rule_value = 0x18
+rule_kind = 0x1C
+rule_compare = 0x1E
+container_rules = 0x578       # 0x570 on Windows
+container_files = 0x590       # 0x588 on Windows
+kind_anchor = "all_foreign_players_in_squad"

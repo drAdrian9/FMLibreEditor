@@ -94,6 +94,8 @@ export interface ConnectionInfo {
    * its transfers, and the editor can take memory of the game's own (Windows).
    */
   arrangesTransfers: boolean;
+  /** Whether a loan can be arranged the same way (`arrange_loan`): the layout places the game's loan offers too. */
+  arrangesLoans: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -287,6 +289,29 @@ export interface NationalProfile {
   team: NationalTeamSummary;
   teams: NationalSide[];
   squad: ClubTeam;
+  /** What the profile shows of the nation and its federation; null where this version of the game has it unplaced. */
+  nation: NationDetails | null;
+}
+
+/**
+ * What a national team's profile shows of its nation and federation, as the game's nation page and staff list show it
+ * (see docs/recon/fm27-national-teams.md). The staff are the federation's for the men's or the women's teams.
+ */
+export interface NationDetails {
+  /** The year the federation was founded; null where the game has none. */
+  founded: number | null;
+  /** The continent's name, in the game's language. */
+  continent: string | null;
+  /** Grouped by team, in the order the teams are listed. */
+  staff: FederationMember[];
+}
+
+/** A member of a federation's staff: his job in the national team, and the kind of the team (see `NationalSide`). */
+export interface FederationMember {
+  member: StaffSummary;
+  /** An FM job code, as `StaffSummary.job`; not the job at his club, which `member` has. */
+  job: number | null;
+  teamKind: number | null;
 }
 
 /**
@@ -385,6 +410,109 @@ export interface StagePrizes {
   win: number;
   draw: number;
   loss: number;
+}
+
+/** Why the Competitions tab shows no squad rules on this version of the game (`competition_rules`). */
+export type RuleUnavailable = "build" | "unreadable";
+
+/** Which season's list a squad rule is in. */
+export type RuleSeason = "current" | "next";
+
+/** One rule a competition's squads are registered and picked under, as a season's list holds it. */
+export interface SquadRule {
+  /** The game's number for the kind of rule, and its name for it (`all_foreign_players_in_squad`) where it has one. */
+  kind: number;
+  name: string | null;
+  /** Which way the value limits: -1 at most, 1 at least. */
+  compare: number;
+  value: number;
+  /** The key of the rule's condition, four characters (`tfrd`, `1yol`); null for a rule with none. */
+  condition: string | null;
+  /** For a rule about the teams of a division (`tfrd`): the UID of that division's competition. */
+  conditionCompetition: number | null;
+  /**
+   * The rule in the nation's rules a save keeps, which the game makes the list from when it loads one; null where they
+   * hold no such rule, which the editor then leaves alone.
+   */
+  source: { value: number; fromYear: number | null; toYear: number | null } | null;
+  /**
+   * Whether the game keeps the rule in no record at all: its competition is no nation's (UEFA's Champions League), and
+   * the game makes its rules itself whenever it loads a save. The editor changes such a rule in the running game and
+   * holds it (see `HeldRule`).
+   */
+  unsaved: boolean;
+}
+
+/**
+ * A squad rule the editor holds: of a competition whose rules the game keeps in no record. The editor gave it `value`
+ * and writes that again whenever it reads the game anew; `original` is the game's own count.
+ */
+export interface HeldRule {
+  /** The competition of the lowest UID among those played under the same lists: the rule is theirs all. */
+  competition: number;
+  season: RuleSeason;
+  kind: number;
+  compare: number;
+  condition: string | null;
+  conditionCompetition: number | null;
+  value: number;
+  original: number;
+}
+
+/** The squad rules of a competition, this season and the next (`competition_rules`). */
+export interface CompetitionRules {
+  uid: number;
+  /** In the game's language. */
+  name: string;
+  shortName: string | null;
+  /** The nation whose competition it is; none for a continent's. */
+  nationUid: number | null;
+  nation: string | null;
+  /** The level of the division in its nation, 0 for the top one; null for a competition that says none. */
+  level: number | null;
+  /** The year this season began in, as the nation's rules count seasons; null where the in-game date is not known. */
+  season: number | null;
+  /** The day of the year the nation's seasons turn on; null for a competition of no nation, or where none is given. */
+  seasonTurn: { month: number; day: number } | null;
+  current: SquadRule[];
+  /** Null where the game holds no rules for the next season. */
+  next: SquadRule[] | null;
+  /** The other competitions played under the same lists, by UID: a change of a rule is theirs too. */
+  sharedWith: number[];
+  /** Whether the game keeps its rules in no record (see `SquadRule.unsaved`). */
+  unsaved: boolean;
+  /**
+   * The days its squads are registered by this season, where the game keeps such days for it (UEFA's): how many, and
+   * the most players a squad may register by each (null where they differ). A change of the squad's size is theirs too.
+   */
+  registration: { days: number; most: number | null } | null;
+}
+
+/** The competitions' squad rules, or why this version of the game shows none (`competition_rules`). */
+export interface CompetitionRulesRead {
+  unavailable: RuleUnavailable | null;
+  /** The competitions with a squad rule this season or the next. */
+  competitions: CompetitionRules[];
+  /** The rules the editor holds in this save. */
+  held: HeldRule[];
+}
+
+/** A squad rule to set (`set_competition_rules`): the rule at a place of a season's list, as it was shown, to a count. */
+export interface RuleInput {
+  season: RuleSeason;
+  /** The rule's place in the season's list, from 0. */
+  rule: number;
+  /** What the list showed there: the kind of rule, and its count. */
+  kind: number;
+  from: number;
+  value: number;
+}
+
+/** The changes `set_competition_rules` logged, and the competitions' rules now. */
+export interface CompetitionRulesSet {
+  changes: LoggedChange[];
+  competitions: CompetitionRules[];
+  held: HeldRule[];
 }
 
 export interface ClubPage {
@@ -523,6 +651,32 @@ export interface FmDate {
   year: number;
   month: number;
   day: number;
+}
+
+/**
+ * How a player's abilities, value and attributes went, from the records the app keeps of a career: one every week or
+ * so of the game's time it read the game.
+ */
+export interface PlayerProgress {
+  /**
+   * The dates of the records since the first that holds him, the oldest first, and the game's date as the last: what
+   * he is now. Only that one while there is no record of him before today; none where the game's date is not known.
+   */
+  dates: FmDate[];
+  /**
+   * For each field that has a value ("current_ability", "potential_ability", "value" in pounds, and the attributes
+   * by key, 1–20), its value on each of the dates; null before the first record that holds one.
+   */
+  series: Record<string, (number | null)[]>;
+  /** Whether the app keeps records of this career. */
+  recording: boolean;
+}
+
+/** A player's current ability at the record he is compared with, and the date of that record. */
+export interface EarlierAbility {
+  uid: number;
+  date: FmDate;
+  currentAbility: number;
 }
 
 export interface PlayerSummary {
@@ -871,8 +1025,11 @@ export interface Ban {
 /** What an edit is for. */
 export type Entity = "player" | "staff" | "club";
 
-/** What a change can be made to: the lists' entities, and a nation's national team (its senior team's reputation). */
-export type EditEntity = Entity | "nationalTeam";
+/**
+ * What a change can be made to: the lists' entities, a nation's national team (its senior team's reputation) and a
+ * competition (its squad rules, which the Competitions tab changes; it has no fields of its own).
+ */
+export type EditEntity = Entity | "nationalTeam" | "competition";
 
 /** A value of a player, member of staff or club that the editor can change, from `edit_fields`. */
 export interface EditField {
@@ -977,6 +1134,26 @@ export interface LoggedChange {
    * `prize.draw` or `prize.loss` in pounds: the league, and how many of its settings were changed alike.
    */
   prize?: { league: string; leagueUid: number; settings: number };
+  /**
+   * For a squad rule of a competition, logged as a change of the competition's `rule.current.N` or `rule.next.N` (N the
+   * game's name for the kind of rule, or `kindK` by its number) from one count of players to the other: the rule.
+   */
+  rule?: {
+    /** Whether the editor holds the rule from then on: no record keeps it (see `HeldRule`). */
+    held: boolean;
+    season: RuleSeason;
+    /** The year that season began in; null where the in-game date was not known. */
+    year: number | null;
+    kind: number;
+    kindName: string | null;
+    compare: number;
+    condition: string | null;
+    /** For a rule about the teams of a division: that division's name, where it was known. */
+    conditionCompetition: string | null;
+    nation: string | null;
+    /** How many other competitions are played under the same lists. */
+    shared: number;
+  };
   // Healing (`heal_player`) is logged as a change of the player's field "injuries" from how many he had to 0, and
   // lifting his bans (`lift_bans`) as a change of his field "bans", and keeping him from retiring (`keep_playing`) as
   // a change of his field "retirement" from the date he was to retire on (a number like 20270630; 0 for none) to 0.
@@ -1006,6 +1183,8 @@ export interface LoggedChange {
     arranged?: number;
     /** For a member of staff released: how his contract was ended, and what his club paid him, in pounds. */
     ending?: { kind: StaffEndingKind; paid: number };
+    /** For a loan arranged for the game to make (`arrange_loan`): its last day, as a number like 20280629. */
+    loanUntil?: number;
   };
   /**
    * Set for a change to a player's ties, which is logged as a change of his field `tie.nationality`,
@@ -1068,9 +1247,19 @@ export interface LoggedChange {
   };
 }
 
-/** One of a club's teams as its squad screen shows it, from `club_squads`; the senior team comes first. */
+/**
+ * One of a club's teams as its squad screen shows it, from `club_squads`; the senior team comes first. After the club's
+ * own teams come its linked teams: a B team the game keeps as a club of its own (1. FC Nürnberg II).
+ */
 export interface ClubTeam {
-  /** Where it is in the club's list of teams; 0 is the senior team. */
+  /**
+   * The club the team belongs to, which with `index` is what a write to the team names: the club whose squad this is,
+   * or for a linked team the club the game keeps it as.
+   */
+  clubUid: number;
+  /** For a linked team, the short name of the club it belongs to; null for the club's own teams. */
+  linkedClub: string | null;
+  /** Where it is in the list of teams of the club it belongs to; 0 is the senior team. */
   index: number;
   /**
    * The game's code for the kind of team. Seen on the test save: 0 the first team, 3 a B team (Juventus Next Gen),
@@ -1227,6 +1416,36 @@ export interface ArrangedPreview {
   contract: NewContract;
 }
 
+/** A loan's terms, as the dialog sends them (`plan_arranged_loan`, `arrange_loan`). */
+export interface LoanRequest {
+  /** The loan's last day, as a number like 20280629: he is back at his club the next day. */
+  until: number;
+  /** The part of his wage the club he joins pays, in percent (0 to 100). */
+  wageShare: number;
+  /** Pounds a month the club he joins pays his own club. */
+  monthlyFee: number;
+  /** Pounds for which the club he joins signs him for good when the loan ends; null for none. */
+  optionFee: number | null;
+}
+
+/** A loan the game is to make the next day, as the plan has it (`plan_arranged_loan`). */
+export interface LoanPreview {
+  from: ClubName;
+  to: ClubName;
+  /** The day the game makes the loan, and its last day, as numbers like 20261019. */
+  moveDay: number;
+  until: number;
+  /** Pounds a week of his wage the club he joins pays, and the part of his wage that is, in percent. */
+  wage: number;
+  wageShare: number;
+  /** Pounds a month the club he joins pays his own. */
+  monthlyFee: number;
+  /** Pounds for which the club he joins signs him when the loan ends; absent for none. */
+  optionFee?: number;
+  /** His squad status at the club he joins. */
+  squadStatus: number;
+}
+
 /** The contract the editor makes for a member of staff who has no club, as the plan has it. */
 export interface NewStaffContract {
   /** Pounds per week. */
@@ -1375,6 +1594,53 @@ export interface MassReport {
   applied: number;
   /** Changes not written, e.g. because the game changed the value after the preview. */
   failed: { uid: number; name: string; field: string; error: Failure }[];
+}
+
+/** A recipe there is, from `recipes`: a named set of edits to one player or one club (see `RecipeMenu`). */
+export interface RecipeInfo {
+  /** What its name and its note are filed under: "wonderkid", "richClub". */
+  key: string;
+  entity: "player" | "club";
+  /** The oldest player it is for; null when age does not matter to it. */
+  oldest: number | null;
+}
+
+/** A value a recipe leaves as it is because it is as good already, or better; as stored. */
+export interface KeptValue {
+  field: string;
+  value: number;
+}
+
+/** A step on the game's own lists that a recipe leaves out, and why, as a `Failure` says it. */
+export interface LeftOutStep {
+  step: "heal" | "keepPlaying";
+  reason: string;
+  code: string;
+  params: Record<string, string>;
+}
+
+/** From `plan_recipe`: what applying the recipe would do to one player or club. Nothing is written yet. */
+export interface RecipePreview {
+  /** Pass to `apply_recipe` to write exactly these changes. */
+  id: number;
+  recipe: string;
+  entity: "player" | "club";
+  uid: number;
+  name: string;
+  /** How many changes Apply logs: one for each value, and one for each step on the game's lists. */
+  changes: number;
+  /** The values that change. */
+  rows: PlannedChange[];
+  /** The values that stay, as good already as the recipe would make them. */
+  kept: KeptValue[];
+  /** The values left alone, and why. */
+  skipped: SkippedField[];
+  /** How many injuries it heals; null where it heals none. */
+  heals: number | null;
+  /** Where it keeps him from retiring: the day the game had planned, null where it had planned none. */
+  keepsPlaying: { retires: FmDate | null } | null;
+  /** The steps on the game's lists with nothing to do, or that cannot run. */
+  left: LeftOutStep[];
 }
 
 /** From `team_action`: a mass report, and the steps of Team at its best it left out (none for any other action). */

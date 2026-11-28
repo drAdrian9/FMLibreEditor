@@ -30,6 +30,18 @@ training_manager = 0x5775758
 # Serie A from £28,691,666 to £773,129: to the pound what Steam build 26620374 reads on Windows.
 prize_money = true
 
+# The rules competitions register their squads under (layout-macos.toml, [rules]; docs/recon/fm27-league-rules.md) were
+# read on this build on the Arsenal save of 18 July 2027: 550 competitions being played, 426 with squad rules and 451
+# kinds of rule named, as on Windows. The Premier League's squad size, changed to 24 in both seasons, showed on its
+# Competition Stages page under Next Season at once, and came back from a save under another name and a load.
+squad_rules = true
+
+# A club's sponsorship deals (layout-macos.toml, [sponsorship]; #114) were read on this build on a save of 28 September
+# 2026 and matched the game's Sponsorship screen for a Serie BKT club: its five current deals, by kind, amount per
+# season and in all, end date and term, and the 15% its Kit Manufacturer deal rises by on promotion. Its list also holds
+# kinds 6 and 17, which the screen leaves out, and a deal that ended in June 2026.
+sponsorships = true
+
 # game_plugin as mapped in memory: its LC_UUID identifies the build and the architecture.
 [plugin]
 uuid = "869F5F90-FD89-3606-8AE4-2B4A7F02F324"

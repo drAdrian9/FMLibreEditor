@@ -76,8 +76,9 @@ pub enum Check {
     Cohesion,
     /// Players' records of familiarity hold six lists naming their areas, options of 1–20 and values of at most 100,
     /// and the training manager's histories hold entries for the eight areas (see `familiarity.rs`). Guards Max
-    /// tactics. It passes unchecked where the layout or the build's profile does not place them: Max tactics has
-    /// nothing to write there, and the app shows no familiarity.
+    /// tactics. It passes unchecked where the layout does not place them or the training manager is not found: Max
+    /// tactics has nothing to write there, and the app shows no familiarity. Which tactic is in use it leaves to
+    /// [`Session::tactic_in_use`], which finds none rather than one read from the wrong place.
     Tactics,
 }
 
@@ -124,8 +125,10 @@ impl Check {
         let key = field.key.as_str();
         match field.entity {
             Entity::Staff => Check::Staff,
-            // A national team's reputations sit where a club's does, which the clubs' check reads.
-            Entity::Club | Entity::NationalTeam => Check::Clubs,
+            // A national team's reputations sit where a club's does, which the clubs' check reads. A competition has no
+            // field (its squad rules are written by `rules.rs`, which checks each place itself), and is followed
+            // through its clubs' nations if it ever gets one.
+            Entity::Club | Entity::NationalTeam | Entity::Competition => Check::Clubs,
             Entity::Player if key.starts_with("attribute.") => Check::Attributes,
             Entity::Player if key.starts_with("position.") => Check::Positions,
             Entity::Player if key.starts_with("personality.") => Check::Personality,
@@ -670,9 +673,9 @@ pub(crate) fn check(session: &Session) -> Health {
     };
 
     // The records, and every history of training the training manager keeps: one that does not hold would be another
-    // list read as one. Where the layout or the build's profile does not place them there is nothing to check, and
-    // nothing Max tactics could write: that is no failure, or every such build would show the notice of one. Nor is
-    // a save whose manager has no club, where the training manager keeps no history.
+    // list read as one. Where the layout does not place them or the training manager is not found there is nothing to
+    // check, and nothing Max tactics could write: that is no failure, or every such build would show the notice of
+    // one. Nor is a save whose manager has no club, where the training manager keeps no history.
     let mut tactics = records.result(Check::Tactics, 0.99, String::new());
     let histories = layout.familiarity.as_ref().and_then(|f| crate::familiarity::histories_hold(session, f));
     match histories {
@@ -681,7 +684,7 @@ pub(crate) fn check(session: &Session) -> Health {
     }
     tactics.note = match (&layout.familiarity, histories) {
         (None, _) => "not checked: the layout does not place it".to_owned(),
-        (Some(_), None) => "not checked: the build's profile does not place the training manager".to_owned(),
+        (Some(_), None) => "not checked: the training manager is not found".to_owned(),
         (Some(_), Some((0, true))) => "no history of training kept: no club is managed".to_owned(),
         (Some(_), Some((count, true))) => format!("{count} histories of training hold"),
         (Some(_), Some((count, false))) => format!("of {count} histories of training, some do not hold"),

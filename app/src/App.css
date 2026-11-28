@@ -1237,6 +1237,21 @@ input::placeholder {
   position: static;
 }
 
+/* Recipes, the ready-made sets of changes, at the end of that row: the squad's More actions button by another name. */
+.attribute-buttons .recipe-toggle {
+  margin-left: auto;
+}
+
+/* A recipe's dialog lists one player's or one club's values: narrower than a mass edit's, which names who as well. */
+.modal.recipe-dialog {
+  width: min(640px, 100%);
+}
+
+.recipe-changes td:first-child,
+.recipe-changes th:first-child {
+  width: 50%;
+}
+
 .attribute-actions > :not(:first-child):not(:empty) {
   margin: 8px 0 0;
 }
@@ -2913,6 +2928,14 @@ button.destroy[aria-disabled="true"]:hover {
 .changes-grid .change-value {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+/* A long field name (a squad rule's with its season), the notes under a change and the fields of a mass edit wrap:
+   on one line they would push the Status column, and its Undo, out of the window. */
+.changes-grid .col-field,
+.changes-grid .col-batch .name,
+.changes-grid .change-value .sub {
+  white-space: normal;
 }
 
 /* The one cell that may be tall: an undo that failed says why under its button. */
@@ -4716,7 +4739,7 @@ button.destroy[aria-disabled="true"]:hover {
   margin-left: 8px;
 }
 
-/* An action of the menu that cannot run now is dimmed, and its hover text says why. */
+/* An action of the menu that cannot run now is dimmed, and its note says why. */
 .squad-actions-menu button[aria-disabled="true"] {
   color: var(--muted);
   cursor: default;
@@ -4724,6 +4747,30 @@ button.destroy[aria-disabled="true"]:hover {
 
 .squad-actions-menu button[aria-disabled="true"]:hover {
   background: transparent;
+}
+
+/* The note of a control, while the pointer rests on it or the keys are on it (see Tips): printed in reverse like the
+   note of an (i), over everything, dialogs too, and narrow, so that it wraps into a small box that fits a small
+   window. A line break in the text is one in the box. */
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 200;
+  width: max-content;
+  max-width: min(15rem, calc(100vw - 8px));
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--text);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  color: var(--panel);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: start;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  pointer-events: none;
 }
 
 /* Destroy's question: the line that says the club is the user's own, and what it leaves alone. */
@@ -7784,6 +7831,356 @@ kbd {
   width: 18%;
 }
 
+/* The competitions table: the nation takes the place of the league. */
+.competition-grid td.col-league {
+  width: 24%;
+}
+
+.competition-list-note {
+  margin: 10px 12px;
+}
+
+/* A competition's squad rules: an area for this season and one for the next, side by side where the panel has room. */
+.rule-seasons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 14px 20px;
+  margin: 10px 0 4px;
+}
+
+.rule-season {
+  min-width: 0;
+}
+
+/* The season's heading, and beside it the year it begins in. */
+.rule-season h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.rule-season h4 small {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-stretch: normal;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.rule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.rule-table th,
+.rule-table td {
+  padding: 5px 10px 5px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.rule-table thead th {
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rule-table tbody th {
+  font-weight: 600;
+}
+
+.rule-table td {
+  white-space: nowrap;
+}
+
+.rule-table .num {
+  padding-right: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rule-who {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* For which teams a rule holds, the years it is given for, what the save's rules hold when that is another count. */
+.rule-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  margin-top: 3px;
+}
+
+.rule-tags .tag {
+  white-space: normal;
+}
+
+/* A rule the editor leaves alone. */
+.rule-fixed .rule-who,
+.rule-fixed td {
+  color: var(--muted);
+}
+
+.rule-value {
+  font-weight: 600;
+}
+
+.rule-season-note {
+  margin: 8px 0 0;
+}
+
+/* Over the areas: whose rules these are too, and why none of them can be changed where that is so. */
+.squad-rules .rule-notice {
+  margin-top: 6px;
+  color: var(--text);
+}
+
+/* A player's development (see PlayerProgress.tsx): the records the app keeps of a career. */
+
+/* The two tab panels of a player's profile set their groups apart as the body of a profile does. */
+.profile-overview > * + *,
+.progress-tab > * + * {
+  margin-top: 22px;
+}
+
+/* Under the abilities in the header: how far the current ability moved, and since when. It reads as a note, and is the
+   way into the Development tab. */
+.ability-trend {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-height: 0;
+  margin: -3px -5px -2px 0;
+  padding: 1px 5px;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ability-trend:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ability-trend-figure {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.ability-trend .trend-mark,
+.ability-trend-figure,
+.ability-change,
+.progress-delta,
+.stat .value .trend {
+  color: var(--trend);
+}
+
+.ability-trend.good,
+.ability-change.good,
+.progress-delta.good,
+.trend.good {
+  --trend: var(--ok);
+}
+
+.ability-trend.bad,
+.ability-change.bad,
+.progress-delta.bad,
+.trend.bad {
+  --trend: var(--danger);
+}
+
+.trend-mark {
+  font-size: 0.72em;
+}
+
+/* Before a rating that moved over the last year: a small arrow, whose hover text says from what. */
+.stat .value .trend {
+  margin-right: 5px;
+  font-size: 8.5px;
+  vertical-align: 2px;
+  cursor: help;
+}
+
+/* The Development tab: the period and how many records there are, then the charts and the attributes that changed. */
+.progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.progress-recorded {
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.progress-chart {
+  max-width: 640px;
+  margin: 8px 0 0;
+}
+
+.progress-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.progress-grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.progress-grid text,
+.progress-axis text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-line polyline {
+  fill: none;
+  stroke: var(--line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.25;
+}
+
+.progress-line circle {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1.75;
+}
+
+.progress-line,
+.progress-key {
+  --line: var(--accent-text);
+}
+
+.progress-line.potential,
+.progress-key.potential {
+  --line: var(--border-strong);
+}
+
+.progress-line.potential polyline {
+  stroke-dasharray: 5 4;
+}
+
+.progress-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 4px;
+  padding-left: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.progress-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progress-swatch {
+  width: 14px;
+  border-top: 3px solid var(--line);
+}
+
+.progress-key.potential .progress-swatch {
+  border-top-style: dashed;
+}
+
+.progress-key-values {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+/* The attributes that changed: two columns where the panel is wide enough for them. */
+.progress-changes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  column-gap: 18px;
+}
+
+.progress-changes dt {
+  color: var(--text);
+}
+
+.progress-changes dd {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.progress-from,
+.progress-arrow {
+  color: var(--muted);
+}
+
+.progress-to {
+  min-width: 18px;
+  font-size: 15px;
+  font-stretch: 85%;
+  font-weight: 800;
+}
+
+.progress-delta {
+  min-width: 30px;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+/* With nothing to compare with yet: how the records come about, in the middle of the tab. */
+.progress-empty {
+  max-width: 46ch;
+  margin: 36px auto 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.progress-empty h3 {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.progress-empty p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Before a current ability in a squad's table: how far it moved, small, so that the ability stays the figure read. */
+.ability-change {
+  margin-right: 6px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  cursor: help;
+}
+
+/* The ability keeps to the right edge of its column, and the change sits just before it, not across the column by the
+   age. */
+.ability-change + .ability {
+  min-width: 0;
+}
+
+/* A national team's profile: what the game shows of its nation and federation, over its teams. */
+.nation-details {
+  margin-bottom: 16px;
+}
 
 /* Advisor */
 
