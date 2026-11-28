@@ -797,14 +797,6 @@ export const en = {
     // Above the attributes, while the profile is read
     /** Sets every attribute of the player to its best at once. */
     maxAttributes: "Max attributes",
-    /** Make WonderKid: the level picked beside it, the button, and what it wrote. */
-    wonderkid: "Make WonderKid",
-    wonderkidLevel: "How far Make WonderKid goes",
-    wonderkidLevels: { prospect: "Prospect (PA 155)", wonderkid: "WonderKid (PA 175)", generational: "Generational (PA 195)" },
-    wonderkidTitle:
-      "Raises his potential ability, professionalism, ambition, determination, consistency and big-match temper to the level, and lowers his injury proneness; nothing better is lowered, and his current ability stays, so he still has to grow",
-    wonderkidDone: (count: number) =>
-      count === 0 ? "Already at least that good" : count === 1 ? "1 change written" : `${count} changes written`,
     maxAttributesTitle: "Set every attribute to its best: 20, and 1 for injury proneness and dirtiness",
     /** What Max attributes wrote, beside the button that takes it back; then what that undid. */
     maxAttributesDone: (count: number) =>

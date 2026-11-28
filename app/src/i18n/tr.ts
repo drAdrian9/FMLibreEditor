@@ -848,12 +848,6 @@ export const tr: Strings = {
 
     // Above the attributes, while the profile is read
     maxAttributes: "Özellikleri tamamla",
-    wonderkid: "Harika çocuk yap",
-    wonderkidLevel: "Harika çocuk seviyesi",
-    wonderkidLevels: { prospect: "Gelecek vaat eden (PY 155)", wonderkid: "Harika çocuk (PY 175)", generational: "Nesil yeteneği (PY 195)" },
-    wonderkidTitle:
-      "Potansiyelini, profesyonelliğini, hırsını, kararlılığını, istikrarını ve büyük maç karakterini seviyeye çıkarır, sakatlık eğilimini düşürür; daha iyisi düşürülmez, mevcut yeteneği aynı kalır",
-    wonderkidDone: (count) => (count === 0 ? "Zaten en az bu kadar iyi" : `${changes(count)} yazıldı`),
     maxAttributesTitle: "Bütün özellikleri en iyiye çıkar: 20; sakatlık eğilimi ve sertlik için 1",
     maxAttributesDone: (count) => (count === 0 ? "Bütün özellikleri zaten en iyide" : `${changes(count)} yazıldı`),
     maxAttributesUndone: (count) => (count === 0 ? "Hiçbir şey geri alınmadı" : `${changes(count)} geri alındı`),

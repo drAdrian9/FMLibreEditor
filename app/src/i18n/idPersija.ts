@@ -1,5 +1,5 @@
-// The Indonesian text of what this fork adds to FMLibreEditor (the Advisor, staff release, quick search, Make
-// WonderKid, presets...), kept apart from upstream's `id.ts` so that a merge of a new release does not touch it. Merged
+// The Indonesian text of what this fork adds to FMLibreEditor (the Advisor, staff release, quick search,
+// presets...), kept apart from upstream's `id.ts` so that a merge of a new release does not touch it. Merged
 // over `id` by `withEnglish` (see `en.ts`); anything missing here falls back to English.
 
 import type { DeepPartial, Strings } from "./en";
@@ -9,12 +9,6 @@ export const PERSIJA_ID: DeepPartial<Strings> = {
     wagePerYear: "Gaji per tahun",
     transferValue: "Nilai transfer",
     transferValueTitle: "Nilai yang dihitung game; game menampilkannya sebagai rentang jika belum mengenal pemainnya",
-    wonderkid: "Jadikan WonderKid",
-    wonderkidLevel: "Seberapa jauh Make WonderKid",
-    wonderkidLevels: { prospect: "Prospek (PA 155)", wonderkid: "WonderKid (PA 175)", generational: "Generasional (PA 195)" },
-    wonderkidTitle:
-      "Menaikkan PA, profesionalisme, ambisi, determinasi, konsistensi, dan mental laga besar ke level itu, serta menurunkan rawan cedera; yang sudah lebih bagus tidak diturunkan, dan CA tetap, jadi ia masih harus berkembang",
-    wonderkidDone: (count: number) => (count === 0 ? "Sudah minimal sebagus itu" : `${count} perubahan ditulis`),
   },
   playerList: {
     filters: {

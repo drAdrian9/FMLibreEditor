@@ -5400,26 +5400,6 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       await new Promise((resolve) => setTimeout(resolve, 600));
       return seasonOf(player) as T;
     }
-    case "make_wonderkid": {
-      const uid = Number(args?.uid);
-      const player = players.find((p) => p.uid === uid);
-      if (!player) {
-        throw notFound("player", uid);
-      }
-      const pa = { prospect: 155, wonderkid: 175, generational: 195 }[String(args?.level)] ?? 175;
-      const report: MassReport = { batch: nextMassId++, applied: 0, failed: [] };
-      setValues(
-        player,
-        [
-          ["potential_ability", Math.max(pa, player.potentialAbility)],
-          ["personality.professionalism", 18],
-          ["personality.ambition", 17],
-          ["attribute.determination", 80],
-        ],
-        report,
-      );
-      return report as T;
-    }
     case "max_staff_attributes": {
       const id = Number(args?.id);
       const member = staff.find((s) => s.uid === id);

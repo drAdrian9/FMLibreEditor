@@ -855,12 +855,6 @@ export const es: Strings = {
 
     // Sobre los atributos, mientras se lee el perfil
     maxAttributes: "Atributos al máximo",
-    wonderkid: "Hacer WonderKid",
-    wonderkidLevel: "Nivel de WonderKid",
-    wonderkidLevels: { prospect: "Promesa (CP 155)", wonderkid: "WonderKid (CP 175)", generational: "Generacional (CP 195)" },
-    wonderkidTitle:
-      "Sube su potencial, profesionalidad, ambición, determinación, regularidad y carácter en partidos importantes al nivel, y baja su propensión a lesionarse; nada mejor se baja y su habilidad actual se queda",
-    wonderkidDone: (count) => (count === 0 ? "Ya es al menos así de bueno" : count === 1 ? "1 cambio escrito" : `${count} cambios escritos`),
     maxAttributesTitle: "Poner cada atributo en su mejor valor: 20, y 1 para la propensión a lesiones y el juego sucio",
     maxAttributesDone: (count) =>
       count === 0

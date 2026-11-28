@@ -8475,17 +8475,6 @@ kbd {
   letter-spacing: 0.04em;
 }
 
-/* Make WonderKid beside Max attributes: the level picked, then the button. */
-.wonderkid-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.wonderkid-level {
-  min-height: 28px;
-}
-
 /* The mass-edit presets: a line above the rows with the saved ones, Delete, and Save with a name. */
 .mass-presets {
   display: flex;
