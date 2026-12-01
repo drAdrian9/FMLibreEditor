@@ -72,7 +72,8 @@ export const DEFAULT_BRIEF: Brief = {
   minAge: "",
   maxAge: "",
   maxFee: "",
-  minProbability: "",
+  // Players likely to come, not the stars who fit best: "any" is a choice away.
+  minProbability: "30",
   noFreeAgents: false,
 };
 

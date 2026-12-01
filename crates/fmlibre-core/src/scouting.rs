@@ -1345,6 +1345,10 @@ pub(crate) fn score(purpose: Purpose, fit: u8, probability: u8, player: &PlayerS
 /// How many fitting players to look at closely before the probability of a move is worked out.
 pub(crate) const SHORTLIST: usize = 400;
 
+/// The most fitting players looked at closely when the filters leave too few of the shortlist: the probability of a
+/// move reads each one's reputation, ambition and contract.
+const MOST_LOOKED_AT: usize = 6000;
+
 /// The youngest a future prospect may be past.
 const PROSPECT_AGE: u16 = 21;
 
@@ -1426,16 +1430,28 @@ impl Session {
             _ => f32::from(m.fit),
         };
         fitting_players.sort_by(|a, b| rank(b.0, &b.1).total_cmp(&rank(a.0, &a.1)));
-        fitting_players.truncate(SHORTLIST);
 
+        // The best fitting players are looked at first, as many as the shortlist holds; where the filters (the fee, how
+        // likely he is to join) leave too few of them, further down the list until enough pass. The best fitting
+        // players of a modest club's search are stars who would never come: a shortlist cut before the filters left
+        // it with none.
+        let limit = request.limit.unwrap_or(50).clamp(1, 200);
+        let wanted = (limit * 2).max(limit + 20);
         let wage_room = self.wage_room(buyer, players);
         let looking = Looking { buyer, clubs, today, wage_room };
-        let mut suggestions: Vec<Suggestion> = fitting_players
-            .into_iter()
-            .map(|(player, m, owner)| self.suggestion(player, m, owner, request.purpose, &looking))
-            .filter(|s| request.max_fee.is_none_or(|max| s.fee.is_some_and(|fee| fee <= max)))
-            .filter(|s| request.min_probability.is_none_or(|min| s.probability >= min))
-            .collect();
+        let mut suggestions: Vec<Suggestion> = Vec::new();
+        for (looked, (player, m, owner)) in fitting_players.into_iter().enumerate() {
+            if looked >= SHORTLIST && (suggestions.len() >= wanted || looked >= MOST_LOOKED_AT) {
+                break;
+            }
+            let suggestion = self.suggestion(player, m, owner, request.purpose, &looking);
+            if request.max_fee.is_some_and(|max| suggestion.fee.is_none_or(|fee| fee > max))
+                || request.min_probability.is_some_and(|min| suggestion.probability < min)
+            {
+                continue;
+            }
+            suggestions.push(suggestion);
+        }
         match request.order {
             ScoutOrder::Score => {
                 suggestions.sort_by(|a, b| b.score.cmp(&a.score).then(b.fitting.fit.cmp(&a.fitting.fit)))
@@ -1450,7 +1466,7 @@ impl Session {
                 a.fee.unwrap_or(i64::MAX).cmp(&b.fee.unwrap_or(i64::MAX)).then(b.fitting.fit.cmp(&a.fitting.fit))
             }),
         }
-        suggestions.truncate(request.limit.unwrap_or(50).clamp(1, 200));
+        suggestions.truncate(limit);
         Ok(Scouted {
             suggestions,
             squad,
