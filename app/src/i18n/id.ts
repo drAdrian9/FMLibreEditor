@@ -144,6 +144,8 @@ const errors: ErrorTexts = {
   "move.onLoan": () =>
     "Pemain sedang dipinjamkan: tarik dulu dari pinjaman, atau permanenkan pinjamannya, lewat bagian Pinjaman di profilnya.",
   "move.notOnLoan": () => "Pemain tidak sedang dipinjamkan.",
+  "move.bTeam": () =>
+    "Pemain ini main di tim B klubnya (game menyimpannya sebagai klub tersendiri): pilih Transfer (atau Pinjaman), bukan Pindah sekarang: game yang menjalankannya besok harinya.",
   "move.playerCoach": () => "Pemain/pelatih belum bisa dipindahkan: mereka juga bekerja sebagai staf.",
   "move.unusualContract": () => "Kontrak pemain ini bukan kontrak pemain yang biasa.",
   "move.humanClub": () =>

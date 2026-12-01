@@ -550,7 +550,8 @@ impl Session {
             }
             Deal::Loan(loan) => check_loan(&loan)?,
         }
-        let leaving = self.departure(player, human_clubs)?;
+        // A player of his club's B team too: the game ends that team's contract as it makes the move.
+        let leaving = self.departure_from(player, human_clubs, true)?;
         if process.read_u32(club.address + layout.club.uid)? != club.uid {
             return Err(MoveError::NotAClub { uid: club.uid });
         }

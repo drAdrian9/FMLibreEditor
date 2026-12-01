@@ -214,6 +214,9 @@ pub enum MoveError {
     SameClub,
     /// The player is on loan, to his club or from it.
     OnLoan,
+    /// The player plays for his club's B team, which the game keeps as a club of its own (Real Madrid Castilla): only
+    /// a transfer arranged for the game to make moves him, as the game knows that team's contract.
+    BTeam,
     /// Making a loan permanent asked for a player who is not on loan.
     NotOnLoan,
     /// A player-coach, who works as staff too.
@@ -403,6 +406,12 @@ impl fmt::Display for MoveError {
                  his profile",
             ),
             MoveError::NotOnLoan => f.write_str("the player is not on loan"),
+            MoveError::BTeam => f.write_str(
+                concat!(
+                "the player plays for his club's B team, which the game keeps as a club of its own: choose ",
+                "Transfer (or Loan) instead of Move now: the game makes it the next day",
+            ),
+            ),
             MoveError::PlayerCoach => f.write_str("player-coaches cannot be moved: they work as staff too"),
             MoveError::UnusualContract => f.write_str("the player's contract is not a plain player's contract"),
             MoveError::HumanClub => f.write_str(
@@ -569,6 +578,7 @@ impl Coded for MoveError {
             MoveError::SameClub => "move.sameClub",
             MoveError::OnLoan => "move.onLoan",
             MoveError::NotOnLoan => "move.notOnLoan",
+            MoveError::BTeam => "move.bTeam",
             MoveError::PlayerCoach => "move.playerCoach",
             MoveError::UnusualContract => "move.unusualContract",
             MoveError::HumanClub => "move.humanClub",
@@ -1206,6 +1216,19 @@ impl Session {
 
     /// Checks what ties `player` to his club and reads every list of it that holds him.
     pub(crate) fn departure(&self, player: &PlayerSummary, human_clubs: &[u32]) -> Result<Departure, MoveError> {
+        self.departure_from(player, human_clubs, false)
+    }
+
+    /// [`Self::departure`] that, with `b_team`, also takes a player of his club's B team (a club of its own in the
+    /// game, which his club lists among its linked teams) under no loan: he leaves the club his contract is with, as
+    /// the game's own transfer of him does. Only for a move the game makes itself (see `arranged.rs`), which ends his
+    /// contract with the B team too; none of the lists read are written then.
+    pub(crate) fn departure_from(
+        &self,
+        player: &PlayerSummary,
+        human_clubs: &[u32],
+        b_team: bool,
+    ) -> Result<Departure, MoveError> {
         let (process, layout) = (&self.process, &self.layout);
         let (p, c) = (&layout.player, &layout.contract);
         let object = player.address;
@@ -1235,9 +1258,22 @@ impl Session {
             return Err(MoveError::UnusualContract);
         }
         // He may play for another team of the club that employs him (a youth team), not another club's.
-        let old_club = process.read_u64(team + layout.team.club)?;
-        if !is_user_pointer(old_club) || process.read_u64(employer + layout.team.club)? != old_club {
-            return Err(MoveError::OnLoan);
+        let mut old_club = process.read_u64(team + layout.team.club)?;
+        let employer_club = process.read_u64(employer + layout.team.club)?;
+        let mut in_b_team = false;
+        if !is_user_pointer(old_club) || employer_club != old_club {
+            // His club's B team, under no loan: the club lists that team among its linked ones.
+            let b = is_user_pointer(employer_club)
+                && self.links_team(employer_club, team)
+                && self.loan_contract(object, player.shift)?.is_none();
+            if !b {
+                return Err(MoveError::OnLoan);
+            }
+            if !b_team {
+                return Err(MoveError::BTeam);
+            }
+            old_club = employer_club;
+            in_b_team = true;
         }
         let club_uid = process.read_u32(old_club + layout.club.uid)?;
         let human = human_clubs.contains(&club_uid);
@@ -1253,7 +1289,7 @@ impl Session {
         };
         old_teams.sort_unstable();
         old_teams.dedup();
-        if !old_teams.contains(&team) || !old_teams.contains(&employer) {
+        if (!in_b_team && !old_teams.contains(&team)) || !old_teams.contains(&employer) {
             return Err(MoveError::NotListed);
         }
         let mut leaving = Vec::new();
@@ -1270,7 +1306,7 @@ impl Session {
                 _ => return Err(MoveError::NotListed),
             }
         }
-        if !leaving.iter().any(|&(from, ..)| from == team) {
+        if !in_b_team && !leaving.iter().any(|&(from, ..)| from == team) {
             return Err(MoveError::NotListed);
         }
         Ok(Departure {
