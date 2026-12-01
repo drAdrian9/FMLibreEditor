@@ -11,15 +11,18 @@ import { CaptainMenu } from "./CaptainMenu";
 import { DestroyDialog } from "./DestroyDialog";
 import {
   batchTraitsTeam,
+  boostTeam,
   changeLog,
   clubSquads,
   freezeTeam,
+  matchDay,
   setCaptain,
   teamAction,
   undoBatch,
   undoChange,
 } from "./editing";
-import { describeError, formatNumber } from "./format";
+import { describeError, formatDate, formatNumber } from "./format";
+import { TacticsDialog } from "./TacticsDialog";
 import { intlLocale } from "./i18n";
 import { InfoTip } from "./InfoTip";
 import {
@@ -47,6 +50,7 @@ import type {
   FreezeKind,
   LoggedChange,
   MassReport,
+  MatchDay,
   SquadPlayer,
   SquadSort,
   TeamAction,
@@ -183,6 +187,8 @@ export interface Result {
   problems: string[];
   /** Null for what there is nothing to take back, or what was taken back already. */
   undo: Undo | null;
+  /** Whether it says that the team is boosted: it goes once nobody in the team is, as the game's day is over. */
+  boost?: boolean;
 }
 
 /** Most refusals the line under the buttons lists. */
@@ -224,10 +230,14 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
   const [destroying, setDestroying] = useState<ClubTeam | null>(null);
   const destroyButton = useRef<HTMLButtonElement>(null);
   const wasDestroying = useRef(false);
-  // Whether the Batch traits dialog is up, and the More actions button whose menu opens it, which takes focus back.
+  // The More actions button, whose menu opens Set tactics and Batch traits: it takes focus back once either is closed.
+  const moreButton = useRef<HTMLButtonElement>(null);
+  // Whether the Batch traits dialog is up.
   const [batchTraitsOpen, setBatchTraitsOpen] = useState(false);
-  const batchTraitsButton = useRef<HTMLButtonElement>(null);
   const wasBatchTraitsOpen = useRef(false);
+  // The team the Set tactics dialog is up for.
+  const [tacticsTeam, setTacticsTeam] = useState<ClubTeam | null>(null);
+  const wasTactics = useRef(false);
   // The team that is shown, by its place among those the squad shows: the club's own, then its linked teams.
   const [teamSlot, setTeamSlot] = useState(0);
   const [order, setOrder] = useState(DEFAULT_ORDER);
@@ -250,7 +260,10 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
   const players = useMemo(() => (team ? sorted(team.players, order) : []), [team, order]);
   // What each of them was at the record the app compares with, where it keeps records of the career.
   const earlier = useEarlierAbilities(team?.players.map((player) => player.uid) ?? [], version);
-  const shownResult = result !== null && team && result.team === slot ? result : null;
+  const shownResult =
+    result !== null && team && result.team === slot && !(result.boost && !team.players.some((p) => p.boosted))
+      ? result
+      : null;
 
   useEffect(() => {
     alive.current = true;
@@ -285,10 +298,18 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
   // And so does the Batch traits dialog, to More actions, whether it applied or was closed.
   useEffect(() => {
     if (wasBatchTraitsOpen.current && !batchTraitsOpen) {
-      batchTraitsButton.current?.focus();
+      moreButton.current?.focus();
     }
     wasBatchTraitsOpen.current = batchTraitsOpen;
   }, [batchTraitsOpen]);
+
+  // And the Set tactics dialog, to More actions too.
+  useEffect(() => {
+    if (wasTactics.current && tacticsTeam === null) {
+      moreButton.current?.focus();
+    }
+    wasTactics.current = tacticsTeam !== null;
+  }, [tacticsTeam]);
 
   // A write can take the button that had focus out of play: Heal all once nobody is injured, Undo once it is done.
   // Focus then goes to the line under the buttons, so that someone using the keyboard stays in the tab.
@@ -341,7 +362,7 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
           : 0;
       const untrained =
         ran("maxTactics") || ran("minTactics")
-          ? target.players.filter((player) => player.tactics !== null && !player.trains).length
+          ? target.players.filter((player) => player.playsHere && player.tactics !== null && !player.trains).length
           : 0;
       const skipped = report.skipped.map((step) => text.atItsBestSkipped(stepName(step.action), describeError(step.reason)));
       const notes = [
@@ -393,6 +414,20 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
         failed: false,
         problems: refusalLines(done.failed),
         undo: null,
+      };
+    });
+
+  // A boost writes the best values at once; the app puts back what was there once the game's day is over, or now.
+  const boost = (target: ClubTeam, on: boolean) =>
+    write(slot, async () => {
+      const done = await boostTeam(target.clubUid, target.index, on);
+      return {
+        team: slot,
+        message: (on ? text.boostDone : text.boostPutBack)(done.changed),
+        failed: false,
+        problems: refusalLines(done.failed),
+        undo: null,
+        boost: on,
       };
     });
 
@@ -474,10 +509,11 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
               editable={editable}
               busy={busy}
               onAction={(action) => void act(team, action)}
+              onTactics={() => setTacticsTeam(team)}
               onDestroy={() => setDestroying(team)}
               destroyRef={destroyButton}
               onBatchTraits={() => setBatchTraitsOpen(true)}
-              batchTraitsRef={batchTraitsButton}
+              moreRef={moreButton}
             />
             <p className="note squad-hint">{text.hint}</p>
           </div>
@@ -488,6 +524,8 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
               editable={editable}
               busy={busy}
               onFreeze={(kind, on) => void freeze(team, kind, on)}
+              onBoost={(on) => void boost(team, on)}
+              version={version}
             />
             <p className="note squad-hint">{text.freezeHint}</p>
           </div>
@@ -543,6 +581,31 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
       )}
 
       {shown && <PlayerDialog player={shown} version={version} onClose={() => setShown(null)} />}
+      {tacticsTeam && (
+        <TacticsDialog
+          clubUid={clubUid}
+          clubName={clubName}
+          team={tacticsTeam}
+          onApplied={(report) => {
+            const untrained = tacticsTeam.players.filter(
+              (player) => player.playsHere && player.tactics !== null && !player.trains,
+            ).length;
+            const notes = [
+              text.written(report.applied),
+              untrained > 0 ? text.tacticsUntrained(untrained) : null,
+            ];
+            setResult({
+              team: slot,
+              message: notes.filter((n) => n !== null).join(" · "),
+              failed: false,
+              problems: refusalLines(report.failed),
+              undo: report.applied > 0 ? () => undoBatch(report.batch) : null,
+            });
+            onEdited();
+          }}
+          onClose={() => setTacticsTeam(null)}
+        />
+      )}
       {destroying && (
         <DestroyDialog
           club={clubName}
@@ -643,41 +706,44 @@ interface TeamActionsProps {
   /** Whether a write is under way. */
   busy: boolean;
   onAction: (action: TeamAction) => void;
+  /** Opens the Set tactics dialog for the shown team. */
+  onTactics: () => void;
   /** Destroy asks first: this opens its question. */
   onDestroy: () => void;
   /** The Destroy button, which takes focus back once the question is answered. */
   destroyRef: Ref<HTMLButtonElement>;
   /** Opens the batch traits dialog for the shown team. */
   onBatchTraits: () => void;
-  /** The More actions button, whose menu opens Batch traits, which takes focus back once its dialog is closed. */
-  batchTraitsRef: Ref<HTMLButtonElement>;
+  /** The More actions button, whose menu opens Set tactics and Batch traits, which takes focus back once they close. */
+  moreRef: Ref<HTMLButtonElement>;
 }
 
 /**
  * Team at its best (Heal all, Inspire all, Refresh all, Max cohesion and Max tactics in one go), the More actions menu
- * with each action on its own (those five, Lift bans and Max attributes) and Batch traits, which opens its dialog, and
- * Destroy in red, for the shown team: three buttons, which fit one line in every language. Heal all and Lift bans say
- * how many players are injured or banned and wait until somebody is, Max cohesion until somebody's cohesion can be read
- * and Max tactics until somebody's familiarity with the tactic can; every one waits while the game cannot be written
- * to, and says why.
+ * with each action on its own (those five, Lift bans and Max attributes), then Set tactics and Batch traits, which open
+ * their dialogs, and Destroy in red, for the shown team: three buttons, which fit one line in every language. Heal all
+ * and Lift bans say how many players are injured or banned and wait until somebody is, Max cohesion until somebody's
+ * cohesion can be read and Max tactics and Set tactics until somebody's familiarity with the tactic can; every one
+ * waits while the game cannot be written to, and says why.
  */
 function TeamActions({
   team,
   editable,
   busy,
   onAction,
+  onTactics,
   onDestroy,
   destroyRef,
   onBatchTraits,
-  batchTraitsRef,
+  moreRef,
 }: TeamActionsProps) {
   const { readOnlyNote } = useContext(EditorContext);
   const injured = team.players.filter((player) => player.injuries > 0).length;
   const banned = team.players.filter((player) => player.bans > 0).length;
   // Those whose cohesion with the club the editor can read, and so set.
   const cohesive = team.players.filter((player) => player.cohesion !== null).length;
-  // Those whose familiarity with the team's tactic the editor can read, and so set.
-  const tactical = team.players.filter((player) => player.tactics !== null).length;
+  // Those who play here and whose familiarity with the team's tactic the editor can read, and so set.
+  const tactical = team.players.filter((player) => player.playsHere && player.tactics !== null).length;
   const empty = team.players.length === 0;
   // What a button's hover text says: why it waits, or else what it does.
   const hover = (does: string, waiting: string | null) => (!editable ? readOnlyNote : (waiting ?? does));
@@ -695,8 +761,21 @@ function TeamActions({
     single("maxAttributes", text.maxAll, text.maxAllTitle, empty ? text.empty : null),
     single("maxCohesion", text.maxCohesion, text.maxCohesionTitle, cohesive === 0 ? text.cohesionNone : null),
     single("maxTactics", text.maxTactics, text.maxTacticsTitle, tactical === 0 ? text.tacticsNone : null),
+    {
+      ...single("setTactics", text.customTactics, text.customTacticsTitle, tactical === 0 ? text.tacticsNone : null),
+      dialog: true,
+    },
     { ...single("batchTraits", text.batchTraits, text.batchTraitsTitle, empty ? text.empty : null), dialog: true },
   ];
+  const pick = (action: MenuItemAction) => {
+    if (action === "setTactics") {
+      onTactics();
+    } else if (action === "batchTraits") {
+      onBatchTraits();
+    } else {
+      onAction(action);
+    }
+  };
 
   return (
     <div className="squad-buttons" role="group" aria-label={text.actionsLabel}>
@@ -707,13 +786,7 @@ function TeamActions({
         busy={busy}
         onPress={() => onAction("atItsBest")}
       />
-      <TeamActionMenu
-        actions={singles}
-        editable={editable}
-        busy={busy}
-        onPick={(action) => (action === "batchTraits" ? onBatchTraits() : onAction(action))}
-        buttonRef={batchTraitsRef}
-      />
+      <TeamActionMenu actions={singles} editable={editable} busy={busy} onPick={pick} buttonRef={moreRef} />
       <ActionButton
         ref={destroyRef}
         className="destroy"
@@ -735,16 +808,71 @@ interface TeamFreezesProps {
   /** Whether a write is under way. */
   busy: boolean;
   onFreeze: (kind: FreezeKind, on: boolean) => void;
+  /** Boosts the team for the match of the day, or puts its boosted players back now. */
+  onBoost: (on: boolean) => void;
+  /** Read again when it changes: after a write, or once the game was read again. */
+  version: number;
+}
+
+/** Whether the shown team plays a match on the game's day: unknown while asked, or why it cannot be told. */
+type MatchState = { asked: false } | { asked: true; day: MatchDay } | { asked: true; error: string };
+
+/**
+ * Whether the team plays a match on the game's day, which its boost waits for: asked again whenever the team, the
+ * version or the window's focus changes, as the game may have moved on a day while the window was behind it.
+ */
+function useMatchDay(clubUid: number, index: number, version: number, ask: boolean): MatchState {
+  // With the team it is about: another team's answer tells nothing of this one.
+  const team = `${clubUid}:${index}`;
+  const [state, setState] = useState<{ team: string; match: MatchState }>({ team, match: { asked: false } });
+  const [focus, setFocus] = useState(0);
+
+  useEffect(() => {
+    const focused = () => setFocus((count) => count + 1);
+    window.addEventListener("focus", focused);
+    return () => window.removeEventListener("focus", focused);
+  }, []);
+
+  useEffect(() => {
+    if (!ask) {
+      return;
+    }
+    let cancelled = false;
+    const asked = `${clubUid}:${index}`;
+    matchDay(clubUid, index).then(
+      (day) => !cancelled && setState({ team: asked, match: { asked: true, day } }),
+      (e: unknown) => !cancelled && setState({ team: asked, match: { asked: true, error: describeError(e) } }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [clubUid, index, version, focus, ask]);
+
+  return state.team === team ? state.match : { asked: false };
 }
 
 /**
  * The boxes that freeze the attributes, the energy and match sharpness, and the positions of every player in the shown
- * team. A box is ticked when all of them are frozen that way, and half ticked, with how many are, when some are;
- * ticking it then freezes the others too. They wait while the game cannot be written to, and say why.
+ * team, and after them the one that boosts it for the match of the day. A box is ticked when all of them are frozen,
+ * or boosted, and half ticked, with how many are, when some are; ticking it then covers the others too. They wait while
+ * the game cannot be written to, and say why; the one that boosts also waits for a day the team plays a match, and says
+ * when it plays next, while none of its players is boosted. An (i) after it says that a boost lasts one match day.
  */
-function TeamFreezes({ team, editable, busy, onFreeze }: TeamFreezesProps) {
+function TeamFreezes({ team, editable, busy, onFreeze, onBoost, version }: TeamFreezesProps) {
   const { readOnlyNote } = useContext(EditorContext);
   const total = team.players.length;
+  const boosted = team.players.filter((player) => player.boosted).length;
+  // A boost is given only on a day the team plays a match; one that holds can always be put back.
+  const match = useMatchDay(team.clubUid, team.index, version, editable && total > 0);
+  const matchToday = match.asked && "day" in match && match.day.today;
+  const boostTitle =
+    boosted > 0 || matchToday
+      ? text.boostTitle
+      : !match.asked
+        ? text.boostLooking
+        : "error" in match
+          ? match.error
+          : text.boostNoMatch(match.day.next ? formatDate(match.day.next) : null);
   const boxes: { kind: FreezeKind; label: string; title: string; frozen: number }[] = [
     {
       kind: "attributes",
@@ -781,6 +909,16 @@ function TeamFreezes({ team, editable, busy, onFreeze }: TeamFreezesProps) {
         />
       ))}
       <InfoTip label={appText.freezeInfo.label} note={appText.freezeInfo.note} />
+      <FreezeBox
+        label={text.boost}
+        title={!editable ? readOnlyNote : total === 0 ? text.empty : boostTitle}
+        frozen={boosted}
+        total={total}
+        waiting={!editable || total === 0 || (boosted === 0 && !matchToday)}
+        busy={busy}
+        onChange={onBoost}
+      />
+      <InfoTip label={appText.boostInfo.label} note={appText.boostInfo.note} />
     </div>
   );
 }
@@ -1022,6 +1160,11 @@ function Tags({ player }: { player: SquadPlayer }) {
           title={text.frozenTitle(player.attributesFrozen, player.fitnessFrozen, player.positionsFrozen)}
         >
           {text.frozen}
+        </span>
+      )}
+      {player.boosted && (
+        <span className="tag boosted" title={text.boostedTagTitle}>
+          {text.boostedTag}
         </span>
       )}
     </>

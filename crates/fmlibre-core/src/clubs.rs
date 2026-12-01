@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fmlibre_mem::{Module, Process, is_user_pointer};
 use serde::Serialize;
@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::calibrate::ArrayRef;
 use crate::index::{Listed, SearchIndex};
 use crate::profile::{ClubFinanceLayout, Layout, StadiumLayout};
+use crate::rtti::{class_of, mangled};
 use crate::text::{fold, read_fm_string};
 
 /// Supporter-mix percentages in the order FM stores them, as the game's Supporter Profile names them.
@@ -412,9 +413,11 @@ fn f32_at(bytes: &[u8], offset: u64) -> f32 {
     f32::from_le_bytes(bytes[offset as usize..offset as usize + 4].try_into().expect("4 bytes"))
 }
 
-/// Whether the bytes of a finance record (from its start to [`ClubFinanceLayout::end`])
-/// look like a real club's full record. The smaller finance class ends long before the
-/// budget fields, so what is read there belongs to something else and looks wrong.
+/// Whether the bytes of a finance record (from its start to [`ClubFinanceLayout::end`]) look like those of a full
+/// record read with a layout that fits it. They do not tell the full record from the smaller one: that one ends long
+/// before the budgets, so what is read there belongs to the records after it, and some of it looks real. The class
+/// tells them apart (see `Session::finance_class`). A transfer budget can be below zero, for a club that spent more than
+/// its board gave, so it is not looked at.
 pub(crate) fn finances_look_real(bytes: &[u8], f: &ClubFinanceLayout) -> bool {
     let i32_at =
         |offset: u64| i32::from_le_bytes(bytes[offset as usize..offset as usize + 4].try_into().expect("4 bytes"));
@@ -422,44 +425,149 @@ pub(crate) fn finances_look_real(bytes: &[u8], f: &ClubFinanceLayout) -> bool {
     ticket_price.is_finite()
         && (1.0..=1000.0).contains(&ticket_price)
         && (1..=20).contains(&bytes[f.corporate as usize])
-        && i32_at(f.transfer_budget) >= -1
         && i32_at(f.wage_budget) >= 0
         && i32_at(f.total_wage_budget) >= 0
 }
 
-/// The class (vtable) of the full finance record, and a record of it: the one shared by
-/// the clubs whose finances look real, when nearly all of them share one. Only records of
-/// this class are long enough to hold the budgets, so only they are ever written.
-pub(crate) fn full_finance_class(
+/// Where the finance record of the club at `club` is; `None` when it has none.
+fn finance_record(process: &Process, layout: &Layout, club: u64) -> Option<u64> {
+    let record = is_user_pointer(club).then(|| process.read_u64(club + layout.club.finance).ok()).flatten()?;
+    is_user_pointer(record).then_some(record)
+}
+
+/// The class (vtable) of the full finance record, told by the name of its type, `class` as written in C++
+/// (`db::CLUB_FINANCE`): the class of the first club's finance record that the plugin names so. `None` where no club's
+/// record is of that class, as while a save is loading, or the plugin names no class so.
+pub(crate) fn named_finance_class(
     process: &Process,
     module: &Module,
     array: &ArrayRef,
     layout: &Layout,
-) -> Option<(u64, u64)> {
+    class: &str,
+) -> Option<u64> {
+    let (begin, count) = array.locate(process, module).ok()?;
+    let pointers = process.read_bytes(begin, (count * 8) as usize).ok()?;
+    let name = mangled(class);
+    // Most clubs' records are of the smaller class: the name of each class is looked at once.
+    let mut seen = BTreeSet::new();
+    for chunk in pointers.as_chunks::<8>().0 {
+        let Some(record) = finance_record(process, layout, u64::from_le_bytes(*chunk)) else {
+            continue;
+        };
+        let Ok(vtable) = process.read_u64(record) else {
+            continue;
+        };
+        if seen.insert(vtable) && class_of(process, module, record).is_some_and(|found| found == name) {
+            return Some(vtable);
+        }
+    }
+    None
+}
+
+/// How many clubs' finance records are of the class `vtable`, and how many of those look real
+/// ([`finances_look_real`]): nearly all where the layout fits the record, almost none where it does not.
+pub(crate) fn count_finance_records(
+    process: &Process,
+    module: &Module,
+    array: &ArrayRef,
+    layout: &Layout,
+    vtable: u64,
+) -> Option<(usize, usize)> {
     let f = &layout.club_finance;
     let (begin, count) = array.locate(process, module).ok()?;
     let pointers = process.read_bytes(begin, (count * 8) as usize).ok()?;
-    let mut classes: BTreeMap<u64, (usize, u64)> = BTreeMap::new();
-    let mut real = 0;
+    let (mut records, mut real) = (0, 0);
     for chunk in pointers.as_chunks::<8>().0 {
-        let club = u64::from_le_bytes(*chunk);
-        let Some(finance) = is_user_pointer(club).then(|| process.read_u64(club + layout.club.finance).ok()).flatten()
-        else {
+        let Some(record) = finance_record(process, layout, u64::from_le_bytes(*chunk)) else {
             continue;
         };
-        if !is_user_pointer(finance) {
+        if process.read_u64(record).ok() != Some(vtable) {
             continue;
         }
+        records += 1;
+        real += usize::from(process.read_bytes(record, f.end() as usize).is_ok_and(|b| finances_look_real(&b, f)));
+    }
+    Some((records, real))
+}
+
+/// The class (vtable) of the full finance record as the values of the clubs' records tell it: the one shared by those
+/// that look real, when nearly all of them share one. Only where the class cannot be told by its name (see
+/// [`named_finance_class`]): records of the smaller class can look real too, and a save can hold enough of them for no
+/// class to be shared so.
+pub(crate) fn full_finance_class(process: &Process, module: &Module, array: &ArrayRef, layout: &Layout) -> Option<u64> {
+    let f = &layout.club_finance;
+    let (begin, count) = array.locate(process, module).ok()?;
+    let pointers = process.read_bytes(begin, (count * 8) as usize).ok()?;
+    let mut classes: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut real = 0;
+    for chunk in pointers.as_chunks::<8>().0 {
+        let Some(finance) = finance_record(process, layout, u64::from_le_bytes(*chunk)) else {
+            continue;
+        };
         let Ok(bytes) = process.read_bytes(finance, f.end() as usize) else {
             continue;
         };
         if finances_look_real(&bytes, f) {
             real += 1;
-            let class = u64::from_le_bytes(bytes[..8].try_into().expect("8 bytes"));
-            classes.entry(class).or_insert((0, finance)).0 += 1;
+            *classes.entry(u64::from_le_bytes(bytes[..8].try_into().expect("8 bytes"))).or_default() += 1;
         }
     }
-    let (&class, &(count, record)) = classes.iter().max_by_key(|&(_, &(count, _))| count)?;
+    let (&class, &count) = classes.iter().max_by_key(|&(_, &count)| count)?;
     // One class for (nearly) every real-looking record, and more than a handful of them.
-    (count >= 10 && count * 100 >= real * 99).then_some((class, record))
+    (count >= 10 && count * 100 >= real * 99).then_some(class)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The finance record as Windows builds since 17 November 2026 lay it out.
+    fn layout() -> ClubFinanceLayout {
+        ClubFinanceLayout {
+            balance: 0x0C,
+            transfer_budget: 0x7C4,
+            total_wage_budget: 0x808,
+            wage_budget: 0x814,
+            ticket_price: 0x864,
+            corporate: 0x8AD,
+            class: None,
+        }
+    }
+
+    fn record(
+        f: &ClubFinanceLayout,
+        transfer_budget: i32,
+        wage_budget: i32,
+        ticket_price: f32,
+        corporate: u8,
+    ) -> Vec<u8> {
+        let mut bytes = vec![0; f.end() as usize];
+        let mut put = |at: u64, data: &[u8]| bytes[at as usize..at as usize + data.len()].copy_from_slice(data);
+        put(f.balance, &12_635_408_i32.to_le_bytes());
+        put(f.transfer_budget, &transfer_budget.to_le_bytes());
+        put(f.total_wage_budget, &449_927_i32.to_le_bytes());
+        put(f.wage_budget, &wage_budget.to_le_bytes());
+        put(f.ticket_price, &ticket_price.to_le_bytes());
+        put(f.corporate, &[corporate]);
+        bytes
+    }
+
+    /// A club that spent more than its board gave has a transfer budget below zero (Sampdoria's was -£124,633 on a
+    /// Game Pass save), and its finances still look real.
+    #[test]
+    fn a_transfer_budget_below_zero_looks_real() {
+        let f = layout();
+        assert!(finances_look_real(&record(&f, -124_633, 382_786, 38.55, 6), &f));
+        assert!(finances_look_real(&record(&f, 151_759_591, 382_786, 38.55, 6), &f));
+    }
+
+    #[test]
+    fn values_no_full_record_holds_do_not_look_real() {
+        let f = layout();
+        assert!(!finances_look_real(&record(&f, 0, 382_786, 38.55, 0), &f), "corporate facilities of 0");
+        assert!(!finances_look_real(&record(&f, 0, 382_786, 38.55, 21), &f), "corporate facilities above 20");
+        assert!(!finances_look_real(&record(&f, 0, 382_786, 0.0, 6), &f), "no ticket price");
+        assert!(!finances_look_real(&record(&f, 0, 382_786, f32::NAN, 6), &f), "a ticket price that is no number");
+        assert!(!finances_look_real(&record(&f, 0, -1, 38.55, 6), &f), "a wage budget below zero");
+    }
 }

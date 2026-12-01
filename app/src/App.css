@@ -82,9 +82,10 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* The night edition: the page turns dark and what was ink is now paper. */
+/* The night edition: the page turns dark and what was ink is now paper. It follows the system's setting unless a theme
+   is chosen in the settings menu (`data-theme`, see theme.ts). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #15161a;
     --panel: #15161a;
     --raised: #1e2024;
@@ -130,6 +131,55 @@
 
     color-scheme: dark;
   }
+}
+
+/* The night edition chosen in the settings menu, whatever the system's setting. Its colours are the ones above: a
+   change to one goes in both. */
+:root[data-theme="dark"] {
+  --bg: #15161a;
+  --panel: #15161a;
+  --raised: #1e2024;
+  --hover: #24262b;
+  --field: #0f1013;
+  --border: #2c2f35;
+  --border-strong: #4b4f58;
+  --text: #ecede8;
+  --muted: #a3a7af;
+
+  --accent: #ecede8;
+  --accent-hover: #ffffff;
+  --accent-soft: rgb(236 237 232 / 0.1);
+  --accent-faint: rgb(236 237 232 / 0.06);
+  --on-accent: #15161a;
+  --strip: #0a0b0d;
+  --accent-text: #8fb1ff;
+
+  --pending: #e8c547;
+  --pending-soft: #e8c547;
+
+  --danger: #f0705f;
+  --danger-soft: rgb(240 112 95 / 0.14);
+  --danger-hover: #f48d7f;
+  --on-danger: #15161a;
+  --ok: #57b784;
+  --scrim: rgb(0 0 0 / 0.6);
+
+  --tier-1: #e8775f;
+  --tier-2: #dca244;
+  --tier-3: #a8c45e;
+  --tier-4: #57b784;
+  --on-tier: #15161a;
+
+  --mix-1: #d4765f;
+  --mix-2: #d6a24a;
+  --mix-3: #a3bd5c;
+  --mix-4: #5bb383;
+  --mix-5: #8d9aab;
+  --mix-6: #b87fa8;
+
+  --scroll: #3d4047;
+
+  color-scheme: dark;
 }
 
 * {
@@ -310,9 +360,11 @@ dd,
   background: #2e8a5b;
 }
 
-/* The section tabs, as an almanac's thumb index: the open one is the page itself, joined to it below. */
+/* The section tabs, as an almanac's thumb index: the open one is the page itself, joined to it below. They keep their
+   width: when room runs short, the right of the masthead gives up its own (see `mastheadFit.ts`). */
 .tabs {
   display: flex;
+  flex: none;
   align-self: flex-end;
   gap: 2px;
 }
@@ -376,9 +428,15 @@ dd,
   margin-left: auto;
 }
 
+/* What the app is doing: it takes the room the rest of the masthead leaves, cut short when that is little, so that it
+   never pushes the settings out of the window and does not count when the masthead is fitted (see `mastheadFit.ts`). */
 .busy {
+  min-width: 0;
+  overflow: hidden;
   color: rgb(246 247 249 / 0.8);
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The game's date, as the almanac's dateline. */
@@ -4953,6 +5011,12 @@ button.destroy[aria-disabled="true"]:hover {
   color: var(--accent-text);
 }
 
+/* Boosted for the match of the day: in the colour of what is pending, as it goes back by itself. */
+.tag.boosted {
+  border-color: var(--pending);
+  color: var(--pending);
+}
+
 /* C and VC after a name: the captain's is filled in the accent colour, the vice-captain's outlined. */
 .role-badge {
   padding: 0 5px;
@@ -5025,13 +5089,15 @@ button.destroy[aria-disabled="true"]:hover {
   outline-offset: -2px;
 }
 
-/* The settings menu: a heading over each list; a language with its flag and its own name, a currency with its sign
-   and its name, and a check after the one in use. */
+/* The settings menu: on its first page a row for the language and one for the currency, each with the one in use and
+   an arrow to its list, and under them the three themes side by side; on a list, a row back to the first page over
+   the languages, each with its flag and its own name, or the currencies, each with its sign and its name, and a check
+   after the one in use. */
 .settings-menu {
-  min-width: 13rem;
+  min-width: 16rem;
 }
 
-.settings-menu [role="group"] + [role="group"] {
+.settings-menu > [role="group"]:not(:first-child) {
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid var(--border);
@@ -5051,6 +5117,77 @@ button.destroy[aria-disabled="true"]:hover {
   align-items: center;
   gap: 10px;
   width: 100%;
+}
+
+.settings-value {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.settings-next {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.settings-value + .settings-next {
+  margin-left: -4px;
+  color: var(--muted);
+}
+
+.settings-menu .settings-back {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 3px 3px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings-menu .settings-back:hover,
+.settings-menu .settings-back:focus-visible {
+  color: var(--text);
+}
+
+/* The themes: three choices in one bar, the one in use filled, as the scouting tab's segmented choices are. */
+.settings-themes {
+  display: flex;
+  margin: 2px 6px 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.settings-menu .settings-themes button {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.settings-menu .settings-themes button + button {
+  border-left: 1px solid var(--border-strong);
+}
+
+.settings-menu .settings-themes button:hover {
+  color: var(--text);
+}
+
+.settings-menu .settings-themes button[aria-checked="true"],
+.settings-menu .settings-themes button[aria-checked="true"]:hover {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* A currency's sign, in a box as wide as a flag so that the names line up. */
@@ -7169,63 +7306,74 @@ kbd {
   color: rgb(246 247 249 / 0.85);
 }
 
-/* A window narrower than the one the app opens in (1280 wide) keeps the glass and the keys, and drops the word; its
-   tabs stand closer, so that six of them and the rest of the masthead still fit. The longest languages need it all
-   with a count on the Changes tab: French, Turkish and German, and Russian most, which Archivo has no letters for, so
-   that it is set in the system's font, wider on the Mac. */
-@media (max-width: 1279px) {
-  .palette-open-label {
-    display: none;
-  }
-
-  .masthead {
-    gap: 12px;
-  }
-
-  .tab {
-    padding: 0 10px;
-  }
-
-  .masthead-side {
-    gap: 8px;
-  }
+/* A masthead that does not fit the window stands closer, a step at a time, and takes only the steps it needs (see
+   `mastheadFit.ts`): the language, a count on the Changes tab and the window's width decide, so that in the window the
+   app opens in (1280 wide) English keeps all its room where Turkish and Russian take the first step. The first keeps
+   the glass and the keys of the Search button and drops the word, and the tabs stand closer. */
+.masthead.tight {
+  gap: 12px;
 }
 
-/* Near the narrowest window the app has (960 wide), everything stands closer still, and the tabs and the date are set
-   a little smaller: Russian with a count of three figures needs the room. */
-@media (max-width: 1100px) {
-  .masthead {
-    gap: 8px;
-    padding: 0 8px 0 10px;
-  }
+.masthead.tight .palette-open-label {
+  display: none;
+}
 
-  .tab {
-    gap: 5px;
-    padding: 0 5px;
-    font-size: 13.5px;
-  }
+.masthead.tight .tab {
+  padding: 0 10px;
+}
 
-  .tab small {
-    padding: 0 4px;
-  }
+.masthead.tight .masthead-side {
+  gap: 8px;
+}
 
-  .masthead-side {
-    gap: 4px;
-  }
+/* The second: everything closer still, and the tabs and the date set a little smaller. */
+.masthead.tighter {
+  gap: 8px;
+  padding: 0 8px 0 10px;
+}
 
-  .masthead-side > button {
-    padding-right: 8px;
-    padding-left: 8px;
-  }
+.masthead.tighter .tab {
+  gap: 5px;
+  padding: 0 5px;
+  font-size: 13.5px;
+}
 
-  .masthead .palette-open {
-    gap: 6px;
-    padding: 4px 5px 4px 8px;
-  }
+.masthead.tighter .tab small {
+  padding: 0 4px;
+}
 
-  .game-date {
-    font-size: 13.5px;
-  }
+.masthead.tighter .masthead-side {
+  gap: 4px;
+}
+
+.masthead.tighter .masthead-side > button {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.masthead.tighter .masthead-side > .palette-open {
+  gap: 6px;
+  padding: 4px 5px 4px 8px;
+}
+
+.masthead.tighter .game-date {
+  font-size: 13.5px;
+}
+
+/* Near the narrowest window the app has (960 wide), the longest languages drop the mark: the window's title still names
+   the app. */
+.masthead.markless .brand {
+  display: none;
+}
+
+/* And then the keys of the Search button, which keeps only its glass: its title still names them. Russian with a count
+   on the Changes tab needs it at 960. */
+.masthead.keyless .palette-open .keys {
+  display: none;
+}
+
+.masthead.keyless .masthead-side > .palette-open {
+  padding: 4px 7px;
 }
 
 /* The palette: a search box over the window, near its top, and as tall whatever it found, so that it does not jump as
@@ -7973,6 +8121,44 @@ kbd {
 .ability-trend-figure {
   font-variant-numeric: tabular-nums;
   font-weight: 800;
+}
+
+/* Under the abilities while a player is edited, where the trend is while he is read: the current ability his
+   attributes fit, a click away from the input, and what to know about the ability typed. */
+.ability-fit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-width: 100%;
+}
+
+.ability-fit-button {
+  min-height: 0;
+  margin: -1px -5px 0;
+  padding: 1px 5px;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ability-fit-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ability-fit-figure {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.ability-fit-note {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .ability-trend .trend-mark,
@@ -8931,3 +9117,36 @@ kbd {
   }
 }
 
+/* Tactics dialog: the slider and the number that set the percentage, and the presets under them. */
+.tactics-dialog {
+  max-width: 480px;
+}
+
+.tactics-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tactics-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tactics-slider:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The percentage itself: narrower than the wage inputs, its digits centred. */
+.move-input.tactics-number {
+  width: 4.5rem;
+  text-align: center;
+}
+
+/* The presets under the slider, across the dialog as the move dialog's switch is. */
+.tactics-presets {
+  margin-top: 10px;
+}

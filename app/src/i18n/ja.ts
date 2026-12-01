@@ -113,6 +113,14 @@ const STAFF_DEPARTMENTS: Partial<Record<string, string>> = {
 const errors: ErrorTexts = {
   "team.nobodyInjured": () => "このチームに負傷者はいません。",
   "team.noCohesion": () => "エディターはこのチームの連携を読み取れません：このバージョンのゲームで未確認か、どの選手にもクラブとの連携の記録がありません。",
+  "boost.noDate": () =>
+    "ゲーム内の日付を読み取れないため、試合日がいつ終わるか判断できません。",
+  "boost.noMatch": (p) =>
+    p.next
+      ? `このチームは今日試合がありません。強化は試合日だけのものです。次の試合は${dayText(p.next)}です。`
+      : "このチームは今日試合がありません。強化は試合日だけのものです。",
+  "boost.noFixtures": () =>
+    "このバージョンのゲームでは試合を読み取れないため、試合日を判断できません。",
   "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>
     "このバージョンのゲームは FMLibreEditor で未確認のため、ゲームへの書き込みは行いません。上部のお知らせの" +
@@ -335,7 +343,7 @@ const CLAUSE_NAMES_JA: Partial<Record<number, string>> = {
 };
 
 /** Players' traits (preferred moves), by their bit in the game's mask (see `en.ts`). */
-const TRAIT_NAMES_JA: readonly string[] = [
+const TRAIT_NAMES_JA: readonly (string | undefined)[] = [
   "左サイドをドリブルで駆け上がる",
   "右サイドをドリブルで駆け上がる",
   "中央をドリブルで突破する",
@@ -397,6 +405,9 @@ const TRAIT_NAMES_JA: readonly string[] = [
   "右サイドからカットインする",
   "早めにクロスを上げる",
   "守備ラインからボールを持ち上がる",
+  // Bits 61 and 62: the game shows no trait for them.
+  undefined,
+  undefined,
   "足元でボールを扱う"
 ];
 
@@ -610,6 +621,7 @@ export const ja: Strings = withEnglish({
     "contract.squad_status": "チーム内の立場",
     "contract.transfer_listed": "移籍リスト入り",
     "contract.loan_listed": "ローンリスト入り",
+    unsackable: "解任されない",
     "loan.expires": "ローン終了日",
     "loan.option_fee": "買い取りオプション",
     "contract.job": "職",
@@ -634,6 +646,15 @@ export const ja: Strings = withEnglish({
     "facilities.youth_coaching": "ユース指導",
     "facilities.youth_recruitment": "ユース獲得",
     "facilities.corporate": "法人向け施設",
+    youth_rating: "ユース評価",
+    game_importance: "サッカーの重要度",
+    fa_financial_power: "協会の財政力",
+    fa_patience: "協会の忍耐力",
+    attendance: "観客数",
+    min_attendance: "最低観客数",
+    max_attendance: "最高観客数",
+    economic_factor: "経済要因",
+    state_of_development: "発展状況",
     "finance.balance": "残高",
     "finance.transfer_budget": "移籍予算",
     "finance.wage_budget": "給与予算",
@@ -670,6 +691,11 @@ export const ja: Strings = withEnglish({
     potentialAbility: "潜在能力",
     potentialAbilityShort: "PA",
     potentialRange: "潜在能力が範囲で設定されています",
+    recommendedAbility: "推奨",
+    recommendedAbilityTip: "この能力値を保てるCA。ゲームは能力値をCAに近づけていきます。",
+    abilityOverMost: (fitted: number) => `能力値は${fitted}相当`,
+    abilityOverMostTip: (most: number) => `CAの上限は${most}です。`,
+    abilityAbovePotential: "PA超え",
 
     // Attributes
     technical: "テクニカル",
@@ -859,6 +885,7 @@ export const ja: Strings = withEnglish({
     // Staff
     you: "あなた",
     youTitle: "このセーブであなたが操作している監督",
+    unsackableTitle: "ゲームの「解任されない」：解任されることはありません。",
     id: "ID",
     job: "職",
     changeJob: "職を変更",
@@ -1231,6 +1258,23 @@ export const ja: Strings = withEnglish({
     mensTeam: "男子代表チーム",
     reputationShort: "評価",
     reputationTitle: "トップチームの評価（0〜10,000）",
+    settings: {
+      heading: "国",
+      note: "ゲームから読み取った値です。経済要因と発展状況は国に属するため、男子代表チームと女子代表チームで共有されます。",
+      gameImportance: {
+        0: "未設定",
+        1: "非常に重要",
+        2: "重要",
+        3: "あまり重要でない",
+        4: "重要でない",
+      } as Partial<Record<number, string>>,
+      stateOfDevelopment: {
+        0: "未設定",
+        1: "先進国",
+        2: "発展途上国",
+        3: "低開発国",
+      } as Partial<Record<number, string>>,
+    },
     teamKinds: { 0: "トップチーム", 9: "U-23", 10: "U-21", 18: "U-20", 11: "U-19", 12: "U-18" },
     teamType: (kind: number) => `タイプ ${kind}`,
     teamsLabel: "この国のチーム",
@@ -1328,7 +1372,7 @@ export const ja: Strings = withEnglish({
     reading: "ゲームから大会のスカッドルールを読み込んでいます… 数秒かかります。",
     readAgain: "再読み込み",
     readAgainTitle: "ゲームからルールを読み込み直します",
-    listNote: "スカッドルールのない大会は一覧に表示されません。",
+    listNote: "このセーブでゲームが行っている大会だけを表示します。",
     unavailableTitle: "表示できるスカッドルールがありません",
     unavailableBuild: "このバージョンのゲームが大会のスカッドルールをどこに保持しているか、まだ誰も確認していません。誤ったメモリを読まないよう、エディターは何も表示しません。",
     unavailableUnreadable: "エディターはこのバージョンのゲームでスカッドルールがあるはずの場所を調べましたが、見つかったものはゲームのものとして読めないため、何も表示しません。",
@@ -1355,6 +1399,7 @@ export const ja: Strings = withEnglish({
     begins: (year: number) => `${year}年に開始予定`,
     noRules: "スカッドルールはありません。",
     noNext: "ゲームに来シーズンのルールはありません。",
+    noneGiven: "ゲームはこの大会にスカッドルールを設けていないため、ここで変更できるものはありません。",
     ruleColumns: {
       rule: "ルール",
       where: "カウント対象",
@@ -1451,6 +1496,11 @@ export const ja: Strings = withEnglish({
     settingsLabel: "設定",
     languageLabel: "言語",
     currencyLabel: "通貨",
+    themeLabel: "テーマ",
+    themeSystem: "システム",
+    themeLight: "ライト",
+    themeDark: "ダーク",
+    settingsBack: "戻る",
 
     noteEditable: "編集内容は「適用」したときにだけゲームに反映されます。先にセーブデータをバックアップしてください。",
     noteReadOnly: "読み取り専用：Windows が FMLibreEditor にゲームへの書き込みを許可しませんでした。",
@@ -1483,11 +1533,21 @@ export const ja: Strings = withEnglish({
       fitness: (names: string) => `コンディションと試合勘：${names}`,
       positions: (names: string) => `ポジション：${names}`,
       stadiums: (names: string) => `スタジアム名：${names}`,
+      boosted: (names: string) => `試合用の強化：${names}`,
+      putBack: (names: string) => `強化終了：${names}`,
+      putBackTitle: "能力値を元に戻しました",
       more: (count: number) => `ほか${format(count)}件`,
       waiting: (count: number) =>
         `${format(count)}件は記憶されていますが、現在は固定されていません：FMLibreEditor はこのバージョンのゲームにまだ` +
         "書き込めません。",
       dismiss: "閉じる",
+    },
+
+    boostInfo: {
+      label: "試合用強化の仕組みは？",
+      note:
+        "1試合日だけの機能です。チームの試合がある日にチェックすると、ゲーム内の日付が変わるまで全能力値が最高になり、" +
+        "その後元に戻ります。それまでアプリは開いたままにしてください。",
     },
 
     freezeInfo: {
@@ -1543,6 +1603,9 @@ export const ja: Strings = withEnglish({
       `グラフィック：クラブロゴ ${format(clubLogos)} · 国旗 ${format(flags)} · 顔写真 ${format(faces)}`,
     none: "グラフィックパックが見つかりません",
     noneHint: "ロゴや顔写真のパックは FM27 の graphics フォルダに入れます。",
+    game: ({ clubLogos, flags, faces }) =>
+      `ゲーム内蔵：クラブロゴ ${format(clubLogos)} · 国旗 ${format(flags)} · 顔写真 ${format(faces)}`,
+    gameHint: "パックに画像がない場合は、ゲーム自体の画像を表示します。ゲームにはライセンスのあるリーグの画像しかありません。",
   },
 
   compatibility: {
@@ -2263,7 +2326,7 @@ export const ja: Strings = withEnglish({
 
   rename: {
     button: "名前を変更",
-    buttonTitle: "ゲーム内でこの選手の名前を変更します",
+    buttonTitle: "ゲーム内でこの人物の名前を変更します",
 
     // The dialog
     title: "名前を変更",
@@ -2285,7 +2348,7 @@ export const ja: Strings = withEnglish({
     does: [
       "ゲームで「続ける」を押すと新しい名前が表示されます",
       "ゲームをセーブしても名前は残ります",
-      "新しい名・姓・通称はゲームの名前テーブルに追加され、ゲームはこの選手にのみ使います",
+      "新しい名・姓・通称はゲームの名前テーブルに追加され、ゲームはこの人物にのみ使います",
       "「変更履歴」に名前ごとに1行で記録され、「元に戻す」で元の名前に戻ります",
     ],
 
@@ -2387,8 +2450,24 @@ export const ja: Strings = withEnglish({
     cohesionNone: "読み取れません：このバージョンのゲームで未確認か、どの選手にもクラブとの連携の記録がありません",
     cohesionWithout: (count: number) => `${format(count)}人はまだクラブとの連携の記録がありません`,
     maxTactics: "戦術を最大化",
+    customTactics: "戦術を設定",
+    customTacticsTitle:
+      "このチームの各選手が、チームの使う戦術を「戦術の有効性」画面の8つの分野でどれだけ理解するかを、最高に対する割合で設定します",
+    tacticsDialog: {
+      title: "戦術理解度を設定",
+      description: "このチームの各選手が、チームの使う戦術を8つの分野でどれだけ理解するかを設定します。",
+      percentage: "理解度",
+      range: "10から100までの整数",
+      presets: "よく使う値",
+      hint:
+        "10%（画面が選択肢に対して示す最小値）から100%まで。能力値は変わりません。トレーニングが古くなるにつれ、約6週間後から再び下がり、別の戦術に変えたらもう一度押す必要があります。ゲームが進むと画面に反映されます：ゲームで「続行」を押してください",
+      apply: "設定",
+      applying: "設定中…",
+      cancel: "キャンセル",
+    },
     maxTacticsTitle: "全選手がチームの戦術を最高まで理解するようにします。トレーニングと同じく約6週間で下がります",
-    tacticsNone: "読み取れません：このバージョンのゲームで未確認か、チームがあなたの選んだ戦術を使っていません",
+    tacticsNone:
+      "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません",
     tacticsUntrained: (count: number) =>
       `${format(count)}人はトレーニングしていない（負傷など）ため、トレーニング履歴はそのままです`,
     refreshAll: "全員を回復",
@@ -2448,6 +2527,16 @@ export const ja: Strings = withEnglish({
     frozePositions: (count: number) =>
       count === 0 ? "ポジションはすでに固定されていました" : `${playerCount(count)}のポジションを固定しました`,
     unfrozePositions: (count: number) => `${playerCount(count)}のポジションの固定を解除しました`,
+    boost: "試合用に強化",
+    boostTitle: "ゲーム内の日付が変わるまで全能力値を最高にし、その後元に戻します。アプリは開いたままにしてください",
+    boostLooking: "このチームの今日の試合を確認しています…",
+    boostNoMatch: (next: string | null) =>
+      next === null
+        ? "試合日のみ使えます。このチームには試合が組まれていません"
+        : `試合日のみ使えます。このチームの次の試合は${next}です`,
+    boostDone: (count: number) =>
+      count === 0 ? "すでに強化されています" : `${playerCount(count)}の能力値を日付が変わるまで強化しました`,
+    boostPutBack: (count: number) => `${playerCount(count)}の能力値を元に戻しました`,
 
     // What an action did, under the buttons
     written: (count: number) => `${changeCount(count)}を書き込みました`,
@@ -2513,6 +2602,8 @@ export const ja: Strings = withEnglish({
     loaneeTitle: "他のクラブからローンで加入中",
     elsewhere: "他チーム",
     elsewhereTitle: "クラブの別のチームでプレー中",
+    boostedTag: "強化中",
+    boostedTagTitle: "ゲーム内の日付が変わるまで能力値が最高になっています",
     frozen: "固定中",
     frozenTitle: (attributes: boolean, fitness: boolean, positions: boolean): string => {
       const frozen = [
@@ -3001,52 +3092,59 @@ export const ja: Strings = withEnglish({
       failed: (reason: string) => `ユース入団を読み込めませんでした：${reason}`,
     },
     roles: {
-      bgk: "ビルドアップ型GK",
-      ngk: "堅実型GK",
+      bgk: "ボールプレイングゴールキーパー",
+      ngk: "ノーナンセンスゴールキーパー",
       sk: "スイーパーキーパー",
-      lhk: "ライン維持型GK",
+      lhk: "ラインホールディングキーパー",
       cb: "センターバック",
-      bcb: "ビルドアップ型CB",
-      ncb: "堅実型CB",
-      acb: "攻撃参加型CB",
-      ocb: "オーバーラップ型CB",
-      scb: "ストッパー型CB",
-      ccb: "カバーリング型CB",
-      wcb: "ワイドCB",
-      fb: "フルバック",
-      ifb: "インバーテッドフルバック",
-      pfb: "プレス型フルバック",
-      hfb: "守備的フルバック",
-      wb: "ウイングバック",
-      iwb: "インバーテッドウイングバック",
-      pwb: "プレーメイカー型ウイングバック",
-      awb: "攻撃的ウイングバック",
-      hwb: "守備的ウイングバック",
-      dm: "守備的MF",
+      bcb: "ボールプレイングセンターバック",
+      ncb: "ノーナンセンスセンターバック",
+      acb: "アドバンスドセンターバック",
+      ocb: "オーバーラッピングセンターバック",
+      scb: "ストッピングセンターバック",
+      ccb: "カバーリングセンターバック",
+      wcb: "ワイドセンターバック",
+      fb: "サイドバック",
+      ifb: "インバーテッドサイドバック",
+      pfb: "プレッシングサイドバック",
+      hfb: "ホールディングサイドバック",
+      wb: "ウィングバック",
+      iwb: "インサイドウィングバック",
+      pwb: "プレイメーキングウィングバック",
+      awb: "アドバンスドウィングバック",
+      hwb: "ホールディングウィングバック",
+      dm: "守備的ミッドフィルダー",
       hb: "ハーフバック",
-      ddm: "下がり目の守備的MF",
-      pdm: "プレス型守備的MF",
-      bbm: "ボックス・トゥ・ボックスMF",
-      bbp: "ボックス・トゥ・ボックス型プレーメイカー",
-      cm: "セントラルMF",
-      pcm: "プレス型セントラルMF",
-      scm: "スクリーン型セントラルMF",
-      chm: "チャンネルMF",
-      wcm: "ワイド・セントラルMF",
-      ap: "攻撃的プレーメイカー",
-      am: "攻撃的MF",
-      oam: "アウトレット型攻撃的MF",
-      w: "ウインガー",
+      ddm: "ドロッピング守備的ミッドフィルダー",
+      pdm: "プレッシング守備的ミッドフィルダー",
+      wdm: "ワイドカバーリング守備的ミッドフィルダー",
+      bbm: "ボックストゥボックスミッドフィルダー",
+      bbp: "ボックストゥボックスプレイメーカー",
+      dlp: "ディープライイングプレイメーカー",
+      cm: "センターミッドフィルダー",
+      pcm: "プレッシングセンターミッドフィルダー",
+      scm: "スクリーニングセンターミッドフィルダー",
+      chm: "チャンネルミッドフィルダー",
+      wcm: "ワイドセンターミッドフィルダー",
+      ap: "アドバンスドプレイメーカー",
+      am: "攻撃的ミッドフィルダー",
+      oam: "センターアウトレット攻撃的ミッドフィルダー",
+      w: "ウィング",
       if: "インサイドフォワード",
-      pw: "プレーメイカー型ウインガー",
-      wfd: "ワイドフォワード",
-      tw: "守備型ウインガー",
-      iow: "インサイド・アウトレット・ウインガー",
+      iw: "インサイドウィング",
+      pw: "プレイメーキングウィング",
+      wfd: "サイドフォワード",
+      tw: "トラッキングウィング",
+      iow: "インサイドアウトレットウィング",
+      wow: "ワイドアウトレットウィング",
       cfd: "センターフォワード",
-      dlf: "下がり目のフォワード",
+      dlf: "ディープライイングフォワード",
+      chf: "チャンネルフォワード",
       p: "ポーチャー",
-      tcf: "守備型センターフォワード",
-      ocf: "アウトレット型センターフォワード",
+      tcf: "トラッキングセンターフォワード",
+      ocf: "センターアウトレットセンターフォワード",
+      gk: "ゴールキーパー",
+      wm: "サイドハーフ",
     } as Record<string, string>,
     reasons: {
       listed: () => "移籍リスト入り",
@@ -3132,7 +3230,7 @@ export const ja: Strings = withEnglish({
     noAttributeChanges: (date: string) => `${date}以降、変化した能力値はありません。`,
     emptyTitle: "比較できる記録がまだありません",
     emptyText:
-      "アプリはゲームのデータを読み込むたびに、ゲーム内時間でおよそ週に1回、全選手の能力、市場価値、能力値を記録します。ゲームを進めてデータを再読み込みすると、この選手の成長がここに表示されます。",
+      "アプリを開いている間、ゲーム内時間で週に1回、全選手の能力、市場価値、能力値を記録します。アプリを開いたままゲームを進めると、この選手の成長がここに表示されます。",
     offTitle: "このセーブの記録はありません",
     offText:
       "アプリが記録を残すのは、あなたが操作する監督がいるセーブで、データがアプリのチェックに通るゲームバージョンの場合です。",
@@ -3205,6 +3303,36 @@ export const ja: Strings = withEnglish({
     link: "新機能",
     command: "このバージョンの新機能",
     versions: {
+      "0.5.6": [
+        {
+          title: "解任されない：",
+          text: "自分の監督を解任されないようにできます。編集中にプロフィールの「解任されない」にチェックを入れてください。",
+        },
+        {
+          title: "ゲーム自身の画像：",
+          text: "グラフィックパックにないクラブのロゴ、顔写真、国旗、大会のロゴを、ゲーム自身のものから表示します。",
+        },
+        {
+          title: "試合用に強化：",
+          text: "チームの試合日に、スカッドタブの「試合用に強化」で全選手の能力値を最高にし、翌日にアプリが元に戻します。",
+        },
+        {
+          title: "推奨 CA：",
+          text: "選手の編集中、能力値とポジションに見合う CA が現在の CA の横に表示され、1 回のクリックで入力できます。",
+        },
+        {
+          title: "代表チーム：",
+          text: "代表チームのプロフィールに国の情報が表示され、ユース評価と国の設定を変更できます。",
+        },
+        {
+          title: "そのほかの新機能：",
+          text: "スタッフの名前の変更、チームの戦術理解度を任意の割合に設定、ライトとダークのテーマの選択、ブラジル・ポルトガル語での表示に対応しました。スカウトは役割を 5 つ多く認識し、「成長」タブはアプリを開いている間、ゲーム内の 1 週間ごとに記録を追加します。",
+        },
+        {
+          title: "修正：",
+          text: "すべての変更が拒否されていたセーブでもクラブの資金を変更できるようになり、エラーの内容が表示され、選手登録ルールのない大会も「大会」タブに表示されます。ゲームでセーブを読み込んだ後は、「データを再読み込み」でそれ以前の変更が以前のセッションの変更と同じように表示されます。",
+        },
+      ],
       "0.5.5": [
         {
           title: "FM 27.1.1：",
@@ -3212,11 +3340,11 @@ export const ja: Strings = withEnglish({
         },
         {
           title: "「大会」タブ：",
-          text: "各大会の選手登録ルール（登録できる外国人選手の数など）を、今シーズンと来シーズンに分けて確認・変更できます。Windows と Apple シリコン搭載の Mac で使えます。",
+          text: "各大会の選手登録ルール（登録できる外国人選手の数など）を、今シーズンと来シーズンに分けて確認・変更できます。",
         },
         {
           title: "レンタル：",
-          text: "「移籍」ダイアログの新しい「レンタル」で、移籍期間中でも期間外でも、ゲーム内の翌日にレンタル移籍を手配します。最終日、相手クラブが負担する給与の割合、月額の手数料、必要なら買い取りオプションを設定できます。Windows と Apple シリコン搭載の Mac で使えます。",
+          text: "「移籍」ダイアログの新しい「レンタル」で、移籍期間中でも期間外でも、ゲーム内の翌日にレンタル移籍を手配します。最終日、相手クラブが負担する給与の割合、月額の手数料、必要なら買い取りオプションを設定できます。",
         },
         {
           title: "レシピ：",
@@ -3258,7 +3386,7 @@ export const ja: Strings = withEnglish({
         },
         {
           title: "スポンサー契約：",
-          text: "クラブの財務にスポンサー契約を読み取り専用で表示します。各契約のシーズンごとと合計の金額、期間、降格時に変わる内容がわかります。現在は Game Pass 0.9.2524.0 のみです。",
+          text: "クラブの財務にスポンサー契約を読み取り専用で表示します。各契約のシーズンごとと合計の金額、期間、降格時に変わる内容がわかります。",
         },
         {
           title: "修正：",

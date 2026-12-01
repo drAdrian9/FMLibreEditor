@@ -5,8 +5,9 @@
 // in the change log, a second press with nothing left to write, then one undo of the batch putting every player back. On
 // the senior team of the best known club no human manages, Min tactics skipped and named while the other steps still
 // run, undone. Then the Squad tab of the human manager's club: Team at its best, More actions with the seven single
-// actions and Batch traits, and the red Destroy; Batch traits' dialog from the menu, and Escape giving focus back to More
-// actions; Destroy's question, Cancel writing nothing, Destroy there, the line under the buttons, and its Undo.
+// actions, Set tactics and Batch traits, and the red Destroy; Set tactics' and Batch traits' dialogs from the menu,
+// each closed with Escape giving focus back to More actions; Destroy's question, Cancel writing nothing, Destroy there,
+// the line under the buttons, and its Undo.
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
 import { humanClubs, topClubs } from "../lib/witness.mjs";
 
@@ -229,14 +230,41 @@ export async function run({ app, report, probe }) {
     "the More actions menu",
   );
   report.check(
-    "More actions lists the seven single actions, then Batch traits",
-    items.length === 8 && items[0].startsWith("Heal all") && items[6] === "Max tactics" && items[7] === "Batch traits",
+    "More actions lists the seven single actions, then Set tactics and Batch traits",
+    items.length === 9 &&
+      items[0].startsWith("Heal all") &&
+      items[6] === "Max tactics" &&
+      items[7] === "Set tactics" &&
+      items[8] === "Batch traits",
     items.join(" | "),
   );
   await app.press("Escape");
   report.check(
     "and Escape closes it",
     await app.js(`!document.querySelector(".squad-actions-menu")`),
+  );
+
+  // Set tactics (#298) opens its dialog from the menu, at 65 with focus on the slider; Escape writes nothing and gives
+  // focus back to More actions.
+  const logBefore = (await app.must("change_log")).length;
+  await app.click(`${buttons}[1]`, "More actions");
+  const tacticsItem = `[...(document.querySelector(".squad-actions-menu")?.querySelectorAll("[role=menuitem]") ?? [])].find((i) => i.textContent === "Set tactics")`;
+  await app.waitFor(tacticsItem, "Set tactics in the menu");
+  report.check("Set tactics says it opens a dialog", await app.js(`${tacticsItem}.getAttribute("aria-haspopup") === "dialog"`));
+  await app.click(tacticsItem, "Set tactics");
+  const tacticsDialog = `document.querySelector(".tactics-dialog")`;
+  await app.waitFor(tacticsDialog, "the Set tactics dialog");
+  report.check(
+    "it opens the Set tactics dialog in place of the menu, at 65 with focus on the slider",
+    await app.js(
+      `!document.querySelector(".squad-actions-menu") && document.activeElement === ${tacticsDialog}.querySelector("input[type=range]") && document.activeElement.value === "65" && ${tacticsDialog}.querySelector("input[type=number]").value === "65"`,
+    ),
+  );
+  await app.press("Escape");
+  await app.waitFor(`!${tacticsDialog}`, "the Set tactics dialog to close");
+  report.check(
+    "Escape closes it, writing nothing, and gives focus back to More actions",
+    (await app.js(`document.activeElement === ${buttons}[1]`)) && (await app.must("change_log")).length === logBefore,
   );
 
   // Batch traits (#237) opens its dialog from the menu; closing it gives focus back to More actions.

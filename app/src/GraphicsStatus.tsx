@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { graphicsText } from "./labels";
 import { retryMissingPictures } from "./Picture";
 import { graphicsInfo } from "./pictures";
@@ -16,10 +16,14 @@ type Graphics = { phase: "asking" } | { phase: "reading" } | { phase: "known"; i
 /**
  * Asks the app about the graphics packs. It reads them in the background when it starts, which takes under a second,
  * so while it says it is not ready the question is repeated every second, for twenty at most. Pictures asked for in
- * the meantime were answered 404, so they are told to ask again once the packs are ready.
+ * the meantime were answered 404, so they are told to ask again once the packs are ready. The game's own pictures come
+ * with a connection to the game, so the app is asked again whenever `game` (the process connected to) changes; the
+ * line keeps what it said until the answer comes.
  */
-function useGraphics(): Graphics {
+function useGraphics(game: number | null): Graphics {
   const [graphics, setGraphics] = useState<Graphics>({ phase: "asking" });
+  // Whether the game's pictures were there at the last answer: pictures missing before they came are asked for again.
+  const hadGame = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,9 +48,11 @@ function useGraphics(): Graphics {
         timer = setTimeout(ask, POLL_MS);
         return;
       }
-      if (waited && info?.ready) {
+      const hasGame = Boolean(info?.ready && info.game);
+      if ((waited && info?.ready) || (hasGame && !hadGame.current)) {
         retryMissingPictures();
       }
+      hadGame.current = hasGame;
       setGraphics({ phase: "known", info: info?.ready ? info : null });
     };
     void ask();
@@ -55,21 +61,27 @@ function useGraphics(): Graphics {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [game]);
 
   return graphics;
 }
 
-/** Whether the packs hold any picture at all. */
+/** Whether the packs, or the game, hold any picture at all. */
 const hasPictures = (counts: GraphicsCounts): boolean =>
   counts.clubLogos + counts.faces + counts.flags + counts.competitionLogos > 0;
 
+interface GraphicsStatusProps {
+  /** The process id of the game the app is connected to; null when it is not. */
+  game: number | null;
+}
+
 /**
- * What the graphics packs hold, for the colophon at the foot of the window: how many club logos, flags and faces, or
- * that there are no packs. Where packs go, and the folder they are read from, are in the hover text.
+ * What the pictures come from, for the colophon at the foot of the window: how many club logos, flags and faces the
+ * graphics packs hold, or that there are no packs, and once the app is connected, how many the game itself has, which
+ * are shown where the packs have none. Where packs go, and the folder they are read from, are in the hover text.
  */
-export function GraphicsStatus() {
-  const graphics = useGraphics();
+export function GraphicsStatus({ game }: GraphicsStatusProps) {
+  const graphics = useGraphics(game);
   if (graphics.phase === "asking") {
     return null;
   }
@@ -77,16 +89,25 @@ export function GraphicsStatus() {
     return <p className="sidebar-note">{text.reading}</p>;
   }
   const { info } = graphics;
-  if (info !== null && hasPictures(info.counts)) {
-    return (
+  const packs =
+    info !== null && hasPictures(info.counts) ? (
       <p className="sidebar-note" title={info.root ?? undefined}>
         {text.summary(info.counts)}
       </p>
+    ) : (
+      <p className="sidebar-note" data-tip={[text.noneHint, info?.root].filter(Boolean).join("\n")}>
+        {text.none}
+      </p>
     );
-  }
+  const fromGame = info?.game && hasPictures(info.game) ? info.game : null;
   return (
-    <p className="sidebar-note" data-tip={[text.noneHint, info?.root].filter(Boolean).join("\n")}>
-      {text.none}
-    </p>
+    <>
+      {packs}
+      {fromGame && (
+        <p className="sidebar-note" data-tip={text.gameHint}>
+          {text.game(fromGame)}
+        </p>
+      )}
+    </>
   );
 }

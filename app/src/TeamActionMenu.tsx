@@ -1,8 +1,8 @@
 // The More actions menu of a squad: the actions on the whole team one at a time, Heal all to Max tactics, which Team at
-// its best does together, and Batch traits, which opens its dialog. The tab's controls sit in a box that scrolls, which
-// would cut a menu off at its edge, so the menu is drawn over the window, under its button (above it where the window
-// has no room below). The Recipes button of a player's and a club's profile is the same button and menu, with its own
-// name (see `RecipeMenu`).
+// its best does together, then Set tactics and Batch traits, which open their dialogs. The tab's controls sit in a box
+// that scrolls, which would cut a menu off at its edge, so the menu is drawn over the window, under its button (above
+// it where the window has no room below). The Recipes button of a player's and a club's profile is the same button
+// and menu, with its own name (see `RecipeMenu`).
 //
 // What an item does is its note (see `Tips`), which shows beside the menu while the pointer is on the item or the keys
 // have reached it.
@@ -28,8 +28,8 @@ interface Anchor {
   host: HTMLElement;
 }
 
-/** What an item of the menu does: one of the actions on the team, or Batch traits, which opens its dialog. */
-export type MenuItemAction = TeamAction | "batchTraits";
+/** What an item of the menu does: an action on the team, or Set tactics or Batch traits, which open their dialogs. */
+export type MenuItemAction = TeamAction | "setTactics" | "batchTraits";
 
 /** One action of the menu, as its button in the row would have shown it. */
 export interface MenuAction<A extends string = MenuItemAction> {

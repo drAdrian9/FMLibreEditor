@@ -124,6 +124,14 @@ const errors: ErrorTexts = {
   "team.noCohesion": () =>
     "Editör bu takımın uyumunu okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da oyuncuların hiçbirinin " +
     "kulüple uyumu yok.",
+  "boost.noDate": () =>
+    "Editör oyunun tarihini okuyamıyor, bu yüzden maç gününün ne zaman bittiğini anlayamaz.",
+  "boost.noMatch": (p) =>
+    p.next
+      ? `Bu takımın bugün maçı yok: güçlendirme yalnızca maç günü içindir. Sıradaki maçı ${dayText(p.next)}.`
+      : "Bu takımın bugün maçı yok: güçlendirme yalnızca maç günü içindir.",
+  "boost.noFixtures": () =>
+    "Editör oyunun bu sürümünde maçları okuyamıyor, bu yüzden maç gününü anlayamaz.",
   "team.noTactics": () =>
     "Editör bu takımın taktiğini ne kadar bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da " +
     "takım senin seçtiğin bir taktiği oynamıyor.",
@@ -294,7 +302,7 @@ const errors: ErrorTexts = {
   "mass.outOfDate": () => "Bu önizleme eskidi. Toplu düzenlemeyi yeniden önizleyin.",
 };
 
-const TRAIT_NAMES_TR: readonly string[] = [
+const TRAIT_NAMES_TR: readonly (string | undefined)[] = [
   "Topla sol kanattan ilerler",
   "Topla sağ kanattan ilerler",
   "Topla merkezden ilerler",
@@ -356,6 +364,9 @@ const TRAIT_NAMES_TR: readonly string[] = [
   "Sağ kanattan içeri kat eder",
   "Erken orta yapar",
   "Topu savunmadan çıkarır",
+  // Bits 61 and 62: the game shows no trait for them.
+  undefined,
+  undefined,
   "Topu ayaklarıyla oynar"
 ];
 
@@ -615,6 +626,7 @@ export const tr: Strings = {
     "contract.squad_status": "Forma süresi",
     "contract.transfer_listed": "Transfer listesinde",
     "contract.loan_listed": "Kiralık listesinde",
+    unsackable: "Kovulamaz",
     "loan.expires": "Kiralık bitişi",
     "loan.option_fee": "Satın alma opsiyonu",
     "contract.job": "Görev",
@@ -639,6 +651,15 @@ export const tr: Strings = {
     "facilities.youth_coaching": "Altyapı antrenörlüğü",
     "facilities.youth_recruitment": "Altyapı oyuncu bulma",
     "facilities.corporate": "Kurumsal tesisler",
+    youth_rating: "Altyapı derecesi",
+    game_importance: "Futbolun önemi",
+    fa_financial_power: "Federasyonun mali gücü",
+    fa_patience: "Federasyonun sabrı",
+    attendance: "Seyirci sayısı",
+    min_attendance: "Minimum seyirci sayısı",
+    max_attendance: "Maksimum seyirci sayısı",
+    economic_factor: "Ekonomik faktör",
+    state_of_development: "Gelişmişlik durumu",
     "finance.balance": "Bakiye",
     "finance.transfer_budget": "Transfer bütçesi",
     "finance.wage_budget": "Maaş bütçesi",
@@ -675,6 +696,11 @@ export const tr: Strings = {
     potentialAbility: "Potansiyel yetenek",
     potentialAbilityShort: "PY",
     potentialRange: "Potansiyel bir aralık olarak belirlenmiş",
+    recommendedAbility: "Önerilen",
+    recommendedAbilityTip: "Bu nitelikleri koruyan MY. Oyun nitelikleri zamanla MY'ye çeker.",
+    abilityOverMost: (fitted: number) => `Nitelikler ${fitted} tutuyor`,
+    abilityOverMostTip: (most: number) => `MY en çok ${most} olur.`,
+    abilityAbovePotential: "PY'nin üstünde",
 
     // Attributes
     technical: "Teknik",
@@ -869,6 +895,7 @@ export const tr: Strings = {
     // Staff
     you: "Siz",
     youTitle: "Bu kayıtta yönettiğiniz teknik direktör",
+    unsackableTitle: "Oyunun “Kovulmak Yok” ayrıcalığı: hiçbir sebeple kovulmazsınız.",
     id: "ID",
     job: "Görev",
     changeJob: "Görevi değiştir",
@@ -1269,6 +1296,23 @@ export const tr: Strings = {
     mensTeam: "Erkek milli takımı",
     reputationShort: "İTB",
     reputationTitle: "A takımın itibarı, 0 ile 10.000 arası",
+    settings: {
+      heading: "Ülke",
+      note: "Oyundan okunur. Ekonomik faktör ve gelişmişlik durumu ülkeye aittir; bu yüzden erkek ve kadın milli takımları bunları paylaşır.",
+      gameImportance: {
+        0: "Belirlenmedi",
+        1: "Çok önemli",
+        2: "Önemli",
+        3: "Pek önemli değil",
+        4: "Önemsiz",
+      } as Partial<Record<number, string>>,
+      stateOfDevelopment: {
+        0: "Belirlenmedi",
+        1: "Gelişmiş ülke",
+        2: "Gelişmekte olan ülke",
+        3: "Az gelişmiş ülke",
+      } as Partial<Record<number, string>>,
+    },
     teamKinds: { 0: "A takım", 9: "U23", 10: "U21", 18: "U20", 11: "U19", 12: "U18" },
     teamType: (kind) => `Tür ${kind}`,
     teamsLabel: "Bu milli takımın takımları",
@@ -1366,7 +1410,7 @@ export const tr: Strings = {
     reading: "Organizasyonların kadro kuralları oyundan okunuyor… Bu birkaç saniye sürer.",
     readAgain: "Yeniden oku",
     readAgainTitle: "Kuralları oyundan yeniden oku",
-    listNote: "Kadro kuralı olmayan organizasyonlar listelenmez.",
+    listNote: "Yalnızca oyunun bu kayıtta oynattığı organizasyonlar listelenir.",
     unavailableTitle: "Gösterilecek kadro kuralı yok",
     unavailableBuild: "Oyunun bu sürümünün organizasyonların kadro kurallarını nerede tuttuğunu henüz kimse denetlemedi; bu yüzden editör yanlış belleği okumak yerine hiçbirini göstermiyor.",
     unavailableUnreadable: "Editör kadro kurallarını oyunun bu sürümünde beklediği yerde aradı, ama bulduğu veri oyunun verisine benzemiyor; bu yüzden hiçbirini göstermiyor.",
@@ -1393,6 +1437,7 @@ export const tr: Strings = {
     begins: (year) => `${year} yılında başlıyor`,
     noRules: "Kadro kuralı yok.",
     noNext: "Oyun gelecek sezon için kural tutmuyor.",
+    noneGiven: "Oyun bu organizasyona hiç kadro kuralı vermiyor, bu yüzden burada değiştirilecek bir şey yok.",
     ruleColumns: {
       rule: "Kural",
       where: "Sayıldığı yer",
@@ -1490,6 +1535,11 @@ export const tr: Strings = {
     settingsLabel: "Ayarlar",
     languageLabel: "Dil",
     currencyLabel: "Para birimi",
+    themeLabel: "Tema",
+    themeSystem: "Sistem",
+    themeLight: "Açık",
+    themeDark: "Koyu",
+    settingsBack: "Geri",
 
     noteEditable: "Düzenlemeler yalnızca uyguladığınızda oyuna işlenir. Önce kayıt dosyanızı yedekleyin.",
     noteReadOnly: "Salt okunur: Windows, FMLibreEditor'ın oyuna yazmasına izin vermedi.",
@@ -1523,10 +1573,20 @@ export const tr: Strings = {
       fitness: (names) => `Enerji ve maç kondisyonu: ${names}`,
       positions: (names) => `Pozisyonlar: ${names}`,
       stadiums: (names) => `Stadyum adları: ${names}`,
+      boosted: (names) => `Maç için güçlendirme: ${names}`,
+      putBack: (names) => `Maç güçlendirmesi bitti: ${names}`,
+      putBackTitle: "Özellikler eski hâline döndü",
       more: (count) => `ve ${format(count)} tane daha`,
       waiting: (count) =>
         `${format(count)} tanesi hatırlanıyor ama şu an dondurulmadı: FMLibreEditor oyunun bu sürümüne henüz yazamıyor.`,
       dismiss: "Kapat",
+    },
+
+    boostInfo: {
+      label: "Maç için güçlendirme nasıl çalışır?",
+      note:
+        "Yalnızca bir maç günü için: takımın maçı olan gün işaretlenirse her özellik oyunun günü değişene kadar en iyi " +
+        "değerinde kalır, sonra eski hâline döner. O zamana kadar uygulamayı açık tutun.",
     },
 
     freezeInfo: {
@@ -1587,6 +1647,9 @@ export const tr: Strings = {
       `Grafikler: ${format(clubLogos)} kulüp logosu · ${format(flags)} bayrak · ${format(faces)} yüz`,
     none: "Grafik paketi bulunamadı",
     noneHint: "Logo ve yüz paketleri FM27'nin graphics klasörüne kurulur.",
+    game: ({ clubLogos, flags, faces }) =>
+      `Oyundan: ${format(clubLogos)} kulüp logosu · ${format(flags)} bayrak · ${format(faces)} yüz`,
+    gameHint: "Pakette olmayan resmin yerine oyunun kendi resmi gösterilir. Oyunda yalnızca lisanslı liglerin resimleri var.",
   },
 
   compatibility: {
@@ -2542,7 +2605,7 @@ export const tr: Strings = {
 
   rename: {
     button: "Yeniden adlandır",
-    buttonTitle: "Bu oyuncunun adlarını oyunda değiştir",
+    buttonTitle: "Bu kişinin adlarını oyunda değiştir",
 
     // The dialog
     title: "Yeniden adlandır",
@@ -2564,7 +2627,7 @@ export const tr: Strings = {
     does: [
       "Oyun yeni adı, oyunda Devam'a bastığınızda gösterir",
       "Oyunu kaydettiğinizde yeni ad kayıtta kalır",
-      "Yeni bir ad, soyad ya da bilinen ad oyunun ad tablolarına girer; oyun onu yalnızca bu oyuncu için kullanır",
+      "Yeni bir ad, soyad ya da bilinen ad oyunun ad tablolarına girer; oyun onu yalnızca bu kişi için kullanır",
       "Değişiklikler bölümünde her ad ayrı bir satırda listelenir; Geri al eski adı geri getirir",
     ],
 
@@ -2818,6 +2881,23 @@ export const tr: Strings = {
       "Okunamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da oyuncuların hiçbirinin kulüple uyumu yok",
     cohesionWithout: (count: number) => `${format(count)} oyuncunun henüz kulüple uyumu yok`,
     maxTactics: "Taktiği tamamla",
+    customTactics: "Taktiği ayarla",
+    customTacticsTitle:
+      "Bu takımdaki her oyuncunun takımın oynadığı taktiği, Taktik Etkinliği ekranının sekiz alanında, en iyisinin yüzdesi olarak ne kadar iyi bildiğini ayarla",
+    tacticsDialog: {
+      title: "Taktik aşinalığını ayarla",
+      description: "Bu takımdaki her oyuncunun takımın oynadığı taktiği sekiz alanda ne kadar iyi bildiğini ayarla.",
+      percentage: "Aşinalık",
+      range: "10 ile 100 arasında bir tam sayı",
+      presets: "Yaygın değerler",
+      hint:
+        "Ekranın bir seçenek için gösterdiği en düşük değer olan %10'dan %100'e kadar. Özellikler değişmez. Antrenman " +
+        "eskidikçe, yaklaşık altı hafta sonra alanlar yeniden düşer ve başka bir taktik için yeniden basmak gerekir. Oyun " +
+        "bunları bir kez ilerleyince gösterir: oyunda Devam'a basın",
+      apply: "Ayarla",
+      applying: "Ayarlanıyor…",
+      cancel: "İptal",
+    },
     maxTacticsTitle:
       "Her oyuncunun takımın taktiğini en iyi şekilde bilmesini sağla; antrenman gibi, altı hafta kadar sonra düşer",
     tacticsNone:
@@ -2889,6 +2969,18 @@ export const tr: Strings = {
     frozePositions: (count) =>
       count === 0 ? "Pozisyonları zaten donduruluydu" : `${format(count)} oyuncunun pozisyonları donduruldu`,
     unfrozePositions: (count) => `${format(count)} oyuncunun pozisyonlarındaki dondurma kaldırıldı`,
+    boost: "Maç için güçlendir",
+    boostTitle: "Oyunun günü değişene kadar her özellik en iyi değerinde, sonra eski hâline döner; uygulamayı açık tutun",
+    boostLooking: "Takımın bugünkü maçına bakılıyor…",
+    boostNoMatch: (next) =>
+      next === null
+        ? "Yalnızca maç günü; oyun bu takıma hiç maç ayarlamamış"
+        : `Yalnızca maç günü: bu takımın sıradaki maçı ${next}`,
+    boostDone: (count) =>
+      count === 0
+        ? "Zaten güçlendirilmişlerdi"
+        : `${format(count)} oyuncunun özellikleri gün değişene kadar güçlendirildi`,
+    boostPutBack: (count) => `${format(count)} oyuncunun özellikleri eski hâline döndü`,
 
     // What an action did, under the buttons
     written: (count) => (count === 0 ? "Hiçbir değişiklik yazılmadı" : `${changes(count)} yazıldı`),
@@ -2957,6 +3049,8 @@ export const tr: Strings = {
     loaneeTitle: "Başka bir kulüpten kiralık geldi",
     elsewhere: "Başka takımda",
     elsewhereTitle: "Kulübün başka bir takımında oynuyor",
+    boostedTag: "Güçlendirildi",
+    boostedTagTitle: "Özellikleri oyunun günü değişene kadar en iyi değerinde",
     frozen: "Donduruldu",
     frozenTitle: (attributes, fitness, positions) => {
       const frozen = [
@@ -3428,52 +3522,59 @@ export const tr: Strings = {
       failed: (reason) => `Altyapı alımları okunamadı: ${reason}`,
     },
     roles: {
-      bgk: "Oyun Kurucu Kaleci",
-      ngk: "Klasik Kaleci",
+      bgk: "Ayağı İyi Kaleci",
+      ngk: "Risksiz Oynayan Kaleci",
       sk: "Libero Kaleci",
-      lhk: "Çizgide Kalan Kaleci",
+      lhk: "Çizgi Kalecisi",
       cb: "Stoper",
-      bcb: "Oyun Kurucu Stoper",
-      ncb: "Klasik Stoper",
-      acb: "İleri Çıkan Stoper",
-      ocb: "Bindiren Stoper",
-      scb: "Öne Çıkan Stoper",
-      ccb: "Kapatan Stoper",
+      bcb: "Ayağı İyi Stoper",
+      ncb: "Çakılı Stoper",
+      acb: "Topla Çıkan Stoper",
+      ocb: "Çizgiden Bindiren Stoper",
+      scb: "Kesici Stoper",
+      ccb: "Alan Savunan Stoper",
       wcb: "Kenar Stoper",
       fb: "Bek",
-      ifb: "İçe Kat Eden Bek",
-      pfb: "Baskı Yapan Bek",
-      hfb: "Geride Kalan Bek",
+      ifb: "Stoperleşen Bek",
+      pfb: "Presçi Bek",
+      hfb: "Alan Savunan Bek",
       wb: "Kanat Bek",
-      iwb: "İçe Kat Eden Kanat Bek",
+      iwb: "İç Koridorda Oynayan Kanat Bek",
       pwb: "Oyun Kurucu Kanat Bek",
-      awb: "Hücumcu Kanat Bek",
-      hwb: "Geride Kalan Kanat Bek",
-      dm: "Ön Libero",
-      hb: "Gerideki Ön Libero",
-      ddm: "Geri Düşen Ön Libero",
-      pdm: "Baskı Yapan Ön Libero",
-      bbm: "Box-to-Box Orta Saha",
-      bbp: "Box-to-Box Oyun Kurucu",
+      awb: "Ofansif Bek",
+      hwb: "Alan Savunan Kanat Bek",
+      dm: "Defansif Orta Saha",
+      hb: "Gizli Libero",
+      ddm: "İçeri Sarkan Defansif Orta Saha",
+      pdm: "Presçi Defansif Orta Saha",
+      wdm: "Geniş Alanda Oynayan Defansif Orta Saha",
+      bbm: "İki Yönlü Orta Saha",
+      bbp: "İki Yönlü Oyun Kurucu",
+      dlp: "Derin Oyun Kurucu",
       cm: "Merkez Orta Saha",
-      pcm: "Baskı Yapan Orta Saha",
-      scm: "Perdeleyen Orta Saha",
-      chm: "Koridor Orta Sahası",
-      wcm: "Kenara Açılan Orta Saha",
-      ap: "Hücum Oyun Kurucusu",
+      pcm: "Presçi Merkez Orta Saha",
+      scm: "Markajcı Merkez Orta Saha",
+      chm: "İç Merkez Orta Saha",
+      wcm: "Geniş Alanda Oynayan Merkez Orta Saha",
+      ap: "Ofansif Oyun Kurucu",
       am: "Ofansif Orta Saha",
-      oam: "Kontra Çıkışlı Ofansif Orta Saha",
-      w: "Kanat",
-      if: "İçe Kat Eden Forvet",
+      oam: "Pres Kırıcı Merkez Ofansif Orta Saha",
+      w: "Kanat Oyuncusu",
+      if: "Kanat Forvet",
+      iw: "İç Kanat Oyuncusu",
       pw: "Oyun Kurucu Kanat",
-      wfd: "Kanat Forvet",
-      tw: "Takip Eden Kanat",
-      iow: "İçeriden Kontra Kanadı",
-      cfd: "Santrfor",
-      dlf: "Geride Oynayan Forvet",
-      p: "Fırsatçı Forvet",
-      tcf: "Takip Eden Santrfor",
-      ocf: "Kontra Santrforu",
+      wfd: "Dış Kanat Forvet",
+      tw: "Takipçi Kanat",
+      iow: "İç Koridorda Bekleyen Kanat",
+      wow: "Hareketli Kanat Oyuncusu",
+      cfd: "Merkez Forvet",
+      dlf: "Yardımcı Forvet",
+      chf: "İç Forvet",
+      p: "Fırsatçı Oyuncu",
+      tcf: "Takipçi Forvet",
+      ocf: "Bağlantı Oyuncusu",
+      gk: "Kaleci",
+      wm: "Dış Kanat Orta Saha",
     },
     reasons: {
       listed: () => "Transfer listesinde",
@@ -3552,23 +3653,23 @@ export const tr: Strings = {
     tabs: { overview: "Profil", progress: "Gelişim" },
     lockedWhileEdited: "Bu sekmeyi açmak için düzenlemeyi bitirin",
     openTab: "Gelişim sekmesini aç",
-    loading: "Kayıtlar okunuyor…",
-    failed: (reason: string) => `Kayıtlar okunamadı: ${reason}`,
+    loading: "Ölçümler okunuyor…",
+    failed: (reason: string) => `Ölçümler okunamadı: ${reason}`,
     since: (date: string) => `${date} tarihinden beri`,
     change: (from: string, to: string, date: string) => `${date} tarihinden beri ${from} → ${to}`,
     rangeLabel: "Dönem",
     ranges: { quarter: "3 ay", year: "1 yıl", all: "Tümü" },
-    recorded: (count: number, first: string) => `Kayıt: ${count} · ilk kayıt ${first}`,
+    recorded: (count: number, first: string) => `${count} ölçüm · ilki ${first}`,
     abilityTitle: "Yetenek",
     valueTitle: "Değer",
     attributesTitle: "Değişen özellikler",
     noAttributeChanges: (date: string) => `${date} tarihinden beri hiçbir özellik değişmedi.`,
-    emptyTitle: "Henüz karşılaştırılacak kayıt yok",
+    emptyTitle: "Henüz karşılaştırılacak ölçüm yok",
     emptyText:
-      "Uygulama, oyun verilerini her okuduğunda, oyun zamanıyla yaklaşık haftada bir, bütün oyuncuların yeteneklerini, değerini ve özelliklerini not eder. Oyunda ilerleyip verileri yeniden okuyun; bu oyuncunun gelişimi burada görünür.",
-    offTitle: "Bu kariyer için gelişim kaydı tutulmuyor",
+      "Uygulama açıkken, oyun zamanıyla haftada bir, bütün oyuncuların yeteneklerini, değerini ve özelliklerini ölçer. Uygulamayı kapatmadan oyunda ilerleyin; bu oyuncunun gelişimi burada görünür.",
+    offTitle: "Bu kariyerin gelişimi izlenmiyor",
     offText:
-      "Uygulama gelişim kaydını, sizin yönettiğiniz bir menajerin bulunduğu kariyerlerde ve verileri denetimlerinden geçen oyun sürümlerinde tutar.",
+      "Uygulama gelişimi, sizin yönettiğiniz bir menajerin bulunduğu kariyerlerde ve verileri denetimlerinden geçen oyun sürümlerinde izler.",
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3639,6 +3740,36 @@ export const tr: Strings = {
     link: "Yenilikler",
     command: "Bu sürümdeki yenilikler",
     versions: {
+      "0.5.6": [
+        {
+          title: "Kovulamaz.",
+          text: "Kendi menajerini kovulamaz yap: düzenlerken profilindeki Kovulamaz kutusunu işaretle.",
+        },
+        {
+          title: "Oyunun kendi görselleri.",
+          text: "Grafik paketlerinde olmayan kulüp logoları, yüzler, bayraklar ve organizasyon logoları oyunun kendisinden geliyor.",
+        },
+        {
+          title: "Maç için güçlendir.",
+          text: "Bir takımın maç gününde, Kadro sekmesindeki Maç için güçlendir bütün oyuncuların özelliklerini en üste çıkarıyor; uygulama ertesi gün hepsini eski haline getiriyor.",
+        },
+        {
+          title: "Önerilen MY.",
+          text: "Bir oyuncuyu düzenlerken, özelliklerine ve mevkilerine uyan MY kendi MY'sinin yanında görünüyor; tek tıkla yazılıyor.",
+        },
+        {
+          title: "Milli takımlar.",
+          text: "Milli takım profili ülkenin bilgilerini gösteriyor; altyapı derecesi ve ülke ayarları da değiştirilebiliyor.",
+        },
+        {
+          title: "Diğer yenilikler.",
+          text: "Personelin adını değiştir, bir takımın taktik aşinalığını istediğin yüzdeye ayarla, açık ya da koyu tema seç ve uygulamayı Brezilya Portekizcesiyle kullan. Gözlem beş rol daha tanıyor; Gelişim sekmesi de uygulama açıkken her oyun haftası bir ölçüm ekliyor.",
+        },
+        {
+          title: "Düzeltmeler.",
+          text: "Her değişikliğin reddedildiği kayıtlarda kulübün parası yeniden değiştirilebiliyor, hatalar neyin ters gittiğini söylüyor ve kadro kuralı olmayan organizasyonlar da Organizasyonlar sekmesinde görünüyor. Oyunda bir kayıt yüklendikten sonra Verileri yeniden oku, ondan önceki değişiklikleri önceki oturumlarınki gibi listeliyor.",
+        },
+      ],
       "0.5.5": [
         {
           title: "FM 27.1.1.",
@@ -3646,11 +3777,11 @@ export const tr: Strings = {
         },
         {
           title: "Organizasyonlar sekmesi.",
-          text: "Her organizasyonun kadro kurallarını gör ve değiştir; örneğin bir kadroya kaç yabancı oyuncu yazdırılabileceğini, bu sezon ve gelecek sezon için ayrı ayrı. Windows'ta ve Apple silicon Mac'lerde.",
+          text: "Her organizasyonun kadro kurallarını gör ve değiştir; örneğin bir kadroya kaç yabancı oyuncu yazdırılabileceğini, bu sezon ve gelecek sezon için ayrı ayrı.",
         },
         {
           title: "Kiralama.",
-          text: "Transfer penceresindeki yeni Kiralık seçeneği, kiralamayı oyunun ertesi gününe ayarlıyor; transfer döneminde de dışında da. Son gününü, maaşın karşı kulübün ödeyeceği payını, aylık ücreti ve istersen satın alma opsiyonunu sen belirliyorsun. Windows'ta ve Apple silicon Mac'lerde.",
+          text: "Transfer penceresindeki yeni Kiralık seçeneği, kiralamayı oyunun ertesi gününe ayarlıyor; transfer döneminde de dışında da. Son gününü, maaşın karşı kulübün ödeyeceği payını, aylık ücreti ve istersen satın alma opsiyonunu sen belirliyorsun.",
         },
         {
           title: "Tarifler.",
@@ -3692,7 +3823,7 @@ export const tr: Strings = {
         },
         {
           title: "Sponsorluk anlaşmaları.",
-          text: "Bir kulübün finansları sponsorluk anlaşmalarını salt okunur olarak listeliyor: her birinin sezon başına ve toplamda ne ödediği, süresi ve küme düşmede neyin değiştiği. Şimdilik Game Pass 0.9.2524.0'da.",
+          text: "Bir kulübün finansları sponsorluk anlaşmalarını salt okunur olarak listeliyor: her birinin sezon başına ve toplamda ne ödediği, süresi ve küme düşmede neyin değiştiği.",
         },
         {
           title: "Düzeltme.",

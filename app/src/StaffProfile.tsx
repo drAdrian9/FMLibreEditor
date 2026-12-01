@@ -4,9 +4,10 @@ import { createPortal } from "react-dom";
 import { EditableValue } from "./EditControls";
 import { changeStaffJob, offeredStaffJobs } from "./editing";
 import { describeError } from "./format";
-import { jobLabel, profileText, STAFF_ATTRIBUTE_LABELS, type StaffAttributeKey } from "./labels";
+import { editText, fieldLabel, jobLabel, profileText, STAFF_ATTRIBUTE_LABELS, type StaffAttributeKey } from "./labels";
 import { MoveButton } from "./MoveDialog";
 import { StaffReleaseButton } from "./StaffReleaseDialog";
+import { RenameButton } from "./NamesDialog";
 import { ClubLogo, NationFlag, PersonFace, PICTURE_SIZE, WithPicture } from "./Picture";
 import {
   attributeRow,
@@ -143,24 +144,26 @@ export function StaffProfile({ member, version, onClose, modal }: StaffProfilePr
       onClose={onClose}
       editing={editing}
       actions={
-        // Only while the profile is read, not edited, and for someone who is not you: one with no club is signed, and
-        // one with a club can be released.
+        // Only while the profile is read, not edited. Someone who is not you is signed (with no club) or moved, and
+        // released (with a club); anyone, you too, is renamed.
         editing.editable &&
-        editing.stage === "view" &&
-        !info.isHuman && (
+        editing.stage === "view" && (
           <div className="move-actions">
-            <MoveButton
-              kind="staff"
-              player={{ uid: info.uid, name: info.name, club: info.club, clubUid: info.clubUid, job: info.job }}
-              contract={null}
-              ready={details !== undefined}
-            />
-            {info.club !== null && info.job !== null && (
+            {!info.isHuman && (
+              <MoveButton
+                kind="staff"
+                player={{ uid: info.uid, name: info.name, club: info.club, clubUid: info.clubUid, job: info.job }}
+                contract={null}
+                ready={details !== undefined}
+              />
+            )}
+            {!info.isHuman && info.club !== null && info.job !== null && (
               <StaffRelease
                 job={info.job}
                 member={{ uid: info.uid, name: info.name, club: info.club, clubUid: info.clubUid }}
               />
             )}
+            <RenameButton person={{ uid: info.uid, name: info.name }} kind="staff" />
           </div>
         )
       }
@@ -217,7 +220,12 @@ function StaffBody({ details, canChangeJob }: { details: StaffDetails; canChange
           <RatingGroup title={profileText.personality} rows={personalityRows(details.personality)} />
           <div className="profile-stack">
             {details.contract && (
-              <ContractGroup uid={details.uid} contract={details.contract} canChangeJob={canChangeJob} />
+              <ContractGroup
+                uid={details.uid}
+                contract={details.contract}
+                canChangeJob={canChangeJob}
+                unsackable={details.unsackable}
+              />
             )}
             <section className="profile-group">
               <h3>{profileText.reputation}</h3>
@@ -243,14 +251,23 @@ interface ContractGroupProps {
   contract: StaffContract;
   /** Whether the job may be changed now: the profile is read, not edited, and it is not yours. */
   canChangeJob: boolean;
+  /** Your manager's No Sacking, which the board never sacks him with; null for anyone else. */
+  unsackable: boolean | null;
 }
 
-function ContractGroup({ uid, contract, canChangeJob }: ContractGroupProps) {
+function ContractGroup({ uid, contract, canChangeJob, unsackable }: ContractGroupProps) {
   return (
     <section className="profile-group">
       <h3>{profileText.contract}</h3>
       <dl className="stats">
         <Fact label={profileText.job}>{jobLabel(contract.job)}</Fact>
+        {unsackable !== null && (
+          <Fact label={fieldLabel("staff", "unsackable")} title={profileText.unsackableTitle}>
+            <EditableValue field="unsackable" inFact>
+              {unsackable ? editText.yes : editText.no}
+            </EditableValue>
+          </Fact>
+        )}
       </dl>
       {canChangeJob && <JobChange uid={uid} job={contract.job} />}
       <WageFact wage={contract.wage} />

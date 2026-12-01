@@ -181,6 +181,10 @@ export interface Refrozen {
   fitness: string[];
   positions: string[];
   stadiums: string[];
+  /** The players whose boost for the match holds again, the game being on its day (see `boost_team`). */
+  boosted: string[];
+  /** The players whose attributes went back as they were, the day of their boost being over. */
+  putBack: string[];
   waiting: number;
 }
 
@@ -188,6 +192,13 @@ export interface Refrozen {
 export type FreezeKind = "attributes" | "fitness" | "positions";
 
 /** From `freeze_team`: what freezing or unfreezing a team came to. */
+/** Whether a team plays a match on the game's day, and the next day it plays one (see `matchDay`). */
+export interface MatchDay {
+  today: boolean;
+  /** The first day after the game's day that it plays a match on; null when the game has arranged it none. */
+  next: FmDate | null;
+}
+
 export interface TeamFreeze {
   /** How many of its players were frozen, or unfrozen, now: not those that already were. */
   changed: number;
@@ -282,6 +293,27 @@ export interface NationalSide {
 }
 
 /**
+ * A nation's settings, as the pre-game editor shows them (see `national_squad`): the codes the game keeps for the game
+ * importance and the state of development, and the numbers of the federation and the attendance.
+ */
+export interface NationSettings {
+  /** 1 Very important, 2 Important, 3 Fairly unimportant, 4 Unimportant; 0 Not set. */
+  gameImportance: number | null;
+  /** 0–20. */
+  faFinancialPower: number | null;
+  /** 0–20. */
+  faPatience: number | null;
+  /** 0–250,000, with the least and most it may be. */
+  attendance: number | null;
+  minAttendance: number | null;
+  maxAttendance: number | null;
+  /** 0–20, of the nation, shared by its men's and women's teams. */
+  economicFactor: number | null;
+  /** 1 Developed state, 2 Developing state, 3 Lower developed state; 0 Not set. Of the nation, shared by its teams. */
+  stateOfDevelopment: number | null;
+}
+
+/**
  * A national team as its profile shows it (see `national_squad`): its list row, its teams, and the one asked for with
  * its players (`squad.kind`).
  */
@@ -291,6 +323,10 @@ export interface NationalProfile {
   squad: ClubTeam;
   /** What the profile shows of the nation and its federation; null where this version of the game has it unplaced. */
   nation: NationDetails | null;
+  /** The youth rating of the national team's football, 0–200; null where this version of the game has it unplaced. */
+  youthRating: number | null;
+  /** The settings of the nation's men's or women's team; null where this version of the game has them unplaced. */
+  settings: NationSettings | null;
 }
 
 /**
@@ -491,7 +527,7 @@ export interface CompetitionRules {
 /** The competitions' squad rules, or why this version of the game shows none (`competition_rules`). */
 export interface CompetitionRulesRead {
   unavailable: RuleUnavailable | null;
-  /** The competitions with a squad rule this season or the next. */
+  /** Every competition the game is playing: about a quarter have no squad rule this season or the next. */
   competitions: CompetitionRules[];
   /** The rules the editor holds in this save. */
   held: HeldRule[];
@@ -645,6 +681,11 @@ export interface StaffDetails extends StaffSummary {
    */
   attributes: Record<string, Attribute>;
   contract: StaffContract | null;
+  /**
+   * Whether the game's No Sacking keeps the board from ever sacking him (the editable field "unsackable"): only for the
+   * human manager, on a build whose layout places it; null for anyone else.
+   */
+  unsackable: boolean | null;
 }
 
 export interface FmDate {
@@ -1313,6 +1354,8 @@ export interface SquadPlayer extends PlayerSummary {
   attributesFrozen: boolean;
   fitnessFrozen: boolean;
   positionsFrozen: boolean;
+  /** Whether his attributes are at their best until the game's day is over (see `boost_team`). */
+  boosted: boolean;
 }
 
 /** A team's two captaincies. */
@@ -1670,6 +1713,11 @@ export interface GraphicsInfo {
   /** False while the packs are still being read. */
   ready: boolean;
   counts: GraphicsCounts;
+  /**
+   * How many pictures the game itself has, which are shown where the packs have none: null before the app has
+   * connected to the game, or where its pictures cannot be read.
+   */
+  game: GraphicsCounts | null;
 }
 
 /** When the team has the ball, or when it has not. */

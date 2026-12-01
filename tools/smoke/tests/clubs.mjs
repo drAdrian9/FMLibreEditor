@@ -40,9 +40,10 @@ async function finances({ app, report, probe }) {
       mine.map((club) => `${club.name}: ${club.finances ? "kept" : "none"}`).join(", "));
   }
   if (kept.length === 0) return;
+  // As finances_look_real in clubs.rs: a transfer budget can be below zero, for a club that spent more than its board gave.
   const real = kept.filter(({ finances: f, facilities }) =>
     facilities.corporate >= 1 && facilities.corporate <= 20 && f.ticketPrice >= 1 && f.ticketPrice <= 1000 &&
-      f.transferBudget >= -1 && f.wageBudget >= 0 && f.totalWageBudget >= 0);
+      f.wageBudget >= 0 && f.totalWageBudget >= 0);
   report.check("their corporate facilities, budgets and ticket prices look real", real.length === kept.length,
     `${real.length} of ${kept.length}`);
   const [club] = kept;

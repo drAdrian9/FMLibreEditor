@@ -31,6 +31,7 @@ import type {
   MassOperation,
   MassPreview,
   MassReport,
+  MatchDay,
   RecipeInfo,
   RecipePreview,
   MovePreview,
@@ -117,6 +118,19 @@ export const frozenPositions = () => call<number[]>("frozen_positions");
  */
 export const freezeTeam = (club: number, team: number, kind: FreezeKind, frozen: boolean) =>
   call<TeamFreeze>("freeze_team", { club, team, kind, frozen });
+
+/**
+ * Gives every attribute of every player of the team its best until the game's day is over, when the app puts each back
+ * as it was; with `on` false, puts back those of its boosted players now.
+ */
+export const boostTeam = (club: number, team: number, on: boolean) =>
+  call<TeamFreeze>("boost_team", { club, team, on });
+
+/**
+ * Whether the team plays a match on the game's day, which a boost waits for, and the next day it plays one. The first
+ * question on a day of the game reads all of the game's memory once, a second or two.
+ */
+export const matchDay = (club: number, team: number) => call<MatchDay>("match_day", { club, team });
 
 /**
  * Sets every attribute of the player `uid` to its best: 20, and 1 for injury proneness and dirtiness. The changes are
@@ -553,6 +567,10 @@ export const setCaptain = (club: number, team: number, role: CaptainRole, uid: n
 export const teamAction = (club: number, team: number, action: TeamAction) =>
   call<TeamReport>("team_action", { club, team, action });
 
+/** Sets the tactical familiarity of the club's team `team` to a custom percentage (`percent`, 10–100; 0 is Min tactics). */
+export const setTeamTactics = (club: number, team: number, percent: number) =>
+  call<TeamReport>("set_team_tactics", { club, team, percent });
+
 /** Heal all, Inspire all or Refresh all for the players the senior team of the national team `uid` lists. */
 export const nationalTeamAction = (uid: number, action: NationalTeamAction) =>
   call<MassReport>("national_team_action", { uid, action });
@@ -598,3 +616,13 @@ export const playerNames = (uid: number) => call<PersonNames>("player_names", { 
  */
 export const renamePlayer = (uid: number, kind: NameKind, name: string | null) =>
   call<LoggedChange>("rename_player", { uid, kind, name });
+
+/** A member of staff's names as the game keeps them, with how many new names its tables take. Only reads the game. */
+export const staffNames = (uid: number) => call<PersonNames>("staff_names", { uid });
+
+/**
+ * Gives the member of staff `name` as his first, last, common or full name; with `name` null, takes his common or full
+ * name away. Logged and undone like any change, one change per name.
+ */
+export const renameStaff = (uid: number, kind: NameKind, name: string | null) =>
+  call<LoggedChange>("rename_staff", { uid, kind, name });

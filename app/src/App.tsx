@@ -13,7 +13,7 @@ import { CopyDiagnostics } from "./CopyDiagnostics";
 import { forgetFieldTables } from "./fieldTables";
 import { currencyForSave } from "./currency";
 import { describeError, describeGame, formatDate } from "./format";
-import { FrozenNotice } from "./FrozenNotice";
+import { FrozenNotice, NOTHING_REFROZEN, useBoostsOver } from "./FrozenNotice";
 import { GraphicsStatus } from "./GraphicsStatus";
 import { SettingsMenu } from "./SettingsMenu";
 import {
@@ -31,6 +31,7 @@ import {
   whatsNewText,
 } from "./labels";
 import type { ListRequest } from "./ListBrowser";
+import { useMastheadFit } from "./mastheadFit";
 import { PlayerBrowser } from "./PlayerBrowser";
 import { restored, useSnapshot } from "./restore";
 import { SaveChangedNotice, useSaveChanged } from "./SaveChangedNotice";
@@ -150,6 +151,10 @@ function App() {
   const [changeFilter, setChangeFilter] = useChangeFilter();
   // The Changes tab counts what this connection wrote: the earlier changes of the history are not news.
   const sessionChanges = log.filter((change) => !change.earlier).length;
+  // The masthead stands closer when it would not fit: the count after the Changes tab, the game's date and Reload in
+  // place of Refresh widen it.
+  const masthead = useRef<HTMLElement>(null);
+  useMastheadFit(masthead, [sessionChanges, connection !== null, connection?.gameDate]);
   const update = useUpdateCheck();
   // What this version brings: told once after an update, and again from the foot of the window or the palette.
   const whatsNew = useWhatsNew(update.current);
@@ -170,7 +175,7 @@ function App() {
     try {
       await task();
     } catch (e) {
-      setError(String(e));
+      setError(describeError(e));
     } finally {
       setBusy(null);
     }
@@ -253,6 +258,17 @@ function App() {
     setDataVersion((v) => v + 1);
     void reloadLog();
   }, [reloadLog]);
+
+  // A boost for the match that the app put back, the game having moved on from its day: the notice says whose, and the
+  // lists and the open profile read the game again.
+  const boostsOver = useCallback(
+    (names: string[]) => {
+      setRefrozen((shown) => ({ ...(shown ?? NOTHING_REFROZEN), putBack: [...(shown?.putBack ?? []), ...names] }));
+      edited();
+    },
+    [edited],
+  );
+  useBoostsOver(connection !== null, boostsOver);
 
   // A version of the game the editor has no profile for is read-only until editing it is allowed.
   const allowEditing = async () => {
@@ -484,7 +500,7 @@ function App() {
 
   return (
     <div className="app">
-      <header className="masthead">
+      <header className="masthead" ref={masthead}>
         <BrandMark />
         <nav className="tabs">
           {VIEWS.map(({ id, label }, index) => (
@@ -656,7 +672,7 @@ function App() {
           <p className="sidebar-note" data-tip={note}>
             {note}
           </p>
-          <GraphicsStatus />
+          <GraphicsStatus game={connection?.game.pid ?? null} />
         </div>
       </footer>
 

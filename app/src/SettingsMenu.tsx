@@ -1,7 +1,9 @@
-// The settings menu at the right of the masthead: a button with a gear, which opens a menu of the languages, each with
-// its flag and its own name, and of the currencies the app can show money in, each with its sign and its name. The
-// menu is drawn over the window under its button, as the captain menu of a squad row is (see CaptainMenu.tsx), so that
-// the masthead's styles stay off it.
+// The settings menu at the right of the masthead: a button with a gear, which opens a short menu of one row for each
+// setting. The language and the currency each show the one in use and lead to a page of their own in the same box: the
+// languages, each with its flag and its own name, and the currencies, each with its sign and its name. The theme's
+// three choices sit side by side on the first page, as a change of theme is seen at once. The menu is drawn over the
+// window under its button, as the captain menu of a squad row is (see CaptainMenu.tsx), so that the masthead's styles
+// stay off it.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -9,6 +11,7 @@ import { CURRENCIES, currency, setCurrency, type Currency } from "./currency";
 import { currencyName, currencySymbolOf } from "./format";
 import { locale, setLocale, type Locale } from "./i18n";
 import { appText } from "./labels";
+import { THEMES, setTheme, theme as savedTheme, type Theme } from "./theme";
 import { askToLeave } from "./useProfileEditing";
 
 /** The room the menu keeps between itself and its button. */
@@ -113,6 +116,13 @@ const FLAGS: Record<Locale, ReactNode> = {
       </g>
     </svg>
   ),
+  "pt-BR": (
+    <svg className="language-flag" viewBox="0 0 20 14" aria-hidden="true">
+      <rect width="20" height="14" fill="#009c3b" />
+      <path d="M10 1.2 18.2 7 10 12.8 1.8 7z" fill="#ffdf00" />
+      <circle cx="10" cy="7" r="3.5" fill="#002776" />
+    </svg>
+  ),
   ru: (
     <svg className="language-flag" viewBox="0 0 9 6" aria-hidden="true">
       <rect width="9" height="6" fill="#d52b1e" />
@@ -145,6 +155,7 @@ const LANGUAGES: readonly { id: Locale; name: string }[] = [
   { id: "it", name: "Italiano" },
   { id: "ja", name: "日本語" },
   { id: "ko", name: "한국어" },
+  { id: "pt-BR", name: "Português (Brasil)" },
   { id: "ru", name: "Русский" },
   { id: "zh-CN", name: "简体中文" },
 ];
@@ -152,11 +163,22 @@ const LANGUAGES: readonly { id: Locale; name: string }[] = [
 /** The name and hover text of the button: "Settings: English, Euro". */
 const BUTTON_LABEL = `${appText.settingsLabel}: ${LANGUAGES.find(({ id }) => id === locale)?.name ?? locale}, ${currencyName()}`;
 
+
+/** The name of each theme, as the menu shows it. */
+const THEME_NAMES: Record<Theme, string> = {
+  system: appText.themeSystem,
+  light: appText.themeLight,
+  dark: appText.themeDark,
+};
+
 /** Where the open menu hangs: the window's coordinates of its button, from the right edge and the top. */
 interface Anchor {
   right: number;
   bottom: number;
 }
+
+/** The page of the menu on show: the settings, or the list of one of them. */
+type Page = "settings" | "language" | "currency";
 
 const CHECK = (
   <svg className="settings-check" viewBox="0 0 20 20" aria-hidden="true">
@@ -164,13 +186,30 @@ const CHECK = (
   </svg>
 );
 
+const NEXT = (
+  <svg className="settings-next" viewBox="0 0 20 20" aria-hidden="true">
+    <path d="m8 5 5 5-5 5" />
+  </svg>
+);
+
+const BACK = (
+  <svg className="settings-next" viewBox="0 0 20 20" aria-hidden="true">
+    <path d="m12 5-5 5 5 5" />
+  </svg>
+);
+
 /**
  * The button and, once it is pressed, its menu. Choosing another language or currency reloads the window (see
  * `setLocale` and `setCurrency`), which the app survives connected (see `current_connection`), so edits pending in an
- * open profile are asked about first. While the app is `busy` the button waits.
+ * open profile are asked about first. A theme takes effect at once and leaves the menu open, so that it can be seen.
+ * While the app is `busy` the button waits.
  */
 export function SettingsMenu({ busy }: { busy: boolean }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const [page, setPage] = useState<Page>("settings");
+  const [theme, setThemeState] = useState<Theme>(savedTheme);
+  // The row of the settings page to take focus when it shows again: the one whose list was open.
+  const returnTo = useRef<Page>("settings");
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -179,6 +218,8 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
   const show = () => {
     const box = button.current?.getBoundingClientRect();
     if (box) {
+      returnTo.current = "settings";
+      setPage("settings");
       setAnchor({ right: document.documentElement.clientWidth - box.right, bottom: box.bottom });
     }
   };
@@ -188,12 +229,27 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
     button.current?.focus();
   };
 
-  // Once the menu is on screen, the language in use takes focus, so that the arrow keys go on from it.
+  const openPage = (next: "language" | "currency") => {
+    returnTo.current = next;
+    setPage(next);
+  };
+
+  const back = () => setPage("settings");
+
+  // Once a page is on screen, one of its items takes focus, so that the arrow keys go on from it: on a list, the one
+  // in use; on the settings, the row just come back from, or the first.
   useLayoutEffect(() => {
-    if (anchor !== null) {
-      menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    if (anchor === null) {
+      return;
     }
-  }, [anchor]);
+    const items = menu.current;
+    const target =
+      page !== "settings"
+        ? items?.querySelector<HTMLElement>('[aria-checked="true"]')
+        : items?.querySelector<HTMLElement>(`[data-page="${returnTo.current}"]`) ??
+          items?.querySelector<HTMLElement>("[data-item]");
+    target?.focus();
+  }, [anchor, page]);
 
   // A press elsewhere closes it, and so does a resize, which moves the button but not the menu.
   useEffect(() => {
@@ -230,10 +286,17 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
     }
   };
 
-  // The arrow keys go through both lists, as one.
+  const chooseTheme = (next: Theme) => {
+    setTheme(next);
+    setThemeState(next);
+  };
+
+  // The arrow keys go up and down through the items of the page, and across through the themes. On the settings, the
+  // right arrow opens a row's list; on a list, the left arrow and Escape go back to the settings.
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
-    const at = items.findIndex((item) => item === document.activeElement);
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-item]"));
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const at = items.findIndex((item) => item === focused);
     let next: HTMLElement | undefined;
     switch (event.key) {
       case "ArrowDown":
@@ -248,11 +311,36 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
       case "End":
         next = items[items.length - 1];
         break;
+      case "ArrowRight":
+      case "ArrowLeft": {
+        const forward = event.key === "ArrowRight";
+        const themes = focused?.closest(".settings-themes");
+        if (themes) {
+          const choices = Array.from(themes.querySelectorAll<HTMLElement>("[data-item]"));
+          const from = choices.findIndex((choice) => choice === focused);
+          next = choices[(from + (forward ? 1 : -1) + choices.length) % choices.length];
+        } else if (forward && focused?.dataset.page) {
+          event.preventDefault();
+          openPage(focused.dataset.page as "language" | "currency");
+          return;
+        } else if (!forward && page !== "settings") {
+          event.preventDefault();
+          back();
+          return;
+        } else {
+          return;
+        }
+        break;
+      }
       case "Escape":
         // An open profile closes on Escape too: this one is the menu's.
         event.stopPropagation();
         event.preventDefault();
-        close();
+        if (page !== "settings") {
+          back();
+        } else {
+          close();
+        }
         return;
       case "Tab":
         // Tab leaves the menu for the controls after its button.
@@ -264,6 +352,131 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
     event.preventDefault();
     next?.focus();
   };
+
+  const languageName = LANGUAGES.find(({ id: language }) => language === locale)?.name ?? locale;
+
+  const pageHead = (heading: string) => (
+    <button
+      type="button"
+      role="menuitem"
+      className="settings-back"
+      data-item
+      tabIndex={-1}
+      aria-label={`${appText.settingsBack}: ${heading}`}
+      title={appText.settingsBack}
+      onClick={back}
+    >
+      {BACK}
+      {heading}
+    </button>
+  );
+
+  let body: ReactNode;
+  if (page === "language") {
+    body = (
+      <div role="group" aria-label={appText.languageLabel}>
+        {pageHead(appText.languageLabel)}
+        {LANGUAGES.map(({ id: language, name }) => (
+          <button
+            key={language}
+            type="button"
+            role="menuitemradio"
+            aria-checked={language === locale}
+            lang={language}
+            data-item
+            tabIndex={-1}
+            onClick={() => chooseLanguage(language)}
+          >
+            {FLAGS[language]}
+            {name}
+            {language === locale && CHECK}
+          </button>
+        ))}
+      </div>
+    );
+  } else if (page === "currency") {
+    body = (
+      <div role="group" aria-label={appText.currencyLabel}>
+        {pageHead(appText.currencyLabel)}
+        {CURRENCIES.map((code) => (
+          <button
+            key={code}
+            type="button"
+            role="menuitemradio"
+            aria-checked={code === currency}
+            data-item
+            tabIndex={-1}
+            onClick={() => chooseCurrency(code)}
+          >
+            <span className="currency-sign" aria-hidden="true">
+              {currencySymbolOf(code)}
+            </span>
+            {currencyName(code)}
+            {code === currency && CHECK}
+          </button>
+        ))}
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <button
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-label={`${appText.languageLabel}: ${languageName}`}
+          data-item
+          data-page="language"
+          tabIndex={-1}
+          onClick={() => openPage("language")}
+        >
+          {FLAGS[locale]}
+          {appText.languageLabel}
+          <span className="settings-value" lang={locale}>
+            {languageName}
+          </span>
+          {NEXT}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-label={`${appText.currencyLabel}: ${currencyName()}`}
+          data-item
+          data-page="currency"
+          tabIndex={-1}
+          onClick={() => openPage("currency")}
+        >
+          <span className="currency-sign" aria-hidden="true">
+            {currencySymbolOf(currency)}
+          </span>
+          {appText.currencyLabel}
+          <span className="settings-value">{currencyName()}</span>
+          {NEXT}
+        </button>
+        <div role="group" aria-labelledby={`${id}-theme`}>
+          <div id={`${id}-theme`} className="settings-heading">
+            {appText.themeLabel}
+          </div>
+          <div className="settings-themes">
+            {THEMES.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                role="menuitemradio"
+                aria-checked={choice === theme}
+                data-item
+                tabIndex={-1}
+                onClick={() => chooseTheme(choice)}
+              >
+                {THEME_NAMES[choice]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -302,47 +515,7 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
             style={{ top: anchor.bottom + GAP, right: anchor.right }}
             onKeyDown={keyDown}
           >
-            <div role="group" aria-labelledby={`${id}-language`}>
-              <div id={`${id}-language`} className="settings-heading">
-                {appText.languageLabel}
-              </div>
-              {LANGUAGES.map(({ id: language, name }) => (
-                <button
-                  key={language}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={language === locale}
-                  lang={language}
-                  tabIndex={-1}
-                  onClick={() => chooseLanguage(language)}
-                >
-                  {FLAGS[language]}
-                  {name}
-                  {language === locale && CHECK}
-                </button>
-              ))}
-            </div>
-            <div role="group" aria-labelledby={`${id}-currency`}>
-              <div id={`${id}-currency`} className="settings-heading">
-                {appText.currencyLabel}
-              </div>
-              {CURRENCIES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={code === currency}
-                  tabIndex={-1}
-                  onClick={() => chooseCurrency(code)}
-                >
-                  <span className="currency-sign" aria-hidden="true">
-                    {currencySymbolOf(code)}
-                  </span>
-                  {currencyName(code)}
-                  {code === currency && CHECK}
-                </button>
-              ))}
-            </div>
+            {body}
           </div>,
           document.body,
         )}

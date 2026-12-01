@@ -25,6 +25,13 @@
 //! training manager keeps no history for, one who does not train, as when injured, has his record written and his
 //! history left as it is: the game makes one when he trains.
 //!
+//! Custom tactics writes both for a percentage of it. In the record, the entry for each area's option goes to that
+//! percentage, and the others are capped so that none wins over it: one for another option reads less by 1,000 for each
+//! step between the codes. His shapes go to it. His history is written as training whose weights add up to it in each
+//! area, done 42 and 84 days ago, which the game still weighs at 4 and 2: they hold the percentage for about six weeks,
+//! as the training Max tactics writes holds 100. A percentage of 100 is Max tactics, and one below 10, the least the
+//! screen shows for an option, is read as 10.
+//!
 //! Min tactics writes both for the same players the other way. Every entry of the record and every shape goes to
 //! nothing, which the screen reads as 10 for an option, the least it shows, and 0 for a shape; and the history is
 //! emptied as the game empties a list, its end put back at its begin, so no training counts. Nothing is added or grown,
@@ -210,7 +217,22 @@ impl Session {
         team: usize,
         players: &PlayerIndex,
     ) -> Result<Option<Vec<TacticsPlan>>, MoveError> {
-        self.plan_team_tactics(club, team, players, true)
+        self.plan_custom_tactics(club, team, players, 100)
+    }
+
+    /// Works out setting the tactical familiarity to a custom percentage (`10..=100`) for the same players: his record
+    /// and his history of training both at it (see the module's notes). A percentage below 10 is read as 10, the least
+    /// the screen shows for an option.
+    pub fn plan_custom_tactics(
+        &self,
+        club: &ClubSummary,
+        team: usize,
+        players: &PlayerIndex,
+        percent: u8,
+    ) -> Result<Option<Vec<TacticsPlan>>, MoveError> {
+        let percent = percent.clamp(10, 100);
+        let target = (u32::from(percent) * u32::from(BEST) / 100) as u16;
+        self.plan_team_tactics(club, team, players, Some(target))
     }
 
     /// Works out Min tactics for the same players as Max tactics (see the module's notes); `None` where the layout does
@@ -221,17 +243,17 @@ impl Session {
         team: usize,
         players: &PlayerIndex,
     ) -> Result<Option<Vec<TacticsPlan>>, MoveError> {
-        self.plan_team_tactics(club, team, players, false)
+        self.plan_team_tactics(club, team, players, None)
     }
 
-    /// Max tactics, or with `best` false Min tactics, for each player who plays for the team at `team` in the list of
-    /// `club`'s teams and has a record of familiarity.
+    /// Custom/Max tactics, or with `target` None Min tactics, for each player who plays for the team at `team` in the
+    /// list of `club`'s teams and has a record of familiarity.
     fn plan_team_tactics(
         &self,
         club: &ClubSummary,
         team: usize,
         players: &PlayerIndex,
-        best: bool,
+        target: Option<u16>,
     ) -> Result<Option<Vec<TacticsPlan>>, MoveError> {
         let (Some(f), Some(tactic)) = (&self.layout.familiarity, self.team_tactic(club, team)?) else {
             return Ok(None);
@@ -246,10 +268,9 @@ impl Session {
                 continue;
             };
             let history = tactic.histories.get(&self.training_person(f, player)?);
-            plans.push(if best {
-                self.plan_player_tactics(&tactic, player.uid, record, history)
-            } else {
-                plan_player_unlearning(&tactic, player.uid, record, history)
+            plans.push(match target {
+                Some(target) => self.plan_player_tactics(&tactic, player.uid, record, history, target),
+                None => plan_player_unlearning(&tactic, player.uid, record, history),
             });
         }
         Ok(Some(plans))
@@ -350,14 +371,16 @@ impl Session {
         read_record(&self.process, f, at)?.map(Some).ok_or(MoveError::NotListed)
     }
 
-    /// Max tactics for one player: his record's option entries and shapes at their best, an entry added where an area
-    /// has none for the tactic's option, and his history (where he has one) rewritten as today's training.
+    /// Tactics for one player at `target`: his record's option entries and shapes at it, an entry added where an area
+    /// has none for the tactic's option and the others capped so that none wins over it, and his history (where he has
+    /// one) rewritten to weigh `target`.
     fn plan_player_tactics(
         &self,
         tactic: &TeamTactic,
         player: u32,
         record: Record,
         history: Option<&List>,
+        target: u16,
     ) -> TacticsPlan {
         let before = familiarity(tactic, &record, history.map(|h| h.bytes.as_slice()));
         let (mut patches, mut grow) = (Patches::default(), Vec::new());
@@ -365,40 +388,37 @@ impl Session {
         for (area, list) in new_record.areas.iter_mut().enumerate() {
             let option = i32::from(tactic.options[area]);
             let old = list.bytes.clone();
-            match list.bytes.as_chunks::<{ RECORD_ENTRY as usize }>().0.iter().position(|e| entry_code(e) == option) {
-                Some(i) => set_value(&mut list.bytes[i * RECORD_ENTRY as usize..], BEST),
-                None => {
-                    let mut entry = ((option as u32 & 0x3F) << 14 | u32::from(BEST)).to_le_bytes();
-                    entry[3] = list.bytes.get(3).copied().unwrap_or(0);
-                    if list.room_for(RECORD_ENTRY) {
-                        // Where the buffer has room, after the last entry: then the list's end moves past it.
-                        let end = list.was[1];
-                        patches.push(end, self.read_or_zero(end, RECORD_ENTRY), entry);
-                        patches.push(list.header + 8, end.to_le_bytes(), (end + RECORD_ENTRY).to_le_bytes());
-                        list.bytes.extend_from_slice(&entry);
-                        continue;
-                    }
-                    list.bytes.extend_from_slice(&entry);
-                    if let Some(growth) = self.growth(list.header, list.was, list.bytes.clone(), RECORD_ENTRY) {
-                        grow.push(growth);
-                    } else {
-                        // Where the editor cannot take memory, the area keeps the entries it has.
-                        list.bytes.truncate(old.len());
-                    }
-                    continue;
-                }
+            let added = learn_area(list, option, target);
+            if !added {
+                patches.push(list.begin(), old, list.bytes.clone());
+            } else if list.room_for(RECORD_ENTRY) {
+                // Where the buffer has room, after the last entry: the entries he had, capped, then the new one; the
+                // list's end moves past it.
+                let end = list.was[1];
+                patches.push(list.begin(), old.clone(), list.bytes[..old.len()].to_vec());
+                patches.push(end, self.read_or_zero(end, RECORD_ENTRY), list.bytes[old.len()..].to_vec());
+                patches.push(list.header + 8, end.to_le_bytes(), (end + RECORD_ENTRY).to_le_bytes());
+            } else if let Some(growth) = self.growth(list.header, list.was, list.bytes.clone(), RECORD_ENTRY) {
+                grow.push(growth);
+            } else {
+                // Where the editor cannot take memory, the area keeps the entries it has.
+                list.bytes.truncate(old.len());
+                patches.push(list.begin(), old, list.bytes.clone());
             }
-            patches.push(list.begin(), old, list.bytes.clone());
         }
         if let Some(shapes) = &mut new_record.shapes {
             let old = shapes.bytes.clone();
             for entry in shapes.bytes.as_chunks_mut::<{ SHAPE_ENTRY as usize }>().0 {
-                entry[SHAPE_VALUE..SHAPE_VALUE + 2].copy_from_slice(&BEST.to_le_bytes());
+                entry[SHAPE_VALUE..SHAPE_VALUE + 2].copy_from_slice(&target.to_le_bytes());
             }
             patches.push(shapes.begin(), old, shapes.bytes.clone());
         }
         let new_history = history.map(|list| {
-            let entries = today_history(tactic, &list.bytes);
+            let entries = if target == BEST {
+                today_history(tactic, &list.bytes)
+            } else {
+                custom_history(tactic, &list.bytes, u8::try_from(target / 100).expect("a percentage"))
+            };
             if let Some(end) = end_within(list.was, entries.len() as u64) {
                 // Within its buffer: the entries over the old ones and those after, and the end past the last. A
                 // history Max tactics wrote before is the same again, and nothing is written.
@@ -593,6 +613,38 @@ fn entry_value(e: &[u8]) -> u16 {
     u16::from_le_bytes([e[0], e[1]]) & VALUE_BITS
 }
 
+/// How well to leave a record entry for `code` where its area plays `option` and is to read `target`: at most `target`
+/// plus 1,000 for each step between the codes, which is what the area reads from it at most, so no other option wins
+/// over the target's own entry (see [`record_areas`]).
+fn capped_value(value: u16, code: i32, option: i32, target: u16) -> u16 {
+    let reads = u32::from(target) + 1_000 * (code - option).unsigned_abs();
+    value.min(reads.min(u32::from(VALUE_BITS)) as u16)
+}
+
+/// Caps every entry of `list` so that its area reads at most `target`, and sets the entry for `option` to it, adding
+/// one at the end where the area has none: whether it added one.
+fn learn_area(list: &mut List, option: i32, target: u16) -> bool {
+    // An entry for another option reads less by 1,000 for each step between the codes: one left high would win over the
+    // target's own entry.
+    for entry in list.bytes.as_chunks_mut::<{ RECORD_ENTRY as usize }>().0 {
+        let value = capped_value(entry_value(entry), entry_code(entry), option, target);
+        set_value(entry, value);
+    }
+    let at = list.bytes.as_chunks::<{ RECORD_ENTRY as usize }>().0.iter().position(|e| entry_code(e) == option);
+    match at {
+        Some(i) => {
+            set_value(&mut list.bytes[i * RECORD_ENTRY as usize..], target);
+            false
+        }
+        None => {
+            let mut entry = ((option as u32 & 0x3F) << 14 | u32::from(target)).to_le_bytes();
+            entry[3] = list.bytes.get(3).copied().unwrap_or(0);
+            list.bytes.extend_from_slice(&entry);
+            true
+        }
+    }
+}
+
 /// How well a shape's entry says he knows it, × 100.
 fn shape_value(e: &[u8]) -> u16 {
     u16::from_le_bytes([e[SHAPE_VALUE], e[SHAPE_VALUE + 1]])
@@ -764,21 +816,58 @@ fn today_history(tactic: &TeamTactic, history: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(count * HISTORY_ENTRY as usize);
     for i in 0..count {
         let area = areas[i % areas.len()];
-        let mut e = [0u8; HISTORY_ENTRY as usize];
-        e[..2].copy_from_slice(&tactic.today.to_le_bytes());
-        if area < OPTION_AREAS {
-            e[2..4].copy_from_slice(&AREA_TAG.to_le_bytes());
-            e[6] = tactic.options[area] as u8;
-        } else {
-            e[2..4].copy_from_slice(&shapes[area - OPTION_AREAS].expect("an area he has a shape for").to_le_bytes());
-            e[6] = 0xFF;
-            e[8] = 1;
-        }
-        e[4] = area as u8;
-        e[9..12].copy_from_slice(&MOST_FACTORS);
-        out.extend_from_slice(&e);
+        push_history_entry(&mut out, tactic, &shapes, area, 0, 0);
     }
     out
+}
+
+/// A player's history rewritten as training whose weights add up to `percent` in each area he knows: entries the game
+/// still weighs at 4 (training done 42 days ago) and 2 (84 days ago), which hold the percentage for about six weeks as
+/// Max tactics holds 100, and one more where the percentage leaves a remainder.
+fn custom_history(tactic: &TeamTactic, history: &[u8], percent: u8) -> Vec<u8> {
+    let shapes = shapes_of(history);
+    let areas: Vec<usize> = (0..8).filter(|&a| a < OPTION_AREAS || shapes[a - OPTION_AREAS].is_some()).collect();
+    let mut out = Vec::new();
+    for &area in &areas {
+        // 42 days old and 84 days old: weights of 4 and 2 (see `AGE`).
+        let (whole, rest) = (percent / 4, percent % 4);
+        for _ in 0..whole {
+            push_history_entry(&mut out, tactic, &shapes, area, 42, 0);
+        }
+        match rest {
+            0 => {}
+            1 => push_history_entry(&mut out, tactic, &shapes, area, 42, 2),
+            2 => push_history_entry(&mut out, tactic, &shapes, area, 84, 0),
+            _ => push_history_entry(&mut out, tactic, &shapes, area, 42, 1),
+        }
+    }
+    out
+}
+
+/// One entry of a player's history of training: on `area` (his shape's code where it is one), dated `age` days before
+/// today, its kind at `kind`'s byte (0 is 1, 1 and 3 are 0.8, 2 is 0.2, 4 is 0.1), and the other factors at their most.
+fn push_history_entry(
+    out: &mut Vec<u8>,
+    tactic: &TeamTactic,
+    shapes: &[Option<u16>; 2],
+    area: usize,
+    age: u16,
+    kind: u8,
+) {
+    let mut e = [0u8; HISTORY_ENTRY as usize];
+    e[..2].copy_from_slice(&((tactic.today + 365 - age) % 365).to_le_bytes());
+    if area < OPTION_AREAS {
+        e[2..4].copy_from_slice(&AREA_TAG.to_le_bytes());
+        e[6] = tactic.options[area] as u8;
+    } else {
+        e[2..4].copy_from_slice(&shapes[area - OPTION_AREAS].expect("an area he has a shape for").to_le_bytes());
+        e[6] = 0xFF;
+        e[8] = 1;
+    }
+    e[4] = area as u8;
+    e[5] = kind;
+    e[9..12].copy_from_slice(&MOST_FACTORS);
+    out.extend_from_slice(&e);
 }
 
 #[cfg(test)]
@@ -793,6 +882,18 @@ mod tests {
     fn list(bytes: Vec<u8>) -> List {
         let end = 0x1000 + bytes.len() as u64;
         List { header: 0, was: [0x1000, end, end], bytes }
+    }
+
+    /// A history with a shape in and out of possession, as a player of the team has.
+    fn history_with_shapes() -> Vec<u8> {
+        let mut history = Vec::new();
+        for (area, code) in [(6u8, 0x18F7u16), (7, 0x3AB7)] {
+            let mut e = [0u8; HISTORY_ENTRY as usize];
+            e[2..4].copy_from_slice(&code.to_le_bytes());
+            (e[4], e[8]) = (area, 1);
+            history.extend_from_slice(&e);
+        }
+        history
     }
 
     fn record(areas: [&[(u32, u16)]; 6], shapes: &[u16]) -> Record {
@@ -875,6 +976,51 @@ mod tests {
         // No room for one entry more, or no buffer yet: grown elsewhere.
         assert_eq!(end_within(full, bytes + HISTORY_ENTRY), None);
         assert_eq!(end_within([0; 3], bytes), None);
+    }
+
+    #[test]
+    fn a_record_at_a_custom_target_is_not_won_over_by_another_option() {
+        let t = tactic();
+        let target = 6_500;
+        // Each area knows its option at 90, and another one at 99: uncapped, the other would win.
+        let mut known = record(
+            [
+                &[(19, 9_000), (18, 9_900)],
+                &[(17, 9_000), (16, 9_900)],
+                &[(10, 9_000), (9, 9_900)],
+                &[(4, 9_000), (3, 9_900)],
+                &[(20, 9_000), (19, 9_900)],
+                &[(10, 9_000), (11, 9_900)],
+            ],
+            &[9_000, 9_000],
+        );
+        for (area, list) in known.areas.iter_mut().enumerate() {
+            learn_area(list, i32::from(t.options[area]), target);
+        }
+        if let Some(shapes) = &mut known.shapes {
+            for entry in shapes.bytes.as_chunks_mut::<{ SHAPE_ENTRY as usize }>().0 {
+                entry[SHAPE_VALUE..SHAPE_VALUE + 2].copy_from_slice(&target.to_le_bytes());
+            }
+        }
+        assert_eq!(record_areas(&known, &t.options), [Some(65); 8]);
+        // The other option's entry reads the target from its code: 19 to 18 is one step, so 1,000 more.
+        let other = &known.areas[0].bytes[RECORD_ENTRY as usize..];
+        assert_eq!((entry_code(other), entry_value(other)), (18, 7_500));
+    }
+
+    #[test]
+    fn custom_history_weighs_the_percentage_in_every_area() {
+        let t = tactic();
+        let history = history_with_shapes();
+        for percent in [10, 65, 99] {
+            let new = custom_history(&t, &history, percent);
+            let shapes = shapes_of(&new);
+            assert_eq!(history_areas(&new, &t.options, shapes, t.today), [Some(percent); 8]);
+            // Training done 42 days ago weighs 4 until it is 83 days old: the percentage holds for some six weeks.
+            assert_eq!(history_areas(&new, &t.options, shapes, t.today + 41), [Some(percent); 8]);
+            // Written once more, it is the same: a second press writes nothing.
+            assert_eq!(custom_history(&t, &new, percent), new);
+        }
     }
 
     #[test]

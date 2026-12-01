@@ -4,10 +4,11 @@
 //! prints the same lines. Nothing in it tells who the user is: no names of people or clubs, no save, and no paths, as
 //! the game's path holds the account's name on macOS.
 
+use crate::clubs::named_finance_class;
 use crate::game::GAME_PLUGIN;
 use crate::health::iso;
 use crate::locate::Manager;
-use crate::session::{IGNORE_PROFILES, Session, profiles_ignored};
+use crate::session::{FinanceClass, IGNORE_PROFILES, Session, profiles_ignored};
 
 /// The report on the game `session` is connected to, from FMLibreEditor `version`. The checks are as they last ran,
 /// when the app connected or reloaded: what the editor goes by now. Only reads memory.
@@ -18,6 +19,7 @@ pub fn diagnostics_report(session: &Session, version: &str) -> String {
         format!("{GAME_PLUGIN} build: {}", session.fingerprint),
         profile_line(session),
         format!("Object layout: {}", layout_line(session)),
+        format!("Club finances: {}", finance_line(session)),
         writing_line(session),
         format!("In-game date: {}", date_line(session)),
         format!("Retirement manager: {}", retirement_line(session)),
@@ -77,6 +79,48 @@ pub fn layout_line(session: &Session) -> String {
         (Some(_), _) => format!("as the build profile says{moved}"),
         (None, Some(lender)) => format!("as {lender} lays it out, the newest build of this kind{moved}"),
         (None, None) => "the layout file's: no build of this kind has a profile".to_owned(),
+    }
+}
+
+/// The records the editor reads and writes the clubs' money in: those of the class of the full finance record, how that
+/// class was told (see [`FinanceClass`]), and how many of its records look real, nearly all where the layout fits them.
+/// On a build without a profile, a class found by its name whose records too few look real, the layout not fitting
+/// them, is said as such.
+pub fn finance_line(session: &Session) -> String {
+    let place = |vtable: u64| {
+        let plugin = &session.plugin;
+        if plugin.contains(vtable) {
+            format!("{GAME_PLUGIN}+{:#x}", vtable - plugin.base)
+        } else {
+            format!("{vtable:#x}")
+        }
+    };
+    let name = session.layout.club_finance.class.as_deref();
+    let (class, vtable) = match session.finance_class() {
+        Some(FinanceClass::Named(vtable)) => {
+            (format!("{} ({}, by its name)", name.unwrap_or("?"), place(vtable)), vtable)
+        }
+        Some(FinanceClass::Shared(vtable)) => {
+            (format!("the class nearly all records that look real share ({})", place(vtable)), vtable)
+        }
+        None => {
+            let array = session.arrays.clubs.as_ref();
+            let named = name.zip(array).and_then(|(name, array)| {
+                named_finance_class(&session.process, &session.plugin, array, &session.layout, name)
+            });
+            return match named.and_then(|vtable| Some((vtable, session.finance_records(vtable)?))) {
+                Some((vtable, (records, real))) => format!(
+                    "none: {real} of {records} records of {} ({}) look real, too few for the layout to fit them",
+                    name.unwrap_or("?"),
+                    place(vtable)
+                ),
+                None => "no class of the full record found, so no club's money is written".to_owned(),
+            };
+        }
+    };
+    match session.finance_records(vtable) {
+        Some((records, real)) => format!("{class}, {real} of {records} records look real"),
+        None => class,
     }
 }
 

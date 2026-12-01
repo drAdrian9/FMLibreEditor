@@ -180,7 +180,7 @@ const CLAUSE_NAMES_DE: Partial<Record<number, string>> = {
  * its "Cuts Inside From Both Wings"). The game names 48, 53 and 54 nowhere, so they are worded here as it words the
  * others.
  */
-const TRAIT_NAMES_DE: readonly string[] = [
+const TRAIT_NAMES_DE: readonly (string | undefined)[] = [
   "Dribbelt über links",
   "Dribbelt über rechts",
   "Dribbelt durch die Mitte",
@@ -242,6 +242,9 @@ const TRAIT_NAMES_DE: readonly string[] = [
   "Zieht vom rechten Flügel nach innen",
   "Schlägt frühe Flanken",
   "Trägt den Ball aus der Defensive",
+  // Bits 61 and 62: the game shows no trait for them.
+  undefined,
+  undefined,
   "Spielt den Ball mit den Füßen",
 ];
 
@@ -259,6 +262,15 @@ const errors: ErrorTexts = {
   "team.noCohesion": () =>
     "Der Editor kann das Teambuilding dieser Mannschaft nicht lesen: Diese Version des Spiels wurde dafür nicht " +
     "geprüft, oder keiner ihrer Spieler hat einen Eintrag für den Verein.",
+  "boost.noDate": () =>
+    "Der Editor kann das Datum im Spiel nicht lesen und weiß daher nicht, wann der Spieltag vorbei ist.",
+  "boost.noMatch": (p) =>
+    p.next
+      ? "Dieses Team spielt heute nicht: Die Stärkung gilt nur für einen Spieltag. " +
+        `Sein nächstes Spiel ist am ${dayText(p.next)}.`
+      : "Dieses Team spielt heute nicht: Die Stärkung gilt nur für einen Spieltag.",
+  "boost.noFixtures": () =>
+    "Der Editor kann die Spiele in dieser Version des Spiels nicht lesen und erkennt daher keinen Spieltag.",
   "team.noTactics": () =>
     "Der Editor kann nicht lesen, wie gut diese Mannschaft ihre Taktik kennt: Diese Version des Spiels wurde dafür " +
     "nicht geprüft, oder die Mannschaft spielt keine Taktik, die Sie wählen.",
@@ -678,6 +690,7 @@ export const de: Strings = withEnglish({
     "contract.squad_status": "Teamstatus",
     "contract.transfer_listed": "Auf Transferliste",
     "contract.loan_listed": "Auf Leihliste",
+    unsackable: "Kein Rauswurf",
     "loan.expires": "Ende der Leihe",
     "loan.option_fee": "Kaufoption",
     "contract.job": "Job",
@@ -702,6 +715,15 @@ export const de: Strings = withEnglish({
     "facilities.youth_coaching": "Jugendtraining",
     "facilities.youth_recruitment": "Nachwuchsrekrutierung",
     "facilities.corporate": "Businessbereich",
+    youth_rating: "Jugendbewertung",
+    game_importance: "Bedeutung des Fußballs",
+    fa_financial_power: "Finanzkraft des Verbands",
+    fa_patience: "Geduld des Verbands",
+    attendance: "Zuschauerzahl",
+    min_attendance: "Mindestzuschauerzahl",
+    max_attendance: "Höchstzuschauerzahl",
+    economic_factor: "Wirtschaftsfaktor",
+    state_of_development: "Entwicklungsstand",
     "finance.balance": "Kontostand",
     "finance.transfer_budget": "Transferbudget",
     "finance.wage_budget": "Gehaltsbudget",
@@ -738,6 +760,11 @@ export const de: Strings = withEnglish({
     potentialAbility: "Potenzielle Fähigkeit",
     potentialAbilityShort: "PA",
     potentialRange: "Potenzial als Spanne festgelegt",
+    recommendedAbility: "Empfohlen",
+    recommendedAbilityTip: "Die CA, bei der diese Attribute bleiben. Das Spiel gleicht die Attribute der CA an.",
+    abilityOverMost: (fitted: number) => `Attribute entsprechen ${fitted}`,
+    abilityOverMostTip: (most: number) => `Die CA reicht bis ${most}.`,
+    abilityAbovePotential: "Über PA",
 
     // Attribute
     technical: "Technik",
@@ -942,6 +969,7 @@ export const de: Strings = withEnglish({
     // Mitarbeiter
     you: "Sie",
     youTitle: "Der Trainer, den Sie in diesem Spielstand steuern",
+    unsackableTitle: "„Keine Entlassungen“ des Spiels: Sie werden nie entlassen.",
     id: "ID",
     job: "Job",
     changeJob: "Job ändern",
@@ -1330,6 +1358,23 @@ export const de: Strings = withEnglish({
     mensTeam: "Männer-Nationalteam",
     reputationShort: "ANS",
     reputationTitle: "Ansehen der ersten Mannschaft, von 0 bis 10.000",
+    settings: {
+      heading: "Nation",
+      note: "Aus dem Spiel gelesen. Der Wirtschaftsfaktor und der Entwicklungsstand gehören zur Nation, deshalb nutzen das Männer- und das Frauen-Nationalteam dieselben Werte.",
+      gameImportance: {
+        0: "Nicht festgelegt",
+        1: "Sehr wichtig",
+        2: "Wichtig",
+        3: "Eher unwichtig",
+        4: "Unwichtig",
+      } as Partial<Record<number, string>>,
+      stateOfDevelopment: {
+        0: "Nicht festgelegt",
+        1: "Entwickeltes Land",
+        2: "Entwicklungsland",
+        3: "Wenig entwickeltes Land",
+      } as Partial<Record<number, string>>,
+    },
     teamKinds: { 0: "Erste Mannschaft", 9: "U23", 10: "U21", 18: "U20", 11: "U19", 12: "U18" },
     teamType: (kind) => `Typ ${kind}`,
     teamsLabel: "Mannschaften dieser Nation",
@@ -1427,7 +1472,7 @@ export const de: Strings = withEnglish({
     reading: "Die Kaderregeln der Wettbewerbe werden aus dem Spiel gelesen … Das dauert einige Sekunden.",
     readAgain: "Neu lesen",
     readAgainTitle: "Die Regeln erneut aus dem Spiel lesen",
-    listNote: "Wettbewerbe ohne Kaderregeln werden nicht aufgeführt.",
+    listNote: "Aufgeführt sind nur die Wettbewerbe, die das Spiel in diesem Spielstand austrägt.",
     unavailableTitle: "Keine Kaderregeln anzuzeigen",
     unavailableBuild: "Noch niemand hat geprüft, wo diese Version des Spiels die Kaderregeln der Wettbewerbe ablegt; der Editor zeigt daher keine an, statt den falschen Speicher zu lesen.",
     unavailableUnreadable: "Der Editor hat die Kaderregeln dort gesucht, wo er sie in dieser Version des Spiels erwartet, doch was er fand, sieht nicht nach den Daten des Spiels aus; deshalb zeigt er keine an.",
@@ -1454,6 +1499,7 @@ export const de: Strings = withEnglish({
     begins: (year) => `beginnt ${year}`,
     noRules: "Keine Kaderregeln.",
     noNext: "Das Spiel führt keine Regeln für die nächste Saison.",
+    noneGiven: "Das Spiel gibt diesem Wettbewerb keine Kaderregeln vor, hier gibt es also nichts zu ändern.",
     ruleColumns: {
       rule: "Regel",
       where: "Gezählt bei",
@@ -1552,6 +1598,11 @@ export const de: Strings = withEnglish({
     settingsLabel: "Einstellungen",
     languageLabel: "Sprache",
     currencyLabel: "Währung",
+    themeLabel: "Design",
+    themeSystem: "System",
+    themeLight: "Hell",
+    themeDark: "Dunkel",
+    settingsBack: "Zurück",
 
     noteEditable: "Änderungen erreichen das Spiel erst, wenn Sie sie anwenden. Sichern Sie vorher Ihren Spielstand.",
     noteReadOnly: "Schreibgeschützt: Windows hat FMLibreEditor nicht erlaubt, in das Spiel zu schreiben.",
@@ -1590,11 +1641,21 @@ export const de: Strings = withEnglish({
       fitness: (names) => `Energie und Spielpraxis: ${names}`,
       positions: (names) => `Positionen: ${names}`,
       stadiums: (names) => `Stadionnamen: ${names}`,
+      boosted: (names) => `Für das Spiel gestärkt: ${names}`,
+      putBack: (names) => `Stärkung vorbei: ${names}`,
+      putBackTitle: "Attribute wieder wie zuvor",
       more: (count) => (count === 1 ? "und 1 weiterer" : `und ${format(count)} weitere`),
       waiting: (count) =>
         `${count === 1 ? "1 Eintrag ist" : `${format(count)} Einträge sind`} gespeichert, aber derzeit nicht ` +
         "eingefroren: FMLibreEditor kann in diese Version des Spiels noch nicht schreiben.",
       dismiss: "Ausblenden",
+    },
+
+    boostInfo: {
+      label: "Wie funktioniert die Stärkung für das Spiel?",
+      note:
+        "Für einen Spieltag: An einem Tag angehakt, an dem das Team spielt, ist jedes Attribut am besten, bis sich der " +
+        "Tag im Spiel ändert, und dann wieder wie zuvor. Lassen Sie die App bis dahin geöffnet.",
     },
 
     freezeInfo: {
@@ -1659,6 +1720,10 @@ export const de: Strings = withEnglish({
       `${format(flags)} ${flags === 1 ? "Flagge" : "Flaggen"} · ${format(faces)} ${faces === 1 ? "Gesicht" : "Gesichter"}`,
     none: "Keine Grafikpakete gefunden",
     noneHint: "Logo- und Gesichterpakete gehören in den Ordner graphics von FM27.",
+    game: ({ clubLogos, flags, faces }) =>
+      `Aus dem Spiel: ${format(clubLogos)} ${clubLogos === 1 ? "Vereinslogo" : "Vereinslogos"} · ` +
+      `${format(flags)} ${flags === 1 ? "Flagge" : "Flaggen"} · ${format(faces)} ${faces === 1 ? "Gesicht" : "Gesichter"}`,
+    gameHint: "Wo ein Paket kein Bild hat, wird das des Spiels gezeigt. Das Spiel hat sie nur für seine lizenzierten Ligen.",
   },
 
   compatibility: {
@@ -2431,7 +2496,7 @@ export const de: Strings = withEnglish({
 
   rename: {
     button: "Umbenennen",
-    buttonTitle: "Ändert im Spiel die Namen dieses Spielers",
+    buttonTitle: "Ändert im Spiel die Namen dieser Person",
 
     // Das Fenster
     title: "Umbenennen",
@@ -2453,7 +2518,7 @@ export const de: Strings = withEnglish({
     does: [
       "Das Spiel zeigt den neuen Namen, sobald Sie darin auf Weiter klicken",
       "Der Name bleibt beim Speichern des Spiels erhalten",
-      "Ein neuer Vor-, Nach- oder Allgemeiner Name kommt in die Namenstabellen des Spiels, wo das Spiel ihn nur für diesen Spieler verwendet",
+      "Ein neuer Vor-, Nach- oder Allgemeiner Name kommt in die Namenstabellen des Spiels, wo das Spiel ihn nur für diese Person verwendet",
       "Steht unter Änderungen, eine Zeile pro Name, wo Rückgängig den alten Namen zurückholt",
     ],
 
@@ -2564,6 +2629,24 @@ export const de: Strings = withEnglish({
         ? "1 Spieler hat noch kein Teambuilding mit dem Verein"
         : `${format(count)} Spieler haben noch kein Teambuilding mit dem Verein`,
     maxTactics: "Taktik maximieren",
+    customTactics: "Taktik festlegen",
+    customTacticsTitle:
+      "Legt fest, wie gut jeder Spieler dieser Mannschaft die Taktik, die sie spielt, in den acht Bereichen der Seite Taktische Effektivität kennt, als Prozentsatz des Besten",
+    tacticsDialog: {
+      title: "Taktische Vertrautheit festlegen",
+      description:
+        "Legt fest, wie gut jeder Spieler dieser Mannschaft die Taktik, die sie spielt, in den acht Bereichen kennt.",
+      percentage: "Vertrautheit",
+      range: "Eine ganze Zahl von 10 bis 100",
+      presets: "Häufige Werte",
+      hint:
+        "Von 10 %, dem geringsten Wert, den die Seite für eine Option zeigt, bis 100 %. Die Attribute bleiben, wie sie " +
+        "sind. Die Bereiche sinken wieder, wenn das Training altert, nach etwa sechs Wochen, und eine andere Taktik " +
+        "braucht einen weiteren Klick. Das Spiel zeigt sie, sobald es weiterläuft: Klicken Sie im Spiel auf Fortfahren",
+      apply: "Festlegen",
+      applying: "Wird festgelegt…",
+      cancel: "Abbrechen",
+    },
     maxTacticsTitle:
       "Lässt jeden Spieler die Taktik der Mannschaft bestmöglich kennen; das sinkt nach etwa sechs Wochen, wie Training",
     tacticsNone:
@@ -2639,6 +2722,16 @@ export const de: Strings = withEnglish({
     frozePositions: (count) =>
       count === 0 ? "Ihre Positionen waren bereits eingefroren" : `Positionen von ${playersDative(count)} eingefroren`,
     unfrozePositions: (count) => `Einfrieren der Positionen bei ${playersDative(count)} aufgehoben`,
+    boost: "Für das Spiel stärken",
+    boostTitle: "Jedes Attribut am besten, bis sich der Tag im Spiel ändert, dann wieder wie zuvor; App offen lassen",
+    boostLooking: "Suche das heutige Spiel des Teams …",
+    boostNoMatch: (next) =>
+      next === null
+        ? "Nur an einem Spieltag; das Spiel hat diesem Team kein Spiel angesetzt"
+        : `Nur an einem Spieltag: Dieses Team spielt als Nächstes am ${next}`,
+    boostDone: (count) =>
+      count === 0 ? "Sie waren schon gestärkt" : `Attribute von ${playersDative(count)} bis zum Tageswechsel gestärkt`,
+    boostPutBack: (count) => `Attribute von ${playersDative(count)} wieder wie zuvor`,
 
     // Was eine Aktion bewirkt hat, unter den Schaltflächen
     written: (count) => `${changes(count)} geschrieben`,
@@ -2705,6 +2798,8 @@ export const de: Strings = withEnglish({
     loaneeTitle: "Von einem anderen Verein hierher ausgeliehen",
     elsewhere: "Anderswo",
     elsewhereTitle: "Spielt für eine andere Mannschaft des Vereins",
+    boostedTag: "Gestärkt",
+    boostedTagTitle: "Seine Attribute sind am besten, bis sich der Tag im Spiel ändert",
     frozen: "Eingefroren",
     frozenTitle: (attributes, fitness, positions) => {
       const frozen = [
@@ -3218,8 +3313,10 @@ export const de: Strings = withEnglish({
       hb: "Abkippender Sechser",
       ddm: "Halbverteidiger",
       pdm: "Pressender Sechser",
+      wdm: "Flügelsichernder Sechser",
       bbm: "Box-to-Box-Spieler",
       bbp: "Box-to-Box-Spielmacher",
+      dlp: "Tiefer Spielmacher",
       cm: "Zentraler Mittelfeldspieler",
       pcm: "Pressender Achter",
       scm: "Abschirmender Achter",
@@ -3227,18 +3324,23 @@ export const de: Strings = withEnglish({
       wcm: "Weiter Achter",
       ap: "Vorgeschobener Spielmacher",
       am: "Offensiver Mittelfeldspieler",
-      oam: "Umschaltzehner",
+      oam: "Zentraler Umschaltzehner",
       w: "Flügelspieler",
       if: "Inverser Außenstürmer",
+      iw: "Halbraumflügel",
       pw: "Äußerer Spielmacher",
       wfd: "Außenstürmer",
       tw: "Mitarbeitender Flügelspieler",
       iow: "Inverser Umschaltflügel",
+      wow: "Umschaltflügel",
       cfd: "Mittelstürmer",
       dlf: "Hängende Spitze",
+      chf: "Halbraumstürmer",
       p: "Knipser",
       tcf: "Mitarbeitender Mittelstürmer",
-      ocf: "Umschaltstürmer",
+      ocf: "Zentraler Umschaltstürmer",
+      gk: "Torwart",
+      wm: "Äußerer Mittelfeldspieler",
     },
     reasons: {
       listed: () => "Auf Transferliste",
@@ -3335,7 +3437,7 @@ export const de: Strings = withEnglish({
     noAttributeChanges: (date: string) => `Seit ${date} hat sich kein Attribut geändert.`,
     emptyTitle: "Noch nichts zum Vergleichen",
     emptyText:
-      "Die App hält etwa einmal pro Woche der Spielzeit Fähigkeiten, Wert und Attribute aller Spieler fest, immer wenn sie die Spieldaten liest. Spielen Sie weiter und lesen Sie die Daten erneut: Dann zeigt sich hier, wie sich dieser Spieler entwickelt.",
+      "Solange die App geöffnet ist, hält sie einmal pro Woche der Spielzeit Fähigkeiten, Wert und Attribute aller Spieler fest. Spielen Sie mit geöffneter App weiter: Dann zeigt sich hier, wie sich dieser Spieler entwickelt.",
     offTitle: "Keine Aufzeichnungen für diesen Spielstand",
     offText:
       "Die App zeichnet bei Spielständen auf, in denen Sie einen Trainer steuern, und bei Spielversionen, deren Daten ihre Prüfungen bestehen.",
@@ -3409,6 +3511,36 @@ export const de: Strings = withEnglish({
     link: "Neuigkeiten",
     command: "Neu in dieser Version",
     versions: {
+      "0.5.6": [
+        {
+          title: "Kein Rauswurf.",
+          text: "Ihr eigener Trainer kann nicht mehr entlassen werden: Haken Sie „Kein Rauswurf“ in seinem Profil an, während Sie es bearbeiten.",
+        },
+        {
+          title: "Die Bilder des Spiels.",
+          text: "Vereinslogos, Gesichter, Flaggen und Wettbewerbslogos kommen aus dem Spiel selbst, wo Ihre Grafikpakete keine haben.",
+        },
+        {
+          title: "Für das Spiel stärken.",
+          text: "Am Spieltag einer Mannschaft bringt „Für das Spiel stärken“ unter „Kader“ die Attribute aller Spieler auf das Höchste, und die App setzt sie am nächsten Tag zurück.",
+        },
+        {
+          title: "Empfohlene CA.",
+          text: "Während Sie einen Spieler bearbeiten, steht neben seiner CA die CA, zu der seine Attribute und Positionen passen, und ein Klick setzt sie ein.",
+        },
+        {
+          title: "Nationalteams.",
+          text: "Das Profil eines Nationalteams zeigt die Angaben zu seiner Nation, und seine Jugendbewertung und die Einstellungen der Nation lassen sich ändern.",
+        },
+        {
+          title: "Außerdem neu.",
+          text: "Mitarbeiter umbenennen, die taktische Vertrautheit einer Mannschaft auf jeden Prozentwert setzen, ein helles oder dunkles Design wählen und die App auf brasilianischem Portugiesisch nutzen. Scouting kennt fünf Rollen mehr, und „Entwicklung“ hält jede Spielwoche fest, solange die App offen ist.",
+        },
+        {
+          title: "Korrekturen.",
+          text: "Das Geld eines Vereins lässt sich in Spielständen, in denen jede Änderung abgelehnt wurde, wieder ändern, Fehler sagen, was schiefging, und Wettbewerbe ohne Kaderregeln stehen unter „Wettbewerbe“. Nachdem das Spiel einen Spielstand geladen hat, führt „Daten neu laden“ die Änderungen davor als frühere Änderungen.",
+        },
+      ],
       "0.5.5": [
         {
           title: "FM 27.1.1.",
@@ -3416,11 +3548,11 @@ export const de: Strings = withEnglish({
         },
         {
           title: "Wettbewerbe.",
-          text: "Unter „Wettbewerbe“ sehen und ändern Sie die Kaderregeln jedes Wettbewerbs, etwa wie viele ausländische Spieler ein Kader melden darf, für diese und die nächste Saison getrennt. Unter Windows und auf Macs mit Apple Silicon.",
+          text: "Unter „Wettbewerbe“ sehen und ändern Sie die Kaderregeln jedes Wettbewerbs, etwa wie viele ausländische Spieler ein Kader melden darf, für diese und die nächste Saison getrennt.",
         },
         {
           title: "Leihen.",
-          text: "„Leihe“, neu im Transfer-Dialog, vereinbart eine Leihe für den nächsten Tag im Spiel, in einer Transferperiode oder außerhalb. Sie legen den letzten Tag fest, den Anteil am Gehalt, den der andere Verein zahlt, eine monatliche Gebühr und auf Wunsch eine Kaufoption. Unter Windows und auf Macs mit Apple Silicon.",
+          text: "„Leihe“, neu im Transfer-Dialog, vereinbart eine Leihe für den nächsten Tag im Spiel, in einer Transferperiode oder außerhalb. Sie legen den letzten Tag fest, den Anteil am Gehalt, den der andere Verein zahlt, eine monatliche Gebühr und auf Wunsch eine Kaufoption.",
         },
         {
           title: "Rezepte.",
@@ -3462,7 +3594,7 @@ export const de: Strings = withEnglish({
         },
         {
           title: "Sponsorenverträge.",
-          text: "Die Finanzen eines Vereins listen seine Sponsorenverträge auf, nur zum Lesen: was jeder pro Saison und insgesamt zahlt, seine Laufzeit und was ein Abstieg ändert. Bisher unter Game Pass 0.9.2524.0.",
+          text: "Die Finanzen eines Vereins listen seine Sponsorenverträge auf, nur zum Lesen: was jeder pro Saison und insgesamt zahlt, seine Laufzeit und was ein Abstieg ändert.",
         },
         {
           title: "Korrektur.",

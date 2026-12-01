@@ -17,12 +17,12 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use fmlibre_core::{
     ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BuildProfile, Buyer, CaptainRole,
     ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE, GAME_PLUGIN, GameInfo,
-    GraphicsIndex, Kind, Loan, LoanDeal, MANAGER, Manager, MoveTerms, NameKind, PERSONALITY, POSITIONS, PersonNames,
-    Picture, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes,
-    Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest,
-    Season, Session, SessionError, SponsorshipReadError, SquadRule, StaffIndex, Target, Tie, TieTarget, date_line,
-    diagnostics_report, find_game, job_name, layout_line, manager_line, nations, profile_text, retirement_line,
-    saves_loaded_line, scan_object_arrays, sort_players,
+    GamePictures, GraphicsIndex, Kind, Loan, LoanDeal, MANAGER, Manager, MoveTerms, NameKind, PERSONALITY, POSITIONS,
+    PersonNames, Picture, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage,
+    ProfileNotes, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder,
+    ScoutRequest, Season, Session, SessionError, SponsorshipReadError, SquadRule, StaffIndex, Target, Tie, TieTarget,
+    date_line, diagnostics_report, finance_line, find_game, job_name, layout_line, manager_line, nations, profile_text,
+    retirement_line, saves_loaded_line, scan_object_arrays, sort_players,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -275,6 +275,10 @@ enum Command {
         /// In the CSV file, semicolons between the values instead of commas, as Excel takes them in many languages.
         #[arg(long, requires = "export")]
         semicolon: bool,
+        /// Write the attributes as the game stores them (0-100) instead of as it shows them (1-20), e.g. for
+        /// tools/ability.
+        #[arg(long, requires = "export")]
+        stored: bool,
     },
     /// List the fields the editor can change, or with --stats check them against every object.
     Fields {
@@ -791,6 +795,12 @@ enum Command {
         /// The club's UID.
         club: u32,
     },
+    /// List the matches the game has arranged, as the app reads them to tell a team's match day: those of the club
+    /// with this UID, team by team, or without one those of the game's day. Only reads memory.
+    Matches {
+        /// The club's UID.
+        club: Option<u32>,
+    },
     /// Show the teams of other clubs a club runs beside its own (its B team, which the game keeps as a club of its
     /// own), as the editor reads them from the club's list of linked teams. Without a club, check that list over every
     /// club: how many hold how many teams, what the entries are, and which the editor leaves out. Only reads memory.
@@ -845,6 +855,19 @@ enum Command {
         root: Option<PathBuf>,
         /// Club UIDs to look up.
         clubs: Vec<u32>,
+    },
+    /// Read the game's own pictures (club logos, faces, flags, competition logos) from its install folder and
+    /// check that they decode, as the app does where the graphics packs have none. Needs no running game, and
+    /// writes nothing.
+    GamePictures {
+        /// The game's AddrData folder, or its executable; by default FM27 in Steam's own library folder.
+        #[arg(long)]
+        folder: Option<PathBuf>,
+        /// Make every picture rather than the first few of each kind.
+        #[arg(long)]
+        all: bool,
+        /// Pictures to make, as KIND:UID with KIND club, face, flag or competition, e.g. club:728.
+        pictures: Vec<String>,
     },
     /// macOS: show whether Football Manager loads the FMLibreEditor bridge when Steam starts it,
     /// or set it up or take it out (Steam must not be running). Needs no game.
@@ -1381,6 +1404,9 @@ fn run(cli: Cli) -> Result<()> {
     if let Some(Command::Graphics { root, clubs }) = cli.command {
         return graphics(root, &clubs);
     }
+    if let Some(Command::GamePictures { folder, all, pictures }) = cli.command {
+        return game_pictures(folder, all, &pictures);
+    }
     #[cfg(target_os = "macos")]
     if let Some(Command::Bridge { action }) = cli.command {
         return bridge(action);
@@ -1496,10 +1522,10 @@ fn run(cli: Cli) -> Result<()> {
             clubs(&session, text.as_deref(), limit, export)
         }
         Command::Club { uid } => club(&connect(process, ArraySource::ProfileFirst)?, uid),
-        Command::Players { text, limit, filter, export, semicolon } => {
+        Command::Players { text, limit, filter, export, semicolon, stored } => {
             let session = connect(process, ArraySource::ProfileFirst)?;
             let export = export.as_deref().map(|path| (path, export_format(path, semicolon)));
-            players(&session, text.as_deref(), limit, &filter, export)
+            players(&session, text.as_deref(), limit, &filter, export, stored)
         }
         Command::Fields { entity, stats } => {
             fields(&connect(process, ArraySource::ProfileFirst)?, entity.into(), stats)
@@ -1694,6 +1720,7 @@ fn run(cli: Cli) -> Result<()> {
             scout(&session, club, request, squad, tactics)
         }
         Command::Teams { club } => teams(&connect(process, ArraySource::ProfileFirst)?, club),
+        Command::Matches { club } => matches(&connect(process, ArraySource::ProfileFirst)?, club),
         Command::LinkedTeams { club, offset, show } => {
             let mut session = connect(process, ArraySource::ProfileFirst)?;
             if let Some(offset) = offset.as_deref().map(parse_hex).transpose()? {
@@ -1708,7 +1735,7 @@ fn run(cli: Cli) -> Result<()> {
             let session = connect(process, ArraySource::ProfileFirst)?;
             captain(&session, club, team, role, uid, restore.then_some(hold))
         }
-        Command::Graphics { .. } => unreachable!("handled before attaching"),
+        Command::Graphics { .. } | Command::GamePictures { .. } => unreachable!("handled before attaching"),
         #[cfg(target_os = "macos")]
         Command::Bridge { .. } => unreachable!("handled before attaching"),
         Command::Scan { min, max, top } => {
@@ -3821,13 +3848,13 @@ fn profile(session: &Session, out: Option<&Path>) -> Result<()> {
     // Not one of the checks: a finance record or a team's tactics laid out otherwise leave only the finances or the
     // tactic in use unread, which is easy to miss.
     println!("Object layout: {}", layout_line(session));
-    match session.finance_class() {
-        Some(_) => println!("Club finances: the class of the full finance record is found."),
-        None => println!(
-            "Club finances: no class of the full finance record is found, so no club's finances are read; where the \
-             game keeps finances for the clubs of the leagues being played, the record has moved (see `fields club \
-             --stats` and DEVELOPING.md)."
-        ),
+    println!("Club finances: {}", finance_line(session));
+    let real = session.finance_class().and_then(|class| session.finance_records(class.vtable()));
+    if real.is_none_or(|(_, real)| real == 0) {
+        println!(
+            "  Where the game keeps finances for the clubs of the leagues being played, the record has moved (see \
+             `fields club --stats` and DEVELOPING.md)."
+        );
     }
     let club_index = ClubIndex::new(session.clubs()?);
     let members = session.staff()?;
@@ -4007,17 +4034,20 @@ fn export_format(path: &Path, semicolon: bool) -> ExportFormat {
     }
 }
 
-/// Writes an export of `what` ("players", "staff", "clubs") to `path` with `write`, and says how it went.
+/// Writes an export of `what` ("players", "staff", "clubs") to `path` with `write`, and says how it went. A player's
+/// attributes are written as stored with `stored_attributes` (see `ExportHeader`).
 fn export_to(
     session: &Session,
     path: &Path,
     what: &str,
+    stored_attributes: bool,
     write: impl FnOnce(&ExportHeader, &mut std::io::BufWriter<std::fs::File>) -> std::io::Result<Exported>,
 ) -> Result<()> {
     let header = ExportHeader {
         writer: format!("fmlibre-probe {}", env!("CARGO_PKG_VERSION")),
         game: session.game.name(),
         game_date: session.game_date(),
+        stored_attributes,
     };
     let started = Instant::now();
     let file = std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?;
@@ -4044,6 +4074,7 @@ fn players(
     limit: usize,
     args: &PlayerFilterArgs,
     export: Option<(&Path, ExportFormat)>,
+    stored_attributes: bool,
 ) -> Result<()> {
     let (filter, order) = args.parse()?;
     let started = Instant::now();
@@ -4055,7 +4086,9 @@ fn players(
         sort_players(&mut hits, order);
     }
     if let Some((path, format)) = export {
-        export_to(session, path, "players", |header, out| session.export_players(&hits, format, header, out))?;
+        export_to(session, path, "players", stored_attributes, |header, out| {
+            session.export_players(&hits, format, header, out)
+        })?;
     }
     println!(
         "Read {} players in {:.1} s; {} shown of {} matching.",
@@ -4289,7 +4322,7 @@ fn staff(session: &Session, text: Option<&str>, limit: usize, export: Option<(&P
     let elapsed = started.elapsed();
     let hits = index.search(text.unwrap_or(""));
     if let Some((path, format)) = export {
-        export_to(session, path, "staff", |header, out| session.export_staff(&hits, format, header, out))?;
+        export_to(session, path, "staff", false, |header, out| session.export_staff(&hits, format, header, out))?;
     }
     println!(
         "Read {} staff in {:.1} s; {} shown of {} matching.",
@@ -5031,6 +5064,97 @@ fn graphics(root: Option<PathBuf>, clubs: &[u32]) -> Result<()> {
     Ok(())
 }
 
+/// FM27's executable in Steam's own library folder.
+fn default_game_exe() -> Result<PathBuf> {
+    #[cfg(windows)]
+    let exe = PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\Football Manager 27\fm.exe");
+    #[cfg(target_os = "macos")]
+    let exe = PathBuf::from(std::env::var_os("HOME").context("HOME is not set; pass --folder")?)
+        .join("Library/Application Support/Steam/steamapps/common/Football Manager 27/fm.app/Contents/MacOS/Football Manager 27");
+    Ok(exe)
+}
+
+/// The width and height a PNG file gives in its header.
+fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+    let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    Some((number(16)?, number(20)?))
+}
+
+fn game_pictures(folder: Option<PathBuf>, all: bool, wanted: &[String]) -> Result<()> {
+    let folder = match folder {
+        Some(folder) if folder.is_dir() => folder,
+        Some(exe) => GamePictures::folder_of(&exe).context("not a folder, nor a game executable")?,
+        None => GamePictures::folder_of(&default_game_exe()?).context("no game executable")?,
+    };
+    let started = Instant::now();
+    let pictures = GamePictures::open(&folder).with_context(|| format!("could not read {}", folder.display()))?;
+    let c = pictures.counts();
+    println!("Read the catalog of {} in {} ms.", folder.display(), started.elapsed().as_millis());
+    println!(
+        "  club logos {}, faces {}, flags {}, competition logos {}",
+        c.club_logos, c.faces, c.flags, c.competition_logos
+    );
+
+    let kinds = [
+        ("club", Picture::ClubLogo),
+        ("face", Picture::Face),
+        ("flag", Picture::Flag),
+        ("competition", Picture::CompetitionLogo),
+    ];
+    for item in wanted {
+        let (kind, uid) = item.split_once(':').with_context(|| format!("{item}: not KIND:UID"))?;
+        let picture = kinds.iter().find(|(name, _)| *name == kind).with_context(|| format!("{kind}: no such kind"))?.1;
+        let uid: u32 = uid.parse().with_context(|| format!("{uid}: not a UID"))?;
+        let started = Instant::now();
+        match pictures.make(picture, uid) {
+            Ok(Some(png)) => {
+                let (width, height) = png_size(&png).unwrap_or_default();
+                let ms = started.elapsed().as_secs_f64() * 1000.0;
+                println!("  {item}: {width}x{height}, {} KB, {ms:.1} ms", png.len().div_ceil(1024));
+            }
+            Ok(None) => println!("  {item}: the game has none"),
+            Err(err) => println!("  {item}: could not be made: {err}"),
+        }
+    }
+
+    for (name, picture) in kinds {
+        let mut ids = pictures.ids(picture);
+        ids.sort_unstable();
+        if !all {
+            ids.truncate(25);
+        }
+        let started = Instant::now();
+        let (mut made, mut bytes, mut sizes) = (0, 0, BTreeMap::new());
+        let mut failures = Vec::new();
+        for &uid in &ids {
+            match pictures.make(picture, uid) {
+                Ok(Some(png)) => {
+                    made += 1;
+                    bytes += png.len();
+                    *sizes.entry(png_size(&png).unwrap_or_default()).or_insert(0) += 1;
+                }
+                Ok(None) => failures.push(format!("{name}:{uid}: listed but not found")),
+                Err(err) => failures.push(format!("{name}:{uid}: {err}")),
+            }
+        }
+        let sizes: Vec<String> = sizes.iter().map(|((w, h), n)| format!("{w}x{h} x{n}")).collect();
+        println!(
+            "  {name}: {made} of {} made in {:.1} s, {} KB on average; {}",
+            ids.len(),
+            started.elapsed().as_secs_f64(),
+            bytes.checked_div(made).unwrap_or(0).div_ceil(1024),
+            sizes.join(", ")
+        );
+        for failure in failures.iter().take(10) {
+            println!("    {failure}");
+        }
+        if failures.len() > 10 {
+            println!("    … and {} more", failures.len() - 10);
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // fields / get / set
 
@@ -5104,10 +5228,7 @@ fn fields(session: &Session, entity: Entity, stats: bool) -> Result<()> {
     }
     println!("Read {read} of {} {entity} objects in {:.1} s.", targets.len(), started.elapsed().as_secs_f64());
     if entity == Entity::Club {
-        match session.finance_class() {
-            Some(class) => println!("Full finance record class: {class:#x}"),
-            None => println!("Full finance record class: not found; finances are not writable"),
-        }
+        println!("Club finances: {}", finance_line(session));
     }
     println!();
     println!("{:<30}  {:>25}  {:>25}  {:>11}  {:>9}", "Field", "Writes", "Found", "Implausible", "No record");
@@ -6950,11 +7071,12 @@ fn scout(
             );
             for s in &tactic.slots {
                 println!(
-                    "  {:>2}  {:<5} {:<5} {:<5} {}",
+                    "  {:>2}  {:<5} {:<5} {:<5} {:<5} {}",
                     s.index,
                     s.in_possession.unwrap_or(&s.in_possession_mask),
                     s.out_of_possession.unwrap_or(&s.out_of_possession_mask),
                     s.position.unwrap_or("?"),
+                    s.position_without.unwrap_or("-"),
                     name(s.player)
                 );
             }
@@ -7098,6 +7220,49 @@ fn teams(session: &Session, uid: u32) -> Result<()> {
                 member.morale,
                 tags.join(", ")
             );
+        }
+    }
+    Ok(())
+}
+
+/// `matches`: the matches the game has arranged, read as the app reads them to tell a team's match day. With a club,
+/// each of its teams' matches by day; without one, the matches of the game's day, each team as "Club (UID) team N", N
+/// its place in the club's list. A team of no club, a national team's, is named by where it is.
+fn matches(session: &Session, uid: Option<u32>) -> Result<()> {
+    let started = Instant::now();
+    let fixtures = session.fixtures()?;
+    let clubs = ClubIndex::new(session.clubs()?);
+    let by_address: HashMap<u64, &fmlibre_core::ClubSummary> = clubs.iter().map(|club| (club.address, club)).collect();
+    let team_name = |team: u64| -> String {
+        let club = session.process.read_u64(team + session.layout.team.club).ok().and_then(|at| by_address.get(&at));
+        match club {
+            Some(club) => {
+                let index = session.team_objects(club).ok().and_then(|teams| teams.iter().position(|&at| at == team));
+                format!("{} ({}) team {}", club.name, club.uid, index.map_or_else(|| "?".to_owned(), |i| i.to_string()))
+            }
+            None => format!("the team at {team:#x}"),
+        }
+    };
+    println!("Read {} matches in {:.1} s.", fixtures.matches().len(), started.elapsed().as_secs_f64());
+    match uid {
+        Some(uid) => {
+            let club = clubs.get(uid).with_context(|| format!("no club with UID {uid}"))?;
+            for (index, team) in session.team_objects(club)?.into_iter().enumerate() {
+                let own: Vec<_> = fixtures.matches().iter().filter(|m| m.home == team || m.away == team).collect();
+                println!("{} team {index}: {} matches", club.name, own.len());
+                for found in own {
+                    let (place, other) = if found.home == team { ("home", found.away) } else { ("away", found.home) };
+                    println!("  {}  {place}  {}", iso_date(Some(found.day)), team_name(other));
+                }
+            }
+        }
+        None => {
+            let today = session.game_date().context("the game's date cannot be read")?;
+            let own: Vec<_> = fixtures.matches().iter().filter(|m| m.day == today).collect();
+            println!("{} on the game's day, {}:", own.len(), iso_date(Some(today)));
+            for found in own {
+                println!("  {}  v  {}", team_name(found.home), team_name(found.away));
+            }
         }
     }
     Ok(())
@@ -7332,7 +7497,7 @@ fn clubs(session: &Session, text: Option<&str>, limit: usize, export: Option<(&P
     let elapsed = started.elapsed();
     let hits = index.search(text.unwrap_or(""));
     if let Some((path, format)) = export {
-        export_to(session, path, "clubs", |header, out| session.export_clubs(&hits, format, header, out))?;
+        export_to(session, path, "clubs", false, |header, out| session.export_clubs(&hits, format, header, out))?;
     }
     println!(
         "Read {} clubs in {:.1} s; {} shown of {} matching.",

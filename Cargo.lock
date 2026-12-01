@@ -276,6 +276,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "bcdec_rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1101,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-app"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "core-foundation 0.10.1",
  "fmlibre-core",
@@ -1112,12 +1118,13 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
  "tauri-plugin-updater",
 ]
 
 [[package]]
 name = "fmlibre-bridge"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "fmlibre-mem",
  "libc",
@@ -1126,11 +1133,14 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-core"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
+ "bcdec_rs",
  "flate2",
  "fmlibre-mem",
+ "lz4_flex",
  "memchr",
+ "png",
  "serde",
  "serde_json",
  "toml 1.1.8+spec-1.1.0",
@@ -1139,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-mem"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "libc",
  "mach2",
@@ -1148,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "fmlibre-probe"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "anyhow",
  "clap",
@@ -2220,6 +2230,12 @@ name = "log"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
+
+[[package]]
+name = "lz4_flex"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
 name = "mach2"
@@ -3982,6 +3998,22 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "windows",
+ "zbus",
+]
+
+[[package]]
+name = "tauri-plugin-single-instance"
+version = "2.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "726b6da0dd5bd1344f84f4108a622c07d01923baacb5c803a605189672c5352f"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 

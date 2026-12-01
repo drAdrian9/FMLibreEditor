@@ -222,6 +222,11 @@ person_block_shifts = [0x0, 0x340]
 # u8 of flags, 0x19 into the identity block as for players: 0x10 is set for Sarina Wiegman, Emma
 # Hayes and Sonia Bompastor, not for the men who work for women's clubs.
 gender = 0x221
+# u8 in the human manager's own block (0xF8..0x438, the 0x340 bytes his shift puts before his
+# person block), where Windows has it: bit 1 is the game's No Sacking ("Become Unsackable"). The
+# game's BECOME_UNSACKABLE_ACTION sets its tick from bit 1 of this byte of his object
+# (db::HUMAN_NON_PLAYER), in both halves of Steam 26797085 (see docs/recon/fm27-staff.md).
+unsackable = 0x3FC
 
 # u8, raw 0..100, shown as (raw + 2) / 5; as on Windows
 [staff.attributes]
@@ -349,6 +354,33 @@ list = 0x08
 slots = 0x28
 count = 26
 player_person = 0x390
+
+# The tactic block the first entry of a selection's list points at, laid out as on Windows (see
+# docs/recon/fm27-tactics-and-value.md) with the places' records 8 bytes later. Read on a save of 14 September 2026
+# (Steam build 26385295, Apple silicon), where the game held selections for the manager's club and for three clubs it
+# runs itself: in each, the roles the editor knows were a goalkeeper's for the goalkeeper, a centre-back's for the
+# centre-backs and a striker's for the strikers. `pairing` is the eleven bytes after a 0x1B at +0x7B3: for each
+# in-possession slot, the out-of-possession slot of the same place. One block read 0 1 2 3 4 6 7 5 8 9 10, which makes
+# the left wing-back (AWB with the ball) an HWB without it and the defensive midfielder a PDM; read slot for slot, the
+# wing-back would defend as a PDM and a central midfielder as an HWB. A selection lists one block for each tactic its
+# manager keeps, and the byte after the list is the index of the one he plays, as `[tactics]` reads it: 0 in every
+# selection of that save, each with one block. On a save of 4 July 2027 each of the manager's selections listed two
+# blocks, and the second matched its eleven; the byte was not read then.
+#
+# A record starts with the place's position, one bit of a u32 (and, for one of two or three in the centre, bit 20 for
+# the left one or bit 21 for the right one). Read in the 19 blocks of the September save: every one gave a goalkeeper
+# and ten outfield positions in each phase, a centre-back's role sat at DC and a striker's at ST, and the positions
+# the pairing joins were one player's in both phases. One block, a 4-3-3 with a holding midfielder, read GK DR DC DC DL
+# DM MC MC AMR AML ST with the ball and GK DR DC DC DL DM MR MC MC ML ST without it; another GK DC DC DC WBR DM WBL MC
+# MC ST ST and GK DC DC DC WBR DM DM WBL AMC ST ST.
+[tactic]
+in_possession = 0x120
+out_of_possession = 0x440
+slot_size = 0x48
+role = 0x40               # in a record: the u64 role mask
+position = 0x00           # in a record: the u32 mask of the place's position
+style = 0x100
+pairing = 0x7B4
 
 # The tactics each human manager keeps for each of his teams, which the game reads to tell how well the players know
 # the tactic in use (game_plugin+0x2039c64 and +0x2ce4aec, Steam build 26340721). The build profile's tactics_manager
@@ -504,8 +536,11 @@ youth_facilities = 0x12B
 youth_coaching = 0x12C
 youth_recruitment = 0x12D
 
-# The class of the full record by its name on Windows (see layout.toml), which only a build without a profile asks for;
-# not yet read on the Mac (`fmlibre-probe types FINANC` lists the classes).
+# The class of the full record by its name, as on Windows (see layout.toml). The Mac's game names it so: on Steam build
+# 26797085 (Apple silicon, a save of 18 July 2027) 336 clubs' records were of it, all looking real, and the Intel half
+# of the file holds the same name (`fmlibre-probe types FINANC` lists the classes). Where the game names no class so, a
+# build with a profile goes by the class nearly all records that look real share, and a build without one reads no
+# club's finances.
 [club_finance]
 balance = 0x0C
 transfer_budget = 0x7C4
@@ -562,6 +597,25 @@ container_nation = 0x170      # pointer back to its nation, at all 502
 nation_code = 0x28            # an FM string: "ITA"
 nation_men = 0x110
 nation_women = 0x118
+# A nation's youth rating and settings, as the pre-game editor shows them (see layout.toml): in the container and in
+# the nation 8 bytes later than on Windows, and in the attendance record where Windows has them. Read on Steam build
+# 26797085 (Apple silicon, a save of 18 July 2027): the youth ratings of England 135, France 155, Poland 94 and San
+# Marino 29 (their women's 161, 160, 103, 4), and the settings of England, Poland and San Marino, men's and women's,
+# hold what the Windows save of July 2026 does. A year on, the game has moved some second copies a point away from the
+# first (France's youth rating 155 and 156, its women's 160 and 161); the editor writes both.
+youth_rating = 0x872          # u16, after the federation's founding year
+youth_rating_copy = 0x874     # u16
+game_importance = 0x884       # u8, 1 to 4
+game_importance_copy = 0x885  # u8
+fa_financial_power = 0x88A    # u8, 0 to 20
+fa_financial_power_copy = 0x88B  # u8
+fa_patience = 0x88D           # u8, 0 to 20
+container_record = 0xB0       # pointer to the record, as on Windows
+attendance = 0x68             # in the record: u32
+min_attendance = 0x6C         # in the record: u32
+max_attendance = 0x70         # in the record: u32
+economic_factor = 0x1F8       # in the nation: u8, 0 to 20
+state_of_development = 0x1F4  # in the nation: u8, 1 to 3
 
 # What a national team's profile shows of its nation and federation (#210, docs/recon/fm27-national-teams.md), read on
 # Steam build 26620374 (Apple silicon, a save of 28 September 2026) and checked against the game's nation page and
@@ -698,3 +752,14 @@ rule_compare = 0x1E
 container_rules = 0x578       # 0x570 on Windows
 container_files = 0x590       # 0x588 on Windows
 kind_anchor = "all_foreign_players_in_squad"
+
+# The game's matches (see docs/recon/fm27-fixtures.md): every match it has arranged, the league's, the cups' and the
+# friendlies, is an object of this class. Read on the Arsenal save (Steam build 26797085, Apple silicon, 18 July 2027):
+# 16,295 of them, in one block; Arsenal's 48 were its friendlies of 22, 26 and 31 July, two more matches on 8 and 11
+# August and its 38 league matches, on Saturdays from 14 August 2027 to 21 May 2028 with the midweek rounds between.
+# Another date, at +0x48, is not known: the league's last day for every league match.
+[fixture]
+class = "sicomps::FIXTURE"
+home = 0x08                   # pointer to the home team (db::TEAM)
+away = 0x10                   # pointer to the away team
+day = 0x4C                    # the day it is played on: [u16 day of the year, flags above its 9 bits][u16 year]

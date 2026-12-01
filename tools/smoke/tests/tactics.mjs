@@ -1,4 +1,5 @@
-// Max tactics for the senior team of the club the human manager has, read back and undone as one batch. It, `best` and
+// Max tactics for the senior team of the club the human manager has, read back and undone as one batch; then Set
+// tactics at 65 for the team of his club whose players train most, read back and undone the same way. It, `best` and
 // `destroy` are the tests that write to the human manager's own players: nobody else's tactic is one he picks.
 import { humanClubs, topClubs } from "../lib/witness.mjs";
 
@@ -52,4 +53,39 @@ export async function run({ app, report, probe }) {
   report.check("the undo puts every player back", refused.length === 0 && changed.length === 0, [...refused, ...changed.map((p) => p.name)].join("; "));
   const restored = probe.run(["health"]).split(/\r?\n/).find((line) => /\btactics\b/.test(line)) ?? "";
   report.check("and they check out after the undo", /^\s*pass\b/.test(restored), restored.trim());
+
+  // Set tactics (#298) at 65 on the team whose players train most, so that their histories are written too (the senior
+  // team where nobody trains): one who trains then knows the tactic at 65, one who does not at half of it (his record
+  // at 65, no history).
+  const trainers = (team) => team.players.filter((p) => p.playsHere && p.trains && p.tactics != null).length;
+  const teams = await app.must("club_squads", { uid: club });
+  const team = teams.reduce((most, t) => (trainers(t) > trainers(most) ? t : most), teams[0]);
+  const players = async () => {
+    const shown = (await app.must("club_squads", { uid: club })).find((t) => t.index === team.index);
+    return new Map(shown.players.filter((p) => p.playsHere && p.tactics != null).map((p) => [p.uid, p]));
+  };
+  const unset = await players();
+  const custom = await app.must("set_team_tactics", { club, team: team.index, percent: 65 });
+  const set = await players();
+  const off = [...set.values()].filter((p) => p.tactics !== (p.trains ? 65 : 32));
+  report.check("Set tactics at 65 writes without a refusal", custom.applied > 0 && custom.failed.length === 0, JSON.stringify(custom.failed.slice(0, 3)));
+  report.check(
+    "every player who trains then knows it at 65, and one who does not at 32",
+    off.length === 0,
+    `team ${team.index}, ${trainers(team)} who train: ${values(set)}${off.length ? `; off: ${off.map((p) => p.name).join(", ")}` : ""}`,
+  );
+  const twice = await app.must("set_team_tactics", { club, team: team.index, percent: 65 });
+  report.check("a second press at 65 has nothing left to write", twice.applied === 0 && twice.failed.length === 0, JSON.stringify(twice));
+  const custom65 = probe.run(["health"]).split(/\r?\n/).find((line) => /\btactics\b/.test(line)) ?? "";
+  report.check("the records and histories check out at 65", /^\s*pass\b/.test(custom65), custom65.trim());
+  const undone = await app.must("undo_batch", { batch: custom.batch });
+  const back = await players();
+  const moved = [...unset.values()].filter((p) => back.get(p.uid)?.tactics !== p.tactics || back.get(p.uid)?.trains !== p.trains);
+  report.check(
+    "one undo of the batch puts every player back",
+    undone.failed.length === 0 && moved.length === 0,
+    [...undone.failed.map((f) => JSON.stringify(f.error)), ...moved.map((p) => p.name)].join("; "),
+  );
+  const unwound = probe.run(["health"]).split(/\r?\n/).find((line) => /\btactics\b/.test(line)) ?? "";
+  report.check("and they check out after it", /^\s*pass\b/.test(unwound), unwound.trim());
 }

@@ -94,6 +94,8 @@ export function nameCities(cities: readonly City[]): void {
  */
 const CHOICE_NAMES = new Map<string, (code: number) => string>([
   ["contract.squad_status", profileText.squadStatusName],
+  ["game_importance", (code) => strings.national.settings.gameImportance[code] ?? formatNumber(code)],
+  ["state_of_development", (code) => strings.national.settings.stateOfDevelopment[code] ?? formatNumber(code)],
   ["nation", (address) => NATION_NAMES.get(address) ?? editText.unknownNation],
   ["city_of_birth", (address) => CITY_NAMES.get(address) ?? editText.unknownCity],
 ]);
@@ -138,7 +140,7 @@ export const leaguePrizesText = strings.leaguePrizes;
 export const sponsorshipsText = strings.sponsorships;
 /** The Clubs tab's national teams: the list, the profile of a national team and why there may be none. */
 export const nationalText = strings.national;
-/** The Competitions tab: the competitions with squad rules, and the rules of the one picked, season by season. */
+/** The Competitions tab: the competitions the game plays, and the squad rules of the one picked, season by season. */
 export const competitionsText = strings.competitions;
 
 /**

@@ -253,8 +253,15 @@ function ClubHead({ subject, subjects, version, onSubject, onOpenClub, onPick }:
               </div>
               <div>
                 <dt>{clubProfileText.transferBudget}</dt>
-                {/* FM stores -1 when the board has not set a transfer budget. */}
-                <dd>{finances.transferBudget < 0 ? profileText.notSet : formatMoney(finances.transferBudget)}</dd>
+                {/* FM stores -1 when the board has not set a transfer budget, and less for a club that spent more than
+                    its board gave. */}
+                {finances.transferBudget === -1 ? (
+                  <dd>{profileText.notSet}</dd>
+                ) : (
+                  <dd className={finances.transferBudget < 0 ? "negative" : undefined}>
+                    {formatMoney(finances.transferBudget)}
+                  </dd>
+                )}
               </div>
               <div>
                 <dt>{clubProfileText.totalWageBudget}</dt>

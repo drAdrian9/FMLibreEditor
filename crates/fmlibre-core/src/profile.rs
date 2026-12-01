@@ -91,6 +91,24 @@ pub struct Layout {
     /// checked in.
     #[serde(default)]
     pub rules: Option<RulesLayout>,
+    /// The game's matches (see `fixtures.rs`); only in the layouts they have been checked in.
+    #[serde(default)]
+    pub fixture: Option<FixtureLayout>,
+}
+
+/// A match the game has arranged, a friendly or a cup tie too: an object of one class (`class`, found by its name: see
+/// [`crate::rtti`]) that points at its two teams and keeps the day it is played on (see `fixtures.rs` and
+/// docs/recon/fm27-fixtures.md).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FixtureLayout {
+    /// The class, as written in C++.
+    pub class: String,
+    /// Pointers to the home team and to the away team (`db::TEAM`).
+    pub home: u64,
+    pub away: u64,
+    /// The day it is played on, as FM keeps a date: `[u16 day of the year][u16 year]`.
+    pub day: u64,
 }
 
 /// Where the game keeps the rules a competition's squads are registered under (see `rules.rs` and
@@ -270,6 +288,42 @@ pub struct NationalLayout {
     pub nation_code: u64,
     pub nation_men: u64,
     pub nation_women: u64,
+    /// In a container: the `u16` youth rating of the nation's men's or women's football, as the pre-game editor shows
+    /// it, and the second copy the game keeps of it, equal to it at every container read. Unset where nobody has read
+    /// them, and the field is then not offered.
+    #[serde(default)]
+    pub youth_rating: Option<u64>,
+    #[serde(default)]
+    pub youth_rating_copy: Option<u64>,
+    /// In a container, the men's or the women's: the `u8` game importance and the federation's `u8` financial power,
+    /// each with a second copy right after it, equal to it at every container read. Unset where nobody has read them, and
+    /// the fields are then not offered.
+    #[serde(default)]
+    pub game_importance: Option<u64>,
+    #[serde(default)]
+    pub game_importance_copy: Option<u64>,
+    #[serde(default)]
+    pub fa_financial_power: Option<u64>,
+    #[serde(default)]
+    pub fa_financial_power_copy: Option<u64>,
+    /// In a container, the men's or the women's: the `u8` patience of the federation, from 0 to 20.
+    #[serde(default)]
+    pub fa_patience: Option<u64>,
+    /// In a container: the pointer to its own record of its nation's attendance, and in the record the `u32` attendance
+    /// of its matches with the `u32` least and most it may be.
+    #[serde(default)]
+    pub container_record: Option<u64>,
+    #[serde(default)]
+    pub attendance: Option<u64>,
+    #[serde(default)]
+    pub min_attendance: Option<u64>,
+    #[serde(default)]
+    pub max_attendance: Option<u64>,
+    /// In a nation: its `u8` economic factor and its `u8` state of development, which its men's and women's teams share.
+    #[serde(default)]
+    pub economic_factor: Option<u64>,
+    #[serde(default)]
+    pub state_of_development: Option<u64>,
     /// What a national team's profile shows of its nation and federation; unset where nobody has read it, and the
     /// profile then shows none of it.
     #[serde(default)]
@@ -577,21 +631,30 @@ impl PoolLayout {
     }
 }
 
-/// The tactic block a selection's list ([`SelectionLayout::list`]) points at: the eleven slots of the formation, once
-/// for when the team has the ball and once for when it has not, each slot an entry of `slot_size` bytes whose
-/// `role` holds the role's mask (see `crate::scouting`). The slots are in the order of the selection's.
+/// The tactic block a selection's list ([`SelectionLayout::list`]) points at: the eleven places of the formation,
+/// once for when the team has the ball and once for when it has not, each a record of `slot_size` bytes that starts
+/// with the place's position and ends with its role's mask (see `crate::scouting`). The places with the ball are in
+/// the order of the selection's.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TacticLayout {
-    /// The first in-possession slot.
+    /// The record of the first place with the ball.
     pub in_possession: u64,
-    /// The first out-of-possession slot.
+    /// The record of the first place without the ball.
     pub out_of_possession: u64,
     pub slot_size: u64,
-    /// In a slot: the `u64` role mask.
+    /// In a record: the `u64` role mask.
     pub role: u64,
+    /// In a record: the `u32` mask of the place's position (see `crate::scouting::position_of_mask`). Only in the
+    /// layouts it has been checked in; without it the editor works a place's position out from its roles.
+    #[serde(default)]
+    pub position: Option<u64>,
     /// `u32` code of the style the tactic was made from, as text backwards (`CONT`, `TIKI`, `DIRE`).
     pub style: u64,
+    /// Eleven bytes, one for each place with the ball: the place without the ball the same player takes. Only in the
+    /// layouts it has been checked in; without it the two run in the same order.
+    #[serde(default)]
+    pub pairing: Option<u64>,
 }
 
 /// The tactics each human manager keeps for each of his teams, as the game reads them to tell how well the players
@@ -1059,6 +1122,11 @@ pub struct StaffLayout {
     /// `u8` of flags in the identity block, as for players; unset where the layout has not placed them yet.
     #[serde(default)]
     pub gender: Option<u64>,
+    /// `u8` in the human manager's own block: the bytes his person-block shift puts before his person block, which no
+    /// other member of staff has. Its bit [`crate::NO_SACKING_BIT`] is the game's No Sacking: set, the board never
+    /// sacks him. Unset where the layout has not placed it.
+    #[serde(default)]
+    pub unsackable: Option<u64>,
     /// Attributes stored raw (0..100) by key; see [`crate::STAFF_ATTRIBUTE_GROUPS`].
     pub attributes: BTreeMap<String, u64>,
     /// Ratings stored as shown (1..20) by key.
@@ -1246,8 +1314,9 @@ pub struct ClubFinanceLayout {
     pub ticket_price: u64,
     pub corporate: u64,
     /// The class of the full record, as written in C++: the clubs outside the leagues being played have a smaller one,
-    /// which values read past its end can make look real. A build without a profile reads only records of this class
-    /// (see `Session::finance_class`); none where the layout does not name it.
+    /// which values read past its end can make look real. Only records of this class, found by its name, are read and
+    /// written (see `Session::finance_class`); where the layout names none, or the game names no class so, a build with
+    /// a profile goes by the class nearly all records that look real share.
     #[serde(default)]
     pub class: Option<String>,
 }
@@ -1397,7 +1466,8 @@ pub struct NationalArrays {
 /// A build without a profile reads its layout with the overrides of the newest build of its kind ([`layout_lender`]),
 /// which nobody has read on it. So each field named here must be one a check guards: read from the wrong place, it has
 /// to leave something unread, not show or write it wrong. Corporate facilities are read only where the whole finance
-/// record looks real (`finances_look_real` in `clubs.rs`), and a team's tactics, on such a build, only where their
+/// record looks real (`finances_look_real` in `clubs.rs`), on such a build only where most records of its class do (see
+/// `Session::finance_class`), and a team's tactics, on such a build, only where their
 /// list is the one of the class that keeps it (`tactical_areas.rs`). A unit test refuses an override of any other
 /// field until it has such a check.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -1696,19 +1766,56 @@ mod tests {
         }
     }
 
-    /// A nation's details were read on the Mac only (#210): the Windows layout leaves them unplaced, and a national
-    /// team's profile there shows none of them.
+    /// A nation's details (#210), read on the Mac and then on Windows: the container keeps the founding year, and the
+    /// nation its continent, 8 bytes earlier on Windows; the departments sit alike.
     #[test]
-    fn only_the_mac_layout_places_a_nations_details() {
+    fn both_layouts_place_a_nations_details() {
+        for (text, founded, continent) in [(WINDOWS, 0x868, 0xF0), (MACOS, 0x870, 0xF8)] {
+            let layout: Layout = parse(text);
+            let details = layout.national.expect("national teams").details.expect("a nation's details");
+            assert_eq!((details.founded, details.continent, details.continent_name), (founded, continent, 0x18));
+            assert_eq!((details.medical_staff, details.coaching_staff, details.scouting_staff), (0x60, 0x78, 0x90));
+            // The record of a member of staff's other contracts comes right after his contract.
+            assert_eq!(details.staff_contracts, layout.staff.contract + 8);
+            assert_eq!(details.national_contract, 0x10);
+        }
+    }
+
+    /// A nation's youth rating and settings were read on Windows and on the Mac, where they sit 8 bytes later (see
+    /// `the_mac_layout_follows_the_windows_one`): both layouts place them, and offer their fields. The youth rating is in
+    /// a container of either kind, men's or women's, at the same offsets.
+    #[test]
+    fn both_layouts_place_the_nation_settings() {
         let windows: Layout = parse(WINDOWS);
         let macos: Layout = parse(MACOS);
-        assert!(windows.national.expect("national teams on Windows").details.is_none());
-        let details = macos.national.expect("national teams on the Mac").details.expect("a nation's details");
-        assert_eq!((details.founded, details.continent, details.continent_name), (0x870, 0xF8, 0x18));
-        assert_eq!((details.medical_staff, details.coaching_staff, details.scouting_staff), (0x60, 0x78, 0x90));
-        // The record of a member of staff's other contracts comes right after his contract.
-        assert_eq!(details.staff_contracts, macos.staff.contract + 8);
-        assert_eq!(details.national_contract, 0x10);
+        let w = windows.national.as_ref().expect("national teams on Windows");
+        assert_eq!((w.youth_rating, w.youth_rating_copy), (Some(0x86A), Some(0x86C)));
+        assert_eq!((w.game_importance, w.game_importance_copy), (Some(0x87C), Some(0x87D)));
+        assert_eq!((w.fa_financial_power, w.fa_financial_power_copy), (Some(0x882), Some(0x883)));
+        assert_eq!(w.fa_patience, Some(0x885));
+        assert_eq!(w.container_record, Some(0xB0));
+        assert_eq!((w.attendance, w.min_attendance, w.max_attendance), (Some(0x68), Some(0x6C), Some(0x70)));
+        assert_eq!((w.economic_factor, w.state_of_development), (Some(0x1F0), Some(0x1EC)));
+        // On the Mac, England, France, Poland and San Marino read there as on Windows.
+        let m = macos.national.as_ref().expect("national teams on the Mac");
+        assert_eq!((m.youth_rating, m.youth_rating_copy), (Some(0x872), Some(0x874)));
+        assert_eq!((m.economic_factor, m.state_of_development), (Some(0x1F8), Some(0x1F4)));
+        let keys = [
+            crate::YOUTH_RATING,
+            "game_importance",
+            "fa_financial_power",
+            "fa_patience",
+            "attendance",
+            "min_attendance",
+            "max_attendance",
+            "economic_factor",
+            "state_of_development",
+        ];
+        let has_fields = |layout: &Layout| {
+            let fields = crate::fields(layout, crate::Entity::NationalTeam);
+            keys.iter().all(|key| fields.iter().any(|field| field.key == *key))
+        };
+        assert!(has_fields(&windows) && has_fields(&macos));
     }
 
     #[test]
@@ -1759,6 +1866,30 @@ mod tests {
             (w.container_uid, w.container_teams, w.container_women, w.container_nation, w.nation_code)
         );
         assert_eq!((m.nation_men, m.nation_women), (w.nation_men + 8, w.nation_women + 8));
+        // So are a nation's youth rating and settings: those in the container and in the nation sit 8 bytes later on
+        // the Mac, and the record of the attendance the container points at is laid out alike.
+        let later = |offset: Option<u64>| offset.map(|offset| offset + 8);
+        assert_eq!(
+            (m.youth_rating, m.youth_rating_copy, m.game_importance, m.game_importance_copy),
+            (
+                later(w.youth_rating),
+                later(w.youth_rating_copy),
+                later(w.game_importance),
+                later(w.game_importance_copy)
+            )
+        );
+        assert_eq!(
+            (m.fa_financial_power, m.fa_financial_power_copy, m.fa_patience),
+            (later(w.fa_financial_power), later(w.fa_financial_power_copy), later(w.fa_patience))
+        );
+        assert_eq!(
+            (m.economic_factor, m.state_of_development),
+            (later(w.economic_factor), later(w.state_of_development))
+        );
+        assert_eq!(
+            (m.container_record, m.attendance, m.min_attendance, m.max_attendance),
+            (w.container_record, w.attendance, w.min_attendance, w.max_attendance)
+        );
 
         // The tables of names are reached and laid out alike.
         assert!(windows.names.is_some());

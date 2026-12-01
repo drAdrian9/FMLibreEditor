@@ -5,7 +5,10 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use fmlibre_mem::{Module, Process, find_processes, is_user_pointer, list_modules};
 
 use crate::calibrate::{EntityArrays, calibrate, find_missing};
-use crate::clubs::{ClubDetails, ClubSummary, full_finance_class, read_club_details, read_clubs, stadium_class};
+use crate::clubs::{
+    ClubDetails, ClubSummary, count_finance_records, full_finance_class, named_finance_class, read_club_details,
+    read_clubs, stadium_class,
+};
 use crate::coded::Coded;
 use crate::date::FmDate;
 use crate::details::{PlayerDetails, read_player_details};
@@ -163,6 +166,26 @@ impl Drop for SaveVouched<'_> {
     }
 }
 
+/// How the editor tells the clubs' full finance records, the only ones it reads and writes their money in, from the
+/// smaller ones of the clubs outside the leagues being played: by their class (vtable), told one of two ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinanceClass {
+    /// The class the layout names (`[club_finance] class`), by the name the game keeps for it.
+    Named(u64),
+    /// Where the game names no class so, on a build the editor knows: the class nearly all records that look real
+    /// share.
+    Shared(u64),
+}
+
+impl FinanceClass {
+    /// The vtable the records of this class start with.
+    pub fn vtable(self) -> u64 {
+        match self {
+            Self::Named(vtable) | Self::Shared(vtable) => vtable,
+        }
+    }
+}
+
 /// A game process with its data located and ready to read.
 pub struct Session {
     pub process: Process,
@@ -179,8 +202,9 @@ pub struct Session {
     pub overrides: LayoutOverrides,
     pub layout: Layout,
     pub arrays: EntityArrays,
-    /// The class of the full club finance record, found the first time it is needed.
-    finance_class: OnceLock<Option<u64>>,
+    /// The class of the full club finance record, once looked for: kept when found, and looked for again after
+    /// [`Session::recheck`] when it was not (see [`Session::finance_class`]).
+    finance_class: Mutex<Option<Option<FinanceClass>>>,
     /// The class of stadiums, found the first time it is needed.
     stadium_class: OnceLock<Option<u64>>,
     /// The vtable of the retirement manager, once its class name has been checked.
@@ -206,6 +230,9 @@ pub struct Session {
     /// The vtables of loan contracts, found by their class name the first time they are needed: none when the layout
     /// does not place loans or the game does not name that class.
     pub(crate) loan_class: OnceLock<Vec<u64>>,
+    /// The vtables of the game's matches, found by their class name the first time they are needed: none when the
+    /// layout does not place them or the game does not name that class.
+    pub(crate) fixture_class: OnceLock<Vec<u64>>,
     /// The memory the editor took in the game (see `own_memory.rs`): the region, its length and how much of it is
     /// handed out.
     pub(crate) own_memory: Mutex<Option<(u64, u64, u64)>>,
@@ -269,7 +296,7 @@ impl Session {
             overrides,
             layout,
             arrays,
-            finance_class: OnceLock::new(),
+            finance_class: Mutex::new(None),
             stadium_class: OnceLock::new(),
             retirement_class: OnceLock::new(),
             retirement_place: Mutex::new(None),
@@ -281,6 +308,7 @@ impl Session {
             save_vouched: AtomicBool::new(false),
             selection_class: OnceLock::new(),
             loan_class: OnceLock::new(),
+            fixture_class: OnceLock::new(),
             own_memory: Mutex::new(None),
             pools_found: Mutex::new(Vec::new()),
             runtime: OnceLock::new(),
@@ -318,13 +346,20 @@ impl Session {
 
     /// Runs the checks again, e.g. once the game has moved on or a save has been loaded meanwhile, and takes what the
     /// game has loaded now as what the editor reads (see [`Session::save_changed`]): the lists are to be read again
-    /// after it. A retirement manager or a game object that was not found is looked for again.
+    /// after it. A retirement manager, a game object or a class of the full finance record that was not found is
+    /// looked for again.
     pub fn recheck(&self) -> Arc<Health> {
         let managers = [&self.tactics_manager.place, &self.training_manager.place];
         for place in [&self.retirement_place, &self.game_place].into_iter().chain(managers) {
             let mut place = place.lock().unwrap_or_else(PoisonError::into_inner);
             if *place == Some(None) {
                 *place = None;
+            }
+        }
+        {
+            let mut class = self.finance_class.lock().unwrap_or_else(PoisonError::into_inner);
+            if *class == Some(None) {
+                *class = None;
             }
         }
         self.mark_read();
@@ -341,7 +376,7 @@ impl Session {
         let hint = self.profile.as_ref().filter(|_| !self.search_all).map(|profile| &profile.arrays);
         let found = find_missing(&self.process, &self.plugin, &self.layout, hint, &mut self.arrays);
         if !had_clubs && self.arrays.clubs.is_some() {
-            self.finance_class = OnceLock::new();
+            self.finance_class = Mutex::new(None);
             self.stadium_class = OnceLock::new();
         }
         found
@@ -479,32 +514,54 @@ impl Session {
         })
     }
 
-    /// The class (vtable) of the full club finance record, the only one the budgets can be
-    /// written to; `None` when it cannot be told apart. On a build without a profile, whose
-    /// layout nobody read on it, it must also be the class the layout names for the full
-    /// record ([`crate::profile::ClubFinanceLayout::class`]): values read from the wrong place
-    /// can make records of the smaller class look real.
-    pub fn finance_class(&self) -> Option<u64> {
-        *self.finance_class.get_or_init(|| {
-            let array = self.arrays.clubs.as_ref()?;
-            let (class, record) = full_finance_class(&self.process, &self.plugin, array, &self.layout)?;
-            let named = |name: &String| class_of(&self.process, &self.plugin, record) == Some(mangled(name));
-            let vouched = self.known_build() || self.layout.club_finance.class.as_ref().is_none_or(named);
-            vouched.then_some(class)
-        })
+    /// The class of the full club finance record, the only one whose budgets the editor reads and writes (see
+    /// [`FinanceClass`]): looked for the first time it is needed, and again after [`Session::recheck`] where it was not
+    /// found, as while a save was loading. `None` when nothing tells it.
+    pub fn finance_class(&self) -> Option<FinanceClass> {
+        let mut class = self.finance_class.lock().unwrap_or_else(PoisonError::into_inner);
+        *class.get_or_insert_with(|| self.find_finance_class())
     }
 
-    /// Whether the finance record of `club` is read: on a build the editor knows, wherever its values look real
-    /// ([`crate::clubs::read_club_details`]); on one without a profile only where it is also of the class of the full
-    /// record ([`Session::finance_class`]).
-    fn finances_read(&self, club: &ClubSummary) -> bool {
-        if self.known_build() {
-            return true;
+    /// The class the layout names for the full finance record, by its name. On a build without a profile, whose layout
+    /// nobody read on it, the layout must also fit the records of that class: most of them look real. Where the game
+    /// names no class so, a build the editor knows goes by the class that nearly all records that look real share: a
+    /// vote that records of the smaller class can tip, values read past their end looking real.
+    fn find_finance_class(&self) -> Option<FinanceClass> {
+        let array = self.arrays.clubs.as_ref()?;
+        let named = self.layout.club_finance.class.as_deref();
+        if let Some(name) = named
+            && let Some(vtable) = named_finance_class(&self.process, &self.plugin, array, &self.layout, name)
+        {
+            let fits = || {
+                count_finance_records(&self.process, &self.plugin, array, &self.layout, vtable)
+                    .is_some_and(|(records, real)| real >= 10 && real * 2 > records)
+            };
+            return (self.known_build() || fits()).then_some(FinanceClass::Named(vtable));
         }
+        if named.is_some() && !self.known_build() {
+            return None;
+        }
+        full_finance_class(&self.process, &self.plugin, array, &self.layout).map(FinanceClass::Shared)
+    }
+
+    /// How many clubs' finance records are of the class `vtable`, and how many of those look real: nearly all where the
+    /// layout fits the record, almost none where it does not.
+    pub fn finance_records(&self, vtable: u64) -> Option<(usize, usize)> {
+        let array = self.arrays.clubs.as_ref()?;
+        count_finance_records(&self.process, &self.plugin, array, &self.layout, vtable)
+    }
+
+    /// Whether the finance record of `club` is read, where its values look real ([`crate::clubs::read_club_details`]):
+    /// where it is of the class of the full record ([`Session::finance_class`]). Where no class is found, a build the
+    /// editor knows still reads it, as its layout was read on the build, but writes nothing to it; a build without a
+    /// profile does not read it.
+    fn finances_read(&self, club: &ClubSummary) -> bool {
+        let Some(class) = self.finance_class() else {
+            return self.known_build();
+        };
         let record =
             self.process.read_u64(club.address + self.layout.club.finance).ok().filter(|&r| is_user_pointer(r));
-        let class = record.and_then(|record| self.process.read_u64(record).ok());
-        class.is_some() && class == self.finance_class()
+        record.and_then(|record| self.process.read_u64(record).ok()) == Some(class.vtable())
     }
 
     /// The current in-game date, read now where the checks found it (see [`Check::GameDate`]); `None` rather than a
@@ -687,7 +744,7 @@ impl Session {
             overrides: LayoutOverrides::default(),
             layout,
             arrays: EntityArrays::none(),
-            finance_class: OnceLock::new(),
+            finance_class: Mutex::new(None),
             stadium_class: OnceLock::new(),
             retirement_class: OnceLock::new(),
             retirement_place: Mutex::new(None),
@@ -699,6 +756,7 @@ impl Session {
             save_vouched: AtomicBool::new(false),
             selection_class: OnceLock::new(),
             loan_class: OnceLock::new(),
+            fixture_class: OnceLock::new(),
             own_memory: Mutex::new(None),
             pools_found: Mutex::new(Vec::new()),
             runtime: OnceLock::new(),

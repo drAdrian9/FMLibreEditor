@@ -1,20 +1,20 @@
-// Renaming a player: the button beside Release in the header of his profile, and the dialog it opens. The dialog reads
-// the player's four names from the game (first, last, common and full), lets them be changed, and writes each name that
-// changed on its own: the game keeps one name in each of its tables, so each is logged as its own change, and one undo
-// from the Changes view puts that name back. The game takes a new first, last or common name into its tables of names
-// only while they have room, which the dialog asks for before it offers to write.
+// Renaming a person: the button beside Release in the header of a player's or a member of staff's profile, and the
+// dialog it opens. The dialog reads his four names from the game (first, last, common and full), lets them be changed,
+// and writes each name that changed on its own: the game keeps one name in each of its tables, so each is logged as its
+// own change, and one undo from the Changes view puts that name back. The game takes a new first, last or common name
+// into its tables of names only while they have room, which the dialog asks for before it offers to write.
 
 import { useContext, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { playerNames, renamePlayer } from "./editing";
+import { playerNames, renamePlayer, renameStaff, staffNames } from "./editing";
 import { describeError } from "./format";
 import { renameText as text } from "./labels";
-import type { NameKind, PersonNames } from "./types";
+import type { Entity, NameKind, PersonNames } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
 
-/** The player the dialog renames. */
-interface RenamingPlayer {
+/** The person the dialog renames: a player or a member of staff, by UID. */
+interface RenamingPerson {
   uid: number;
   name: string;
 }
@@ -38,11 +38,11 @@ function valuesOf(names: PersonNames): Values {
   };
 }
 
-/** The Rename button of a player's profile, and the dialog it opens. */
-export function RenameButton({ player }: { player: RenamingPlayer }) {
+/** The Rename button of a player's or a member of staff's profile, and the dialog it opens. */
+export function RenameButton({ person, kind = "player" }: { person: RenamingPerson; kind?: Entity }) {
   const { onEdited } = useContext(EditorContext);
-  // The player the dialog was opened for: the profile behind it cannot change while it is up.
-  const [opened, setOpened] = useState<RenamingPlayer | null>(null);
+  // The person the dialog was opened for: the profile behind it cannot change while it is up.
+  const [opened, setOpened] = useState<RenamingPerson | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
@@ -63,23 +63,30 @@ export function RenameButton({ player }: { player: RenamingPlayer }) {
         className="release-toggle rename-toggle"
         aria-haspopup="dialog"
         data-tip={text.buttonTitle}
-        onClick={() => setOpened(player)}
+        onClick={() => setOpened(person)}
       >
         {text.button}
       </button>
-      {opened && <NamesDialog player={opened} onRenamed={onEdited} onClose={() => setOpened(null)} />}
+      {opened && (
+        <NamesDialog person={opened} kind={kind} onRenamed={onEdited} onClose={() => setOpened(null)} />
+      )}
     </>
   );
 }
 
 interface NamesDialogProps {
-  player: RenamingPlayer;
+  person: RenamingPerson;
+  /** The kind of person renamed: a player or a member of staff, which the commands are asked for. */
+  kind: Entity;
   /** Called once a name is changed: the game has changed, so the lists and the profile read it again. */
   onRenamed: () => void;
   onClose: () => void;
 }
 
-function NamesDialog({ player, onRenamed, onClose }: NamesDialogProps) {
+function NamesDialog({ person, kind, onRenamed, onClose }: NamesDialogProps) {
+  // A player's and a member of staff's names are read and written by the same rules, one command each.
+  const readNames = kind === "staff" ? staffNames : playerNames;
+  const writeName = kind === "staff" ? renameStaff : renamePlayer;
   const base = useId();
   const id = (part: string) => `${base}-${part}`;
   const dialog = useRef<HTMLDivElement>(null);
@@ -109,7 +116,7 @@ function NamesDialog({ player, onRenamed, onClose }: NamesDialogProps) {
   }, []);
 
   useEffect(() => {
-    playerNames(player.uid).then(
+    readNames(person.uid).then(
       (read) => {
         if (alive.current) {
           setNames(read);
@@ -118,7 +125,7 @@ function NamesDialog({ player, onRenamed, onClose }: NamesDialogProps) {
       },
       (e) => alive.current && setLoadFailure(describeError(e)),
     );
-  }, [player.uid]);
+  }, [person.uid, readNames]);
 
   const unavailable = names !== null && names.room === null;
 
@@ -179,11 +186,11 @@ function NamesDialog({ player, onRenamed, onClose }: NamesDialogProps) {
     try {
       // One name at a time, in the order they are shown: each is its own change in the log, and the first one the game
       // refuses stops the rest.
-      for (const kind of KINDS) {
-        if (changed(kind)) {
-          const value = written(kind);
-          await renamePlayer(player.uid, kind, value === "" ? null : value);
-          wrote.push(kind);
+      for (const which of KINDS) {
+        if (changed(which)) {
+          const value = written(which);
+          await writeName(person.uid, which, value === "" ? null : value);
+          wrote.push(which);
         }
       }
       // The game has changed: the lists, the profile and the change log read it again.
@@ -198,7 +205,7 @@ function NamesDialog({ player, onRenamed, onClose }: NamesDialogProps) {
         pendingFocus.current = true;
         // The names written before the failure are the game's now; the others keep what was typed, to be tried again.
         try {
-          const now = await playerNames(player.uid);
+          const now = await readNames(person.uid);
           if (alive.current) {
             const game = valuesOf(now);
             setNames(now);
@@ -262,7 +269,7 @@ function NamesDialog({ player, onRenamed, onClose }: NamesDialogProps) {
         <header className="modal-head">
           <h2 id={id("title")}>{text.title}</h2>
           <p id={id("player")} className="move-player">
-            {player.name}
+            {person.name}
           </p>
         </header>
 

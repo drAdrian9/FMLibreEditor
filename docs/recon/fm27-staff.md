@@ -98,6 +98,41 @@ does between two managers; a youth team's manager given the job at another club 
 is with the senior team, as every manager's the game has is. Someone else in a team's place (a chairperson who runs the
 team) or a manager who is also his club's director of football is left to the game (`staff.role`).
 
+## The human manager's No Sacking
+
+The game has a "Become Unsackable" action (`BECOME_UNSACKABLE_ACTION`, with a UI handler of its own) and an unlockable
+called No Sacking ("Kovulmak Yok" in Turkish), which it explains as "You cannot and will not be sacked for poor
+performance or for any other reason". Only the human manager has it, in his own block: the `0x340` bytes his object
+holds before his person block (`+0x100` to `+0x440`), which no other member of staff's object has.
+
+Read on Game Pass 0.9.2562.0, on a save of 5 January 2028 with two human managers, the game paused, by comparing the
+game's memory before and after one of them was made unsackable:
+
+- One byte of his block that the game had left alone while it waited, `+0x3FC`, went from 0 to 2: bit 1, and no other.
+  The other manager's stayed 0.
+- Beside it in his object, the list of the game's edit sessions for his screens (`+0x200`: `TACTIC_EDIT_SESSION`,
+  `TRAINING_EDIT_SESSION`, `PERSON_SEARCH_EDIT_SESSION`, ...) grew from one to six, and five of his attributes and his
+  reputations moved by a few points. The editor leaves those to the game.
+- Four days on (to 9 January), the byte was still 2 for the one and 0 for the other.
+
+So `[staff] unsackable = 0x3FC` places it, and `NO_SACKING_BIT` (1) is the bit. The field `unsackable` is a flag of an
+edit place of its own (`Human`), which only an object with a shifted person block has: anyone else has no such record,
+and a write is refused (`edit.noRecord`). Written with the probe on the other manager (`set staff <id> unsackable 1
+--restore`), read back as 1, and written back to 0. The app shows it to the human manager alone, in the contract group
+of his profile.
+
+On the Mac (Steam 26797085) the byte is at the same place, though the human manager's block runs from `+0xF8` to
+`+0x438` there. The game's `BECOME_UNSACKABLE_ACTION` sets its `tick` from bit 1 of `+0x3FC` of the human manager's
+object (`db::HUMAN_NON_PLAYER`), in both halves of game_plugin: arm64 `ldr w, [x, #0x3fc]` and `ubfx #1, #1`, Intel
+`movl 0x3fc(%r13)`, `shrb` and `andb $0x1`. The object it reads is the one whose `+0x3B0` holds a
+`sinetwork::LOCAL_CONNECTION`, as the manager's object does on the Arsenal save. So `layout-macos.toml` places it at
+`0x3FC` too. On that save (18 July 2027) the probe read 0 for the human manager and no record for anyone else; `set staff
+<id> unsackable 1 --restore` read back 1, then 0, with the bytes beside it unchanged; a write for someone else was
+refused.
+
+Not checked yet: the Steam build on Windows (Windows builds share the layout), the flag through a save and a load, and a
+sacking it keeps away.
+
 ## Staff contracts
 
 `fmlibre-probe contract-classes` counts the classes of the contracts: every one of the 53,396 players' contracts is a

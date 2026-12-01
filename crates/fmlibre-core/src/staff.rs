@@ -43,6 +43,11 @@ pub const STAFF_ATTRIBUTE_GROUPS: &[(&str, &[&str])] = &[
     ("medical", &["physiotherapy", "sports_science"]),
 ];
 
+/// The bit of the human manager's [`StaffLayout::unsackable`] byte that is the game's No Sacking ("Become Unsackable"):
+/// set, "you cannot and will not be sacked for poor performance or for any other reason", as the game says. Making one
+/// of two human managers unsackable set the byte from 0 to 2 and touched no other bit (Game Pass 0.9.2562.0).
+pub const NO_SACKING_BIT: u8 = 1;
+
 /// English name of an FM job code, as stored in contracts. Coaching jobs of
 /// player-coaches use the code plus one. Named as the game's English text names the jobs (see the game's
 /// `data/game_simulation/templates/user_folder/languages/example.ltf`), told apart by who holds them.
@@ -295,6 +300,9 @@ pub struct StaffDetails {
     /// Attributes by key. Ratings FM stores as shown have `raw` equal to `value`.
     pub attributes: BTreeMap<String, Attribute>,
     pub contract: Option<StaffContract>,
+    /// Whether the game's No Sacking keeps the board from ever sacking him (see [`NO_SACKING_BIT`]): only for the
+    /// human manager, and only where the layout places it; `None` otherwise.
+    pub unsackable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -337,6 +345,17 @@ pub fn read_staff_details(
             (key.clone(), Attribute { raw: value, value })
         }))
         .collect();
+    // Only the human manager's object has the block it lies in: anyone else's holds his person block there.
+    let unsackable = match s.unsackable {
+        Some(offset) if member.is_human => {
+            let byte = match buf.get(offset as usize) {
+                Some(&byte) => byte,
+                None => process.read_bytes(member.address + offset, 1)?[0],
+            };
+            Some((byte >> NO_SACKING_BIT) & 1 == 1)
+        }
+        _ => None,
+    };
 
     Ok(Some(StaffDetails {
         summary: member.clone(),
@@ -348,6 +367,7 @@ pub fn read_staff_details(
         personality,
         attributes,
         contract: read_staff_contract(process, layout, u64_at(s.contract)),
+        unsackable,
     }))
 }
 

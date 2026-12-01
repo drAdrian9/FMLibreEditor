@@ -1,8 +1,9 @@
+mod boost;
 mod bridge;
 mod self_update;
 
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -13,22 +14,24 @@ use fmlibre_core::{
     AdviceOptions, Arranged, ArrangedPlan, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change,
     ChangeRow, Check, Clause, ClauseSet, ClubAdvice, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded,
     CohesionSet, CompetitionPrizes, CompetitionRules, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity, EntityArrays,
-    ExportFormat, ExportHeader, Exported, FeePlan, Field, FmDate, GAME_EXE, GAME_PLUGIN, GameInfo, GraphicsCounts,
-    GraphicsIndex, HOMEGROWN_RULES, Healed, Health, INTEREST_POOL, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed,
-    Loan, LoanDeal, Lock, MANAGER, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex,
-    NationalSide, NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid, People,
-    PersonNames, Picture, Planned, PlayerDetails, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSummary, PrizeAmount,
-    PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, RECIPES, ROLES, Recipe,
-    RecipeError, RecipePlan, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable,
-    SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session,
-    SessionError, Severance, Skipped, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember,
-    SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder,
-    StaffPlan, StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget, Timeline, competition_prizes,
-    diagnostics_report, find_game, nations, sort_players, sort_staff, timeline_values,
+    ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError, Fixtures, FmDate, GAME_EXE, GAME_PLUGIN,
+    GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, INTEREST_POOL, Kind,
+    LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER, MoveError, MovePlan, MoveTerms,
+    NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, NewContract,
+    NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned, PlayerDetails, PlayerFilter, PlayerIndex,
+    PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable,
+    Progress, RECIPES, ROLES, Recipe, RecipeError, RecipePlan, RelationSet, RetirementSet, Role, RuleChange, RuleError,
+    RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted,
+    SearchIndex, Season, Session, SessionError, Severance, Skipped, Sponsorship, SponsorshipReadError,
+    SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails,
+    StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget,
+    Timeline, competition_prizes, diagnostics_report, find_game, nations, sort_players, sort_staff, timeline_values,
 };
 use fmlibre_mem::{Process, find_processes, is_current_process_elevated, list_modules};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
+
+use crate::boost::{Boost, Seen, Settle};
 
 /// The environment variable that names the graphics folder to read packs from, instead of
 /// `Documents\Sports Interactive\Football Manager 27\graphics` on Windows and
@@ -75,7 +78,7 @@ struct Connection {
     log: Vec<LoggedChange>,
     /// Where the log is kept for the next connection to this career.
     history: History,
-    /// How the career's players developed, as recorded each week or so of the game's time the app read them.
+    /// How the career's players developed, as recorded every week of the game's time the app was connected.
     records: Records,
     /// The mass edit last previewed, until it is applied or replaced.
     mass: Option<PendingMass>,
@@ -96,6 +99,12 @@ struct Connection {
     /// The squad rules of every competition the game is playing, read the first time the Competitions tab shows them
     /// (see `competition_rules`), and kept up to date as the editor changes them.
     rules: Option<Vec<CompetitionRules>>,
+    /// The players whose boost the hold put back since the window last asked (see `boosts_over`), by name.
+    boosts_over: Vec<String>,
+    /// The game's matches, read the first time a team's match day is asked for on a day of the game (see `match_day`),
+    /// with that day: none where they cannot be read. Read again on another day, as the game arranges matches as it
+    /// goes on.
+    fixtures: Option<(FmDate, Option<Fixtures>)>,
 }
 
 /// How often the balances of frozen clubs, the attributes, energy and sharpness of frozen players, the attributes of
@@ -107,6 +116,10 @@ const FREEZE_EVERY: Duration = Duration::from_secs(2);
 const SAVE_SETTLES: Duration = Duration::from_secs(180);
 const SAVE_RECHECK: Duration = Duration::from_secs(5);
 const SAVE_RECHECK_LATER: Duration = Duration::from_secs(60);
+
+/// How often the app looks whether a record of the players is due while it stays connected (see
+/// `Connection::record_as_game_moves_on`): a week of the game's time can pass in less than a minute.
+const RECORD_CHECK_EVERY: Duration = Duration::from_secs(30);
 
 /// What the hold last found of the game's clubs (see `Connection::hold_stadiums`): a save loaded again, this one or
 /// another, gives them a new array, of new objects.
@@ -136,6 +149,16 @@ impl ClubsSeen {
 /// The attributes of a player that are at their best at 1, not at 20.
 const LOWER_IS_BETTER: [&str; 2] = ["attribute.injury_proneness", "attribute.dirtiness"];
 
+/// Whether the attribute `key` is at its best at 1, not at 20.
+fn lower_is_better(key: &str) -> bool {
+    LOWER_IS_BETTER.contains(&key)
+}
+
+/// The best value of the attribute `field`, as stored: 20, or 1 where lower is better.
+fn best_value(field: &Field) -> i64 {
+    field.scale.stored(if lower_is_better(&field.key) { 1 } else { 20 })
+}
+
 /// The fields of a player that freezing his fitness holds: his energy and his match sharpness.
 const FITNESS: [&str; 2] = ["condition", "match_sharpness"];
 
@@ -162,6 +185,15 @@ struct Frozen {
     /// The squad rules the editor holds: of competitions whose rules the game keeps in no record and makes again
     /// itself whenever it loads a save (UEFA's), which the app then gives the count the editor gave them again.
     rules: Vec<HeldRule>,
+    /// The players whose attributes were given their best for a day of the game, a match day, by UID: those it holds
+    /// now, and the last of each that is over (see `Boost`).
+    boosts: BTreeMap<u32, Boost>,
+    /// Whether the boosts changed since the file last remembered them, outside what remembers them at once: the user
+    /// wrote a boosted attribute himself (see `let_go`).
+    boosts_changed: bool,
+    /// Whether the boosts wait to be settled, as the lists were read while nothing could be written (see
+    /// `Connection::settle_boosts`): the hold settles them first, once it can, and holds or puts back nothing before.
+    boosts_unsettled: bool,
 }
 
 /// Which squad rule: of which competition (the one of the lowest UID among those played under the same lists, as the
@@ -226,6 +258,7 @@ impl HeldName {
 }
 
 impl Frozen {
+    /// Whether the hold has nothing to do: a boost that is over is only kept.
     fn is_empty(&self) -> bool {
         self.money.is_empty()
             && self.attributes.is_empty()
@@ -234,6 +267,24 @@ impl Frozen {
             && self.positions.is_empty()
             && self.stadiums.is_empty()
             && self.rules.is_empty()
+            && !self.boosts.values().any(|boost| boost.active)
+            && !self.boosts_changed
+    }
+
+    /// Whether the player `uid`'s boost holds now.
+    fn boosted(&self, uid: u32) -> bool {
+        self.boosts.get(&uid).is_some_and(|boost| boost.active)
+    }
+
+    /// The user wrote `value` himself, by an edit or an undo, to the attribute `change` names, whose best is `best`: a
+    /// boost that holds lets go of it, as it is his, or takes it back once an undo writes its best again (see
+    /// `Boost::written`).
+    fn let_go(&mut self, change: &Change, value: i64, best: i64) {
+        if let Some(boost) = self.boosts.get_mut(&change.uid).filter(|boost| boost.active)
+            && boost.written(&change.field, value, best)
+        {
+            self.boosts_changed = true;
+        }
     }
 
     /// The players frozen in the way `kind` names, with what they are held at.
@@ -296,6 +347,9 @@ struct RememberedSave {
     /// The squad rules the editor holds (see `Frozen::rules`); not in the files of versions before it.
     #[serde(default)]
     rules: Vec<HeldRule>,
+    /// The players boosted for a day of the game (see `Frozen::boosts`); not in the files of versions before it.
+    #[serde(default)]
+    boosts: BTreeMap<u32, Boost>,
 }
 
 impl RememberedSave {
@@ -307,6 +361,7 @@ impl RememberedSave {
             && self.positions.is_empty()
             && self.stadiums.is_empty()
             && self.rules.is_empty()
+            && self.boosts.is_empty()
     }
 
     /// The players frozen in the way `kind` names.
@@ -561,9 +616,26 @@ impl StoredChange {
     }
 }
 
+/// `logged`, a change of the connection called `session` (see `History::session`), as its history lists it to a later
+/// connection (see `StoredChange::into_logged`), with its id, its mass edit and whether it was undone: an earlier
+/// change, which Undo takes back only where `Connection::check_earlier` lets it.
+fn as_earlier(logged: &LoggedChange, session: &str) -> LoggedChange {
+    let earlier = StoredChange::of(logged, session).into_logged(logged.id, logged.batch);
+    LoggedChange { undone_at: logged.undone_at, ..earlier }
+}
+
+/// Takes the changes of the connection called `session` in `log` for earlier ones (see `as_earlier`); those listed from
+/// the history already stay as they are.
+fn take_as_earlier(log: &mut [LoggedChange], session: &str) {
+    for logged in log.iter_mut().filter(|logged| !logged.earlier) {
+        *logged = as_earlier(logged, session);
+    }
+}
+
 /// The records of how the players of one career develop (see `fmlibre_core::Timeline`), in a file of its own, named
-/// as the career's history is. A record is added to its end when one is due, as the lists are read: the file is never
-/// written whole.
+/// as the career's history is. A record is added to its end when one is due, as the lists are read and as the game
+/// moves on while the app stays connected (see `Connection::record_as_game_moves_on`). The file is written whole only
+/// once enough of it is thinned away (see `Timeline::rewrite_due`).
 struct Records {
     /// The file; none without a data folder or a known career, and then nothing is recorded.
     path: Option<PathBuf>,
@@ -571,15 +643,18 @@ struct Records {
 }
 
 impl Records {
-    /// The records of the career `save` in `folder`. A record cut short at the end of the file, by a crash say, is
-    /// cut off, so that the next one follows the last whole one.
+    /// The records of the career `save` in `folder`, thinned (see `Timeline::thin`). A file with enough lines thinned
+    /// away is written anew from what was kept; else a record cut short at its end, by a crash say, is cut off, so that
+    /// the next one follows the last whole one.
     fn open(folder: Option<&Path>, save: Option<&str>) -> Self {
         let path = folder.zip(save).map(|(folder, save)| folder.join(timeline_file_name(save)));
         let Some(bytes) = path.as_deref().and_then(|path| std::fs::read(path).ok()) else {
             return Self { path, timeline: Timeline::new() };
         };
         let (timeline, taken) = Timeline::read(&bytes);
-        if taken < bytes.len()
+        let rewritten = timeline.rewrite_due() && path.as_deref().is_some_and(|path| rewrite_records(path, &timeline));
+        if !rewritten
+            && taken < bytes.len()
             && let Some(file) = path.as_deref().and_then(|path| OpenOptions::new().write(true).open(path).ok())
         {
             let _ = file.set_len(taken as u64);
@@ -589,7 +664,8 @@ impl Records {
 
     /// Takes the record of `date`, the game's date, when one is due (see `Timeline::record`), from `players` as the
     /// lists have them (their UIDs and `timeline_values`), and adds it to the file. A file that cannot be written only
-    /// means that it lacks the record.
+    /// means that it lacks the record. A record that makes another a year old has the records thinned in memory, and
+    /// in the file the next time it is read.
     fn take(&mut self, date: FmDate, players: impl IntoIterator<Item = (u32, Vec<Option<i32>>)>) {
         let Some(path) = &self.path else {
             return;
@@ -604,7 +680,24 @@ impl Records {
         if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
             let _ = file.write_all(&record);
         }
+        if self.timeline.thinning_due() {
+            self.timeline.thin();
+        }
     }
+}
+
+/// Writes the file of a career's records at `path` anew from `timeline` (see `Timeline::to_bytes`): beside it first,
+/// then in its place, so that a crash leaves either the old file or the new one whole. Whether it did.
+fn rewrite_records(path: &Path, timeline: &Timeline) -> bool {
+    let Some(bytes) = timeline.to_bytes() else {
+        return false;
+    };
+    let beside = path.with_extension("gz.new");
+    let written = std::fs::write(&beside, bytes).and_then(|()| std::fs::rename(&beside, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&beside);
+    }
+    written.is_ok()
 }
 
 /// The name of the file of the records of the career `save`, such as `Steam-12345.jsonl.gz`: the name of its history
@@ -614,12 +707,16 @@ fn timeline_file_name(save: &str) -> String {
 }
 
 /// What a reload keeps of the connection before while the game has the same career: its change log, its history and
-/// the records of its players.
+/// the records of its players. With what tells whether the game has loaded a save since the lists were read, once the
+/// log's own changes are to be taken for earlier ones (see `Connection::forget_places`): whether the game said so (see
+/// `Session::save_changed`), and where the lists found the people, clubs and national teams of those changes.
 struct Kept {
     save: Option<String>,
     log: Vec<LoggedChange>,
     history: History,
     records: Records,
+    loaded: bool,
+    places: HashSet<(Entity, u32, u64)>,
 }
 
 /// Where the app keeps the history of each career's changes (see `History`) and the records of how its players
@@ -666,6 +763,10 @@ struct Refrozen {
     positions: Vec<String>,
     /// The stadiums given the names the editor gave them again, by their new names.
     stadiums: Vec<String>,
+    /// The players whose boost holds again, as the game is on its day (see `Connection::settle_boosts`), by name.
+    boosted: Vec<String>,
+    /// The players whose attributes were put back as they were before their boost, its day being over, by name.
+    put_back: Vec<String>,
     /// How many are left for later, still remembered: the editor has no profile for this version of the game, or a
     /// check did not pass.
     waiting: usize,
@@ -679,6 +780,8 @@ impl Refrozen {
             && self.fitness.is_empty()
             && self.positions.is_empty()
             && self.stadiums.is_empty()
+            && self.boosted.is_empty()
+            && self.put_back.is_empty()
             && self.waiting == 0
     }
 }
@@ -770,10 +873,11 @@ struct PendingRecipe {
 }
 
 impl Connection {
-    /// Reads every list. The change log is the one `kept` by a reload while the game has the same career, or else the
-    /// one the history of the career in `folder` lists (see `History`), checked against the game (see
-    /// `check_earlier`). A mass edit previewed before is dropped, since its people may have moved. Nothing is frozen
-    /// yet. A record of the players is taken when one is due (see `take_record`).
+    /// Reads every list. The change log is the one `kept` by a reload while the game has the same career, its own
+    /// changes taken for earlier ones if the game has loaded a save meanwhile (see `forget_places`), or else the one
+    /// the history of the career in `folder` lists (see `History`), checked against the game (see `check_earlier`). A
+    /// mass edit previewed before is dropped, since its people may have moved. Nothing is frozen yet, and no record of
+    /// the players taken: the caller takes one (see `take_record`) once the boosts are settled.
     fn load(session: Arc<Session>, folders: &DataFolders, kept: Option<Kept>) -> Result<Self, Failure> {
         // The game may have loaded a save or moved on since the checks last ran; the date the lists' ages are worked
         // out from is one of them.
@@ -787,11 +891,11 @@ impl Connection {
         let staff = StaffIndex::new(staff);
         let clubs = ClubIndex::new(session.clubs()?);
         let nationals = session.national_teams().map(NationalIndex::new);
-        let (history, log, records) = match kept {
-            Some(kept) if kept.save == save => (kept.history, kept.log, kept.records),
+        let (history, log, records, reread) = match kept {
+            Some(kept) if kept.save == save => (kept.history, kept.log, kept.records, Some((kept.loaded, kept.places))),
             _ => {
                 let (history, log) = History::open(folders.history.as_deref(), save.as_deref());
-                (history, log, Records::open(folders.timeline.as_deref(), save.as_deref()))
+                (history, log, Records::open(folders.timeline.as_deref(), save.as_deref()), None)
             }
         };
         let next_id = log.iter().filter_map(|logged| logged.batch).max().unwrap_or(0) + 1;
@@ -825,10 +929,44 @@ impl Connection {
             people,
             prizes: None,
             rules: None,
+            boosts_over: Vec::new(),
+            fixtures: None,
         };
+        // The game has loaded a save since the log's own changes were written: it says so, or, where it cannot, the
+        // objects they were written to are no longer where they were.
+        if let Some((loaded, places)) = reread
+            && (loaded || connection.moved(&places))
+        {
+            connection.forget_places();
+        }
         connection.check_earlier();
-        connection.take_record();
         Ok(connection)
+    }
+
+    /// Where the lists found the person, club or national team of each change of this connection that is not undone.
+    fn places(&self) -> HashSet<(Entity, u32, u64)> {
+        let own = self.log.iter().filter(|logged| !logged.earlier && logged.undone_at.is_none());
+        own.filter_map(|logged| {
+            let (entity, uid) = (logged.change.entity, logged.change.uid);
+            self.target(entity, uid).ok().map(|(target, _)| (entity, uid, target.address))
+        })
+        .collect()
+    }
+
+    /// Whether one of `places` (see `places`) is not where the lists found it now: the game has made its objects anew,
+    /// as it does when it loads a save, or let go of one.
+    fn moved(&self, places: &HashSet<(Entity, u32, u64)>) -> bool {
+        places.iter().any(|&(entity, uid, address)| {
+            self.target(entity, uid).ok().is_none_or(|(target, _)| target.address != address)
+        })
+    }
+
+    /// Takes the changes of this connection for earlier ones (see `as_earlier`) once the game has loaded a save since
+    /// they were written, as a restart would: what undoing a move, healing, a tie, a clause, ... writes to, the game's
+    /// lists and records as they were then, is gone, and a value goes back only as a new edit would write it, with
+    /// every check, while the game holds the value written (see `undo_earlier`).
+    fn forget_places(&mut self) {
+        take_as_earlier(&mut self.log, &self.history.session);
     }
 
     /// Whether the players as the lists have them are recorded: the app has a file for the career, the game's date is
@@ -842,8 +980,12 @@ impl Connection {
             && health.passed(Check::Attributes)
     }
 
-    /// Takes the record of the players for the game's date, when one is due (see `Records::take`).
+    /// Takes the record of the players for the game's date, when one is due (see `Records::take`). Not while a boost
+    /// holds: the record would take its values for the players' own.
     fn take_record(&mut self) {
+        if self.frozen.boosts.values().any(|boost| boost.active) {
+            return;
+        }
         if let Some(date) = self.session.game_date().filter(|_| self.records_players()) {
             self.records.take(date, self.players.iter().map(|player| (player.uid, timeline_values(player))));
         }
@@ -915,14 +1057,12 @@ impl Connection {
             (Entity::Player, key) if key.starts_with("name.") => {
                 let to = &logged.person_name.as_ref()?.to;
                 let now = self.session.player_names(self.players.get(uid)?).ok()?;
-                let held = match key {
-                    "name.first" => now.first,
-                    "name.last" => now.last,
-                    "name.common" => now.common,
-                    "name.full" => now.full,
-                    _ => return None,
-                };
-                Some(held == *to)
+                Some(Self::name_of_kind(key, &now)? == to)
+            }
+            (Entity::Staff, key) if key.starts_with("name.") => {
+                let to = &logged.person_name.as_ref()?.to;
+                let now = self.session.staff_names(self.staff.get(uid)?).ok()?;
+                Some(Self::name_of_kind(key, &now)? == to)
             }
             (entity, key) => {
                 let field = fields.get(&(entity, key.to_owned()))?;
@@ -934,6 +1074,18 @@ impl Connection {
                 let to = logged.objects.as_ref()?.to.as_ref()?;
                 Some(self.object_name(key, now, nations).as_ref() == Some(to))
             }
+        }
+    }
+
+    /// The name of the kind `key` names (`name.first`, `name.last`, `name.common` or `name.full`), as `names` has it;
+    /// none where `key` names another field.
+    fn name_of_kind<'a>(key: &str, names: &'a PersonNames) -> Option<&'a Option<String>> {
+        match key {
+            "name.first" => Some(&names.first),
+            "name.last" => Some(&names.last),
+            "name.common" => Some(&names.common),
+            "name.full" => Some(&names.full),
+            _ => None,
         }
     }
 
@@ -1002,6 +1154,7 @@ impl Connection {
         let (clubs, fitness, positions) = (entry.clubs.clone(), entry.fitness.clone(), entry.positions.clone());
         let stadiums = entry.stadiums.clone();
         let rules = entry.rules.clone();
+        self.frozen.boosts = entry.boosts.clone();
         if players.len() + staff.len() + clubs.len() + fitness.len() + positions.len() + stadiums.len() < count {
             remembered.saves.retain(|_, save| !save.is_empty());
             let _ = remembered.write(path);
@@ -1052,7 +1205,271 @@ impl Connection {
         } else {
             refrozen.waiting += rules.len();
         }
+        self.settle_boosts(Some(path), &mut refrozen, true);
         refrozen
+    }
+
+    /// Settles the boosts of this save once the lists were read, on connecting or a reload: the game may have loaded
+    /// another save of the career since, of the boost's day or of another (see `boost::settle`). Adds to `refrozen` the
+    /// players whose boost holds again and those whose attributes went back, and counts as waiting the boosts that hold
+    /// while nothing can be written: a version of the game the editor has no profile for, or a check that did not pass.
+    /// With `told` false, a boost that held before and holds still is not named: a reload of the same career went on
+    /// holding it. A player no longer in the lists is let go of. The file at `path` remembers what changed.
+    fn settle_boosts(&mut self, path: Option<&Path>, refrozen: &mut Refrozen, told: bool) {
+        if self.frozen.boosts.is_empty() {
+            return;
+        }
+        let before = self.frozen.boosts.clone();
+        let players = &self.players;
+        self.frozen.boosts.retain(|&uid, _| players.get(uid).is_some());
+        let fields = self.attribute_fields(Entity::Player);
+        let writable = self.session.known_build()
+            && self.session.process.can_write()
+            && fields.first().is_some_and(|field| self.session.field_lock(field).is_none());
+        let today = self.session.game_date().map(FmDate::to_number).filter(|_| writable);
+        if let Some(today) = today {
+            for (uid, boost) in self.frozen.boosts.clone() {
+                let Some(seen) = self.boost_seen(uid, &boost, &fields) else {
+                    continue;
+                };
+                match boost::settle(&boost, today, seen) {
+                    Settle::Hold => {
+                        self.set_boost(uid, true);
+                        if told || !boost.active {
+                            refrozen.boosted.push(self.player_name(uid));
+                        }
+                    }
+                    Settle::PutBack => match self.put_back(uid, &boost, &fields) {
+                        Ok(written) => {
+                            self.set_boost(uid, false);
+                            if written > 0 {
+                                refrozen.put_back.push(self.player_name(uid));
+                            }
+                        }
+                        // Tried again by the hold once its day is over, or at the next reload.
+                        Err(_) => refrozen.waiting += usize::from(boost.active),
+                    },
+                    Settle::End => self.set_boost(uid, false),
+                    Settle::Keep => {}
+                }
+            }
+        } else {
+            refrozen.waiting += self.frozen.boosts.values().filter(|boost| boost.active).count();
+        }
+        self.frozen.boosts_unsettled = today.is_none();
+        if self.frozen.boosts != before {
+            self.remember_boosts(path);
+        }
+    }
+
+    /// Holds the attributes of each player boosted today at their best, and puts back those of each player whose day
+    /// is over: the game has moved on from the match day (see `boost::tick`). Not while the game may have loaded
+    /// another save since the lists were read: reading them again settles the boosts (see `settle_boosts`). The names
+    /// of those put back wait for the window to ask (see `boosts_over`), and the file at `path` remembers what changed.
+    /// Boosts read while nothing could be written are settled first, as reading them would have (see `settle_boosts`):
+    /// once the editor may write, as after Edit anyway.
+    fn hold_boosts(&mut self, path: Option<&Path>) {
+        if self.frozen.boosts_unsettled && !self.session.save_changed() {
+            let mut settled = Refrozen::default();
+            self.settle_boosts(path, &mut settled, false);
+            self.boosts_over.extend(settled.put_back);
+            if self.frozen.boosts_unsettled {
+                return;
+            }
+        }
+        let mut changed = std::mem::take(&mut self.frozen.boosts_changed);
+        let held: Vec<(u32, Boost)> =
+            self.frozen.boosts.iter().filter(|(_, boost)| boost.active).map(|(&uid, b)| (uid, b.clone())).collect();
+        let today = self.session.game_date().map(FmDate::to_number);
+        if let Some(today) = today.filter(|_| !held.is_empty() && !self.session.save_changed()) {
+            let fields = self.attribute_fields(Entity::Player);
+            for (uid, boost) in held {
+                match boost::tick(&boost, today) {
+                    Settle::Hold => self.hold_at_best(uid, &boost, &fields),
+                    Settle::PutBack => {
+                        if let Ok(written) = self.put_back(uid, &boost, &fields) {
+                            self.set_boost(uid, false);
+                            changed = true;
+                            if written > 0 {
+                                let name = self.player_name(uid);
+                                self.boosts_over.push(name);
+                            }
+                        }
+                    }
+                    Settle::End | Settle::Keep => {}
+                }
+            }
+        }
+        if changed {
+            self.remember_boosts(path);
+        }
+    }
+
+    /// Keeps each attribute of the player `uid` that `boost` holds at its best: what the game took is put back, while
+    /// it still holds what was read. Not logged, as a freeze's writes are not.
+    fn hold_at_best(&self, uid: u32, boost: &Boost, fields: &[Field]) {
+        let Some(target) = self.players.get(uid).map(|player| player.target()) else {
+            return;
+        };
+        let Ok(values) = self.session.read_fields(&target, fields) else {
+            return;
+        };
+        for (field, now) in fields.iter().zip(values) {
+            let best = best_value(field);
+            if let Some(now) = now
+                && now != best
+                && boost.originals.contains_key(&field.key)
+            {
+                let _ = self.session.write_field_if(&target, field, now, best);
+            }
+        }
+    }
+
+    /// Gives every attribute of the player `uid` its best until the game's day `day` is over, having noted what each
+    /// was (see `Boost`). All or nothing: when the game refuses a write, what was written goes back. The writes are not
+    /// logged, as the boost goes back by itself; the lists show them.
+    fn boost_player(&mut self, uid: u32, day: i64, fields: &[Field]) -> Result<(), Failure> {
+        let target = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?.target();
+        let values = self.session.read_fields(&target, fields)?;
+        let originals = fields.iter().zip(&values).filter_map(|(field, value)| Some((field.key.clone(), (*value)?)));
+        let boost = Boost { day, originals: originals.collect(), released: BTreeMap::new(), active: true };
+        let mut refused = None;
+        for (field, now) in fields.iter().zip(values) {
+            let best = best_value(field);
+            let Some(now) = now.filter(|&now| now != best) else {
+                continue;
+            };
+            match self.session.write_field_if(&target, field, now, best) {
+                Ok(change) => self.note_value(&change, best),
+                Err(err) => {
+                    refused = Some(err);
+                    break;
+                }
+            }
+        }
+        if let Some(err) = refused {
+            let _ = self.put_back(uid, &boost, fields);
+            return Err(err.into());
+        }
+        self.frozen.boosts.insert(uid, boost);
+        Ok(())
+    }
+
+    /// Puts back each attribute of the player `uid` as it was before `boost`, where the game holds it better than that:
+    /// one the game made worse meanwhile is left as it is. Written only while the game still holds what was read, and
+    /// not logged. How many were written; none for a player no longer in the lists. A refused write is said once the
+    /// others are written.
+    fn put_back(&mut self, uid: u32, boost: &Boost, fields: &[Field]) -> Result<usize, Failure> {
+        let Some(target) = self.players.get(uid).map(|player| player.target()) else {
+            return Ok(0);
+        };
+        let values = self.session.read_fields(&target, fields)?;
+        let mut written = 0;
+        let mut refused = None;
+        for (field, now) in fields.iter().zip(values) {
+            let (Some(now), Some(&before)) = (now, boost.originals.get(&field.key)) else {
+                continue;
+            };
+            if !boost::better(lower_is_better(&field.key), now, before) {
+                continue;
+            }
+            match self.session.write_field_if(&target, field, now, before) {
+                Ok(change) => {
+                    self.note_value(&change, before);
+                    written += 1;
+                }
+                Err(err) => {
+                    refused.get_or_insert(err);
+                }
+            }
+        }
+        refused.map_or(Ok(written), |err| Err(err.into()))
+    }
+
+    /// How much of `boost` the game holds now (see `Seen`); none when the player `uid` cannot be read.
+    fn boost_seen(&self, uid: u32, boost: &Boost, fields: &[Field]) -> Option<Seen> {
+        let target = self.players.get(uid)?.target();
+        let values = self.session.read_fields(&target, fields).ok()?;
+        Some(Seen::of(
+            fields
+                .iter()
+                .zip(values)
+                .filter_map(|(field, now)| Some((*boost.originals.get(&field.key)?, now?, best_value(field)))),
+        ))
+    }
+
+    /// Has the boost of the player `uid` hold, or end.
+    fn set_boost(&mut self, uid: u32, active: bool) {
+        if let Some(boost) = self.frozen.boosts.get_mut(&uid) {
+            boost.active = active;
+        }
+    }
+
+    /// Has the file at `path` remember the boosts of this save as they are.
+    fn remember_boosts(&self, path: Option<&Path>) {
+        let boosts = self.frozen.boosts.clone();
+        self.remember(path, |save| save.boosts = boosts);
+    }
+
+    /// Boosts the players `uids` for the game's day, or with `on` false puts back those whose boost holds now, and has
+    /// the file at `path` remember it. One boosted already keeps his boost, and what it noted. Refused at once while
+    /// the attributes may not be written, or, to boost, the game's date cannot be read; a player who cannot be boosted
+    /// or put back otherwise is said, and the others are all the same.
+    fn boost_players(&mut self, path: Option<&Path>, uids: &[u32], on: bool) -> Result<TeamFreeze, Failure> {
+        let fields = self.attribute_fields(Entity::Player);
+        if let Some(field) = fields.first()
+            && let Some(lock) = self.session.field_lock(field)
+        {
+            return Err(EditError::Locked { field: field.key.clone(), lock }.into());
+        }
+        let today = self.session.game_date().map(FmDate::to_number);
+        if on && today.is_none() {
+            return Err(no_game_date());
+        }
+        let mut changed = 0;
+        let mut failed = Vec::new();
+        for &uid in uids {
+            if self.frozen.boosted(uid) == on {
+                continue;
+            }
+            let done = match (on, today, self.frozen.boosts.get(&uid).cloned()) {
+                (true, Some(today), _) => self.boost_player(uid, today, &fields),
+                (false, _, Some(boost)) => self.put_back(uid, &boost, &fields).map(|_| self.set_boost(uid, false)),
+                _ => continue,
+            };
+            match done {
+                Ok(()) => changed += 1,
+                Err(error) => {
+                    failed.push(MassFailure { uid, name: self.player_name(uid), field: "boost".to_owned(), error })
+                }
+            }
+        }
+        self.remember_boosts(path);
+        Ok(TeamFreeze { changed, failed })
+    }
+
+    /// Whether the team `team` of the club `club` plays a match on the game's day, and its next match day after it,
+    /// from the game's matches: read the first time a day of the game asks, which takes a second or two. Refused when
+    /// the game's date or its matches cannot be read.
+    fn match_day(&mut self, club: u32, team: usize) -> Result<MatchDay, Failure> {
+        let today = self.session.game_date().ok_or_else(no_game_date)?;
+        let summary = self.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
+        let address = self.session.team_object(summary, team)?;
+        if self.fixtures.as_ref().is_none_or(|(day, _)| *day != today) {
+            let read = match self.session.fixtures() {
+                Ok(fixtures) => Some(fixtures),
+                Err(FixtureError::Memory(err)) => return Err(err.into()),
+                Err(FixtureError::Unknown | FixtureError::Unread) => None,
+            };
+            self.fixtures = Some((today, read));
+        }
+        let Some((_, Some(fixtures))) = &self.fixtures else {
+            return Err(Failure::new(
+                "boost.noFixtures",
+                "the editor cannot read the game's matches, so it cannot tell a match day",
+            ));
+        };
+        Ok(MatchDay { today: fixtures.plays_on(address, today), next: fixtures.next_after(address, today) })
     }
 
     /// Gives each squad rule the editor holds its count again where the game has made the rule's list anew with its
@@ -1203,6 +1620,30 @@ impl Connection {
         let mut humans: Vec<u32> = staff.iter().filter(|member| member.is_human).map(|member| member.uid).collect();
         humans.sort_unstable();
         self.save.is_some() && save_of(&self.session, &humans) == self.save
+    }
+
+    /// Takes the record of the players that falls due as the game moves on while the app stays connected (see
+    /// `Timeline::due_later`), from the players read again for it, and gives the lists their abilities, values and
+    /// attributes as read then, which a profile's development ends with. Not while a boost holds, as `take_record`
+    /// leaves it out; nor while the game may have loaded a save since the lists were read, nor where its human managers
+    /// are not this career's: reading the lists again takes the record then.
+    fn record_as_game_moves_on(&mut self) {
+        if self.frozen.boosts.values().any(|boost| boost.active) {
+            return;
+        }
+        let Some(date) = self.session.game_date().filter(|_| self.records_players()) else {
+            return;
+        };
+        if !self.records.timeline.due_later(date) || self.session.save_changed() || !self.same_save() {
+            return;
+        }
+        let Ok(players) = self.session.players() else {
+            return;
+        };
+        self.records.take(date, players.iter().map(|player| (player.uid, timeline_values(player))));
+        for now in &players {
+            self.players.update(now.uid, |listed| listed.take_values(now));
+        }
     }
 
     /// Holds and remembers `name`, the name the editor just gave the stadium of the club `uid`, by a rename or an undo
@@ -1645,19 +2086,24 @@ impl Connection {
         self.push_log(LoggedChange { stadium: Some(stadium), undo: Some(Undo::Stadium(done)), ..entry })
     }
 
-    /// Logs a change of a player's name just written, as a change of his field `name.first`, `name.last`,
-    /// `name.common` or `name.full` from one length in bytes to the other (0 for none), with the names.
-    fn log_name(&mut self, done: NameChange) -> LoggedChange {
+    /// Logs a change of a person's name just written, as a change of his field `name.first`, `name.last`,
+    /// `name.common` or `name.full` from one length in bytes to the other (0 for none), with the names. `entity` is the
+    /// kind of person renamed, a player or a member of staff.
+    fn log_name(&mut self, done: NameChange, entity: Entity) -> LoggedChange {
         let bytes = |name: &Option<String>| name.as_ref().map_or(0, |name| name.len() as i64);
         let change = Change {
-            entity: Entity::Player,
+            entity,
             uid: done.person,
             field: format!("name.{}", done.kind.key()),
             old: bytes(&done.from),
             new: bytes(&done.to),
         };
+        let shown = match entity {
+            Entity::Staff => self.staff_name(done.person),
+            _ => self.player_name(done.person),
+        };
         let person_name = PersonNameChange { from: done.from.clone(), to: done.to.clone() };
-        let entry = self.entry(change, self.player_name(done.person), None);
+        let entry = self.entry(change, shown, None);
         self.push_log(LoggedChange { person_name: Some(person_name), undo: Some(Undo::Name(done)), ..entry })
     }
 
@@ -1671,6 +2117,19 @@ impl Connection {
         self.players.rename(uid, |player| {
             player.name = shown;
             player.full_name = names.full;
+        });
+    }
+
+    /// Reads the names of the member of staff `uid` again into his row of the list, after the editor gave him another
+    /// one or put his old one back: the name he is shown and found by, and his full name.
+    fn renamed_staff(&mut self, uid: u32) {
+        let Some(names) = self.staff.get(uid).and_then(|member| self.session.staff_names(member).ok()) else {
+            return;
+        };
+        let shown = names.shown(uid);
+        self.staff.rename(uid, |member| {
+            member.name = shown;
+            member.full_name = names.full;
         });
     }
 
@@ -2068,13 +2527,11 @@ impl Connection {
         self.rules.as_deref()?.iter().find(|rules| rules.competition.uid == uid)
     }
 
-    /// The competitions with a squad rule to show, this season or the next, as read last: the others, about a
-    /// quarter of those the game plays, register their squads under none.
-    fn ruled_competitions(&self) -> Vec<CompetitionRules> {
-        let ruled = |rules: &&CompetitionRules| {
-            !rules.current.is_empty() || rules.next.as_ref().is_some_and(|next| !next.is_empty())
-        };
-        self.rules.iter().flatten().filter(ruled).cloned().collect()
+    /// The competitions the game is playing, with their squad rules as read last. About a quarter register their
+    /// squads under none (Scotland's and Slovakia's top divisions, most cups): they are listed too, so that the
+    /// Competitions tab finds them and says so, rather than seem not to know them.
+    fn listed_competitions(&self) -> Vec<CompetitionRules> {
+        self.rules.clone().unwrap_or_default()
     }
 
     /// Sets squad rules of the competition `uid`: each the rule at a place of a season's list, as `competition_rules`
@@ -2310,7 +2767,10 @@ impl Connection {
             Some(Undo::Stadium(renamed)) => self.undo_stadium(&renamed)?,
             Some(Undo::Name(done)) => {
                 self.session.undo_name_change(&done)?;
-                self.renamed_player(done.person);
+                match entry.change.entity {
+                    Entity::Staff => self.renamed_staff(done.person),
+                    _ => self.renamed_player(done.person),
+                }
             }
             Some(Undo::Move(moved)) => {
                 // The fee goes back first, by what it changed; if the player cannot go back, it is paid again.
@@ -2421,7 +2881,8 @@ impl Connection {
     /// people and clubs there may be another save's, at the same places, and putting a value back skips the checks a new
     /// edit makes, that one among them. An undo of a change of this connection would write where the lists found its
     /// person, if a person with the same UID was there and held the value it wrote. Reload data reads the lists again,
-    /// and keeps the log only while the game has the same career.
+    /// and keeps the log only while the game has the same career, its own changes then taken for earlier ones (see
+    /// `forget_places`).
     fn refuse_after_load(&self) -> Result<(), Failure> {
         if self.session.save_changed() {
             return Err(MoveError::Locked(Lock::SaveChanged).into());
@@ -2536,8 +2997,7 @@ impl Connection {
         self.attribute_fields(entity)
             .into_iter()
             .map(|field| {
-                let best = if LOWER_IS_BETTER.contains(&field.key.as_str()) { 1 } else { 20 };
-                let value = field.scale.stored(best);
+                let value = best_value(&field);
                 (field, Operation::Set { value })
             })
             .collect()
@@ -2550,8 +3010,20 @@ impl Connection {
         nations(players.chain(staff))
     }
 
-    /// Keeps the list rows in step with `value`, just written to the field `change` names.
+    /// Keeps the list rows in step with `value`, just written by the user to the field `change` names: by an edit or an
+    /// undo, which a boost then lets go of (see `Frozen::let_go`).
     fn note_change(&mut self, change: &Change, value: i64) {
+        if change.entity == Entity::Player
+            && change.field.starts_with("attribute.")
+            && let Ok(field) = self.session.field(change.entity, &change.field)
+        {
+            self.frozen.let_go(change, value, best_value(&field));
+        }
+        self.note_value(change, value);
+    }
+
+    /// Keeps the list rows, and what is frozen, in step with `value`, just written to the field `change` names.
+    fn note_value(&mut self, change: &Change, value: i64) {
         self.frozen.note(change, value);
         // A new nation: its name and flag, as the rows of its other people have them.
         let nation = (change.field == "nation")
@@ -2904,6 +3376,8 @@ struct SquadRow {
     attributes_frozen: bool,
     fitness_frozen: bool,
     positions_frozen: bool,
+    /// Whether his attributes are at their best until the game's day is over (see `boost_team`).
+    boosted: bool,
 }
 
 /// A player a move can release to make room: his list row, and what makes him a worse choice.
@@ -3239,13 +3713,28 @@ fn now_ms() -> u64 {
 #[derive(Default)]
 struct AppState(Mutex<Option<Connection>>);
 
-/// The pictures of the user's graphics packs, once the packs have been read.
+/// The pictures the app shows: those of the user's graphics packs, once the packs have been read, and the game's own,
+/// once the app has connected to it.
 #[derive(Default)]
-struct Graphics(Arc<Mutex<Option<Arc<GraphicsIndex>>>>);
+struct Graphics {
+    packs: Arc<Mutex<Option<Arc<GraphicsIndex>>>>,
+    game: Mutex<Option<Arc<GamePictures>>>,
+}
 
 impl Graphics {
     fn index(&self) -> Option<Arc<GraphicsIndex>> {
-        self.0.lock().ok()?.clone()
+        self.packs.lock().ok()?.clone()
+    }
+
+    fn game(&self) -> Option<Arc<GamePictures>> {
+        self.game.lock().ok()?.clone()
+    }
+
+    /// The game's own pictures, read anew for every connection, as the game may have been updated in between.
+    fn set_game(&self, pictures: Option<GamePictures>) {
+        if let Ok(mut slot) = self.game.lock() {
+            *slot = pictures.map(Arc::new);
+        }
     }
 }
 
@@ -3257,18 +3746,23 @@ struct GraphicsInfo {
     /// False while the packs are still being read.
     ready: bool,
     counts: GraphicsCounts,
+    /// How many pictures the game itself has, which are shown where the packs have none: none before the app has
+    /// connected to the game, or where its pictures cannot be read.
+    game: Option<GraphicsCounts>,
 }
 
-/// Where the graphics packs are and how many pictures they hold.
+/// Where the graphics packs are and how many pictures they hold, and how many the game has.
 #[tauri::command]
 fn graphics_info(graphics: State<'_, Graphics>) -> GraphicsInfo {
+    let game = graphics.game().map(|game| game.counts());
     match graphics.index() {
         Some(index) => GraphicsInfo {
             root: Some(index.root().display().to_string()).filter(|root| !root.is_empty()),
             ready: true,
             counts: index.counts(),
+            game,
         },
-        None => GraphicsInfo { root: None, ready: false, counts: GraphicsCounts::default() },
+        None => GraphicsInfo { root: None, ready: false, counts: GraphicsCounts::default(), game },
     }
 }
 
@@ -3282,8 +3776,9 @@ fn app_bundle(exe: &Path) -> Option<&Path> {
     inside.then_some(bundle)
 }
 
-/// Serves `fmgfx` requests such as `/club/728`, `/face/7458500` or `/flag/765` from the
-/// graphics packs; anything unknown or missing is a 404.
+/// Serves `fmgfx` requests such as `/club/728`, `/face/7458500` or `/flag/765`: from the graphics packs, or where they
+/// have none, from the game's own pictures; anything unknown or missing is a 404. Until the packs have been read every
+/// picture is a 404, so that one the packs have is never shown from the game instead (the window asks again then).
 fn picture_response(graphics: &Graphics, path: &str) -> tauri::http::Response<Vec<u8>> {
     // The window's own origin differs from fmgfx's, so let it read the answers, not only show them.
     let not_found = || {
@@ -3307,15 +3802,17 @@ fn picture_response(graphics: &Graphics, path: &str) -> tauri::http::Response<Ve
     let Some(index) = graphics.index() else {
         return not_found();
     };
-    let Some(file) = index.file(picture, id) else {
+    let from_pack = index.file(picture, id).and_then(|file| {
+        let bytes = std::fs::read(file).ok()?;
+        let png = file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
+        Some((bytes, if png { "image/png" } else { "image/jpeg" }))
+    });
+    let found = from_pack.or_else(|| Some((graphics.game()?.png(picture, id)?.to_vec(), "image/png")));
+    let Some((bytes, content_type)) = found else {
         return not_found();
     };
-    let Ok(bytes) = std::fs::read(file) else {
-        return not_found();
-    };
-    let png = file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
     tauri::http::Response::builder()
-        .header("Content-Type", if png { "image/png" } else { "image/jpeg" })
+        .header("Content-Type", content_type)
         .header("Cache-Control", "max-age=3600")
         .header("Access-Control-Allow-Origin", "*")
         .body(bytes)
@@ -3501,19 +3998,26 @@ async fn connect(
     state: State<'_, AppState>,
     file: State<'_, FrozenFile>,
     folders: State<'_, DataFolders>,
+    graphics: State<'_, Graphics>,
 ) -> Result<ConnectionInfo, Failure> {
     let started = Instant::now();
     let path = file.0.clone();
     let folders = DataFolders::clone(&folders);
-    let (connection, refrozen) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
+    let (connection, refrozen, pictures) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
         let pid = find_game(None)?;
         let process = Process::open_read_write(pid).or_else(|_| Process::open_read(pid))?;
         let session = Arc::new(Session::connect(process, ArraySource::ProfileFirst)?);
+        // The game's own logos, faces and flags, for where the graphics packs have none: only their catalog is read
+        // now, which takes a few hundredths of a second.
+        let pictures =
+            GamePictures::folder_of(&session.game.exe_path).and_then(|folder| GamePictures::open(&folder).ok());
         let mut connection = Connection::load(session, &folders, None)?;
         let refrozen = connection.restore_frozen(path.as_deref());
-        Ok((connection, refrozen))
+        connection.take_record();
+        Ok((connection, refrozen, pictures))
     })
     .await??;
+    graphics.set_game(pictures);
 
     let mut info = connection.info(started.elapsed().as_millis());
     info.refrozen = (!refrozen.is_empty()).then_some(refrozen);
@@ -3552,7 +4056,8 @@ fn save_changed(state: State<'_, AppState>) -> Result<bool, Failure> {
 /// Reads everything again, e.g. after the game has moved on. A list not found when the app connected, as while the
 /// game was still loading a save, is looked for again. Drops the connection when that fails. What is frozen stays
 /// frozen, and the change log stays, unless the game has loaded another career: then what was frozen in that one
-/// before is frozen instead, and the change log lists its history.
+/// before is frozen instead, and the change log lists its history. After a save of the same career was loaded, the
+/// log's own changes stay as earlier ones (see `Connection::forget_places`).
 #[tauri::command]
 async fn reload(
     state: State<'_, AppState>,
@@ -3563,6 +4068,9 @@ async fn reload(
     let path = file.0.clone();
     let folders = DataFolders::clone(&folders);
     let (connection, refrozen) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
+        // Asked before the lists are read again, which takes what the game has loaded now for what the editor read.
+        let loaded = old.session.save_changed();
+        let places = old.places();
         let Connection { session, save, frozen, log, history, records, .. } = old;
         let mut session = session;
         // The season's statistics may still be being read with it; the lists are read again once that is done.
@@ -3573,17 +4081,22 @@ async fn reload(
             ));
         };
         unique.find_missing_arrays();
-        let kept = Kept { save: save.clone(), log, history, records };
+        let kept = Kept { save: save.clone(), log, history, records, loaded, places };
         let mut connection = Connection::load(session, &folders, Some(kept))?;
         if connection.save == save {
             connection.frozen = frozen;
             // A save loaded again has its stadiums' own names back: the ones the editor gave are given again now. So
-            // are the counts of the squad rules it holds, which the game makes anew whenever it loads a save.
+            // are the counts of the squad rules it holds, which the game makes anew whenever it loads a save. The save
+            // may be of another day than the boosts', or made before them.
             connection.give_stadium_names();
             connection.give_held_rules();
-            return Ok((connection, None));
+            let mut settled = Refrozen::default();
+            connection.settle_boosts(path.as_deref(), &mut settled, false);
+            connection.take_record();
+            return Ok((connection, (!settled.is_empty()).then_some(settled)));
         }
         let refrozen = connection.restore_frozen(path.as_deref());
+        connection.take_record();
         Ok((connection, (!refrozen.is_empty()).then_some(refrozen)))
     })
     .await??;
@@ -3817,10 +4330,11 @@ struct LeaguePrizesSet {
     league: Option<CompetitionPrizes>,
 }
 
-/// The squad rules of every competition that has some, this season's and next season's: how many foreign players a
-/// squad may register, how many goalkeepers, how many players in all; or why this version of the game shows none. The
-/// first time, and with `again`, read from the game: off the window's thread, as it reads all of the game's memory
-/// once, which takes a few seconds. After that, as read then, with the changes the editor made since. Only reads.
+/// Every competition the game is playing, with its squad rules, this season's and next season's (none for about a
+/// quarter of them): how many foreign players a squad may register, how many goalkeepers, how many players in all;
+/// or why this version of the game shows none. The first time, and with `again`, read from the game: off the
+/// window's thread, as it reads all of the game's memory once, which takes a few seconds. After that, as read then,
+/// with the changes the editor made since. Only reads.
 #[tauri::command]
 async fn competition_rules(app: tauri::AppHandle, again: bool) -> Result<CompetitionRulesRead, Failure> {
     tauri::async_runtime::spawn_blocking(move || -> Result<CompetitionRulesRead, Failure> {
@@ -3839,7 +4353,7 @@ async fn competition_rules(app: tauri::AppHandle, again: bool) -> Result<Competi
         }
         Ok(CompetitionRulesRead {
             unavailable: None,
-            competitions: connection.ruled_competitions(),
+            competitions: connection.listed_competitions(),
             held: connection.frozen.rules.clone(),
         })
     })
@@ -3893,7 +4407,7 @@ fn set_competition_rules(
     let changes = connection.set_competition_rules(file.0.as_deref(), competition, &changes)?;
     Ok(CompetitionRulesSet {
         changes,
-        competitions: connection.ruled_competitions(),
+        competitions: connection.listed_competitions(),
         held: connection.frozen.rules.clone(),
     })
 }
@@ -4011,6 +4525,7 @@ async fn export_list(
             writer: format!("FMLibreEditor {}", app.package_info().version),
             game: connection.session.game.name(),
             game_date: connection.session.game_date(),
+            stored_attributes: false,
         };
         std::fs::create_dir_all(&folder).map_err(failed)?;
         let (path, file) = new_export_file(&folder, what, header.game_date, format.extension()).map_err(failed)?;
@@ -4137,15 +4652,39 @@ fn national_teams_of(connection: &Connection) -> Result<&NationalIndex, Failure>
     })
 }
 
+/// A nation's settings as the pre-game editor shows them, read from the game: the game importance and the federation's
+/// financial power and patience in the men's or women's container, the attendance of the record behind it, and the
+/// economic factor and state of development of its nation, which both containers share. Each is none where the layout
+/// does not place it or it does not read.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NationSettings {
+    game_importance: Option<i64>,
+    fa_financial_power: Option<i64>,
+    fa_patience: Option<i64>,
+    attendance: Option<i64>,
+    min_attendance: Option<i64>,
+    max_attendance: Option<i64>,
+    economic_factor: Option<i64>,
+    state_of_development: Option<i64>,
+}
+
 /// A national team as its profile shows it: its list row, its teams (the senior team and the youth teams), and the one
 /// asked for with its players.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct NationalProfile {
     team: NationalTeamSummary,
     teams: Vec<NationalSide>,
     squad: TeamView,
     /// What the profile shows of the nation and its federation; none where the layout does not place it.
     nation: Option<fmlibre_core::NationDetails>,
+    /// The youth rating of a men's or women's container, 0–200; none where the layout does not place it, or where it
+    /// does not read.
+    youth_rating: Option<i64>,
+    /// The settings of a men's or women's container, its attendance record and its nation; none where the layout does
+    /// not place them.
+    settings: Option<NationSettings>,
 }
 
 /// The national team `uid` with its teams, and the players of its team of kind `kind` (its senior team when none is
@@ -4203,12 +4742,49 @@ fn national_squad(state: State<'_, AppState>, uid: u32, kind: Option<u8>) -> Res
                     attributes_frozen: connection.frozen.attributes.contains_key(&member.uid),
                     fitness_frozen: connection.frozen.fitness.contains_key(&member.uid),
                     positions_frozen: connection.frozen.positions.contains_key(&member.uid),
+                    boosted: connection.frozen.boosted(member.uid),
                 })
             })
             .collect(),
     };
     let nation = connection.session.nation_details(team, &connection.staff)?;
-    Ok(NationalProfile { team: team.clone(), teams, squad, nation })
+    let youth_rating =
+        connection.session.field(Entity::NationalTeam, fmlibre_core::YOUTH_RATING).ok().and_then(|field| {
+            connection.session.read_field(&team.target(), &field).ok().filter(|&v| field.is_plausible(v))
+        });
+    let keys = [
+        "game_importance",
+        "fa_financial_power",
+        "fa_patience",
+        "attendance",
+        "min_attendance",
+        "max_attendance",
+        "economic_factor",
+        "state_of_development",
+    ];
+    let settings_fields: Vec<Field> =
+        keys.iter().filter_map(|key| connection.session.field(Entity::NationalTeam, key).ok()).collect();
+    let settings = if settings_fields.is_empty() {
+        None
+    } else {
+        let values = connection.session.read_fields(&team.target(), &settings_fields).ok();
+        let value = |key: &str| -> Option<i64> {
+            let at = settings_fields.iter().position(|field| field.key == key)?;
+            let value = values.as_deref()?[at]?;
+            settings_fields[at].is_plausible(value).then_some(value)
+        };
+        Some(NationSettings {
+            game_importance: value("game_importance"),
+            fa_financial_power: value("fa_financial_power"),
+            fa_patience: value("fa_patience"),
+            attendance: value("attendance"),
+            min_attendance: value("min_attendance"),
+            max_attendance: value("max_attendance"),
+            economic_factor: value("economic_factor"),
+            state_of_development: value("state_of_development"),
+        })
+    };
+    Ok(NationalProfile { team: team.clone(), teams, squad, nation, youth_rating, settings })
 }
 
 /// The full profile of the player with `uid`. Only reads memory.
@@ -4659,6 +5235,21 @@ impl FreezeKind {
     }
 }
 
+/// Whether a team plays a match on the game's day, and the next day it plays one: a boost for the match is given only
+/// on a match day (see `boost_team`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MatchDay {
+    today: bool,
+    /// The first day after the game's day that it plays a match on; none when the game has arranged it none.
+    next: Option<FmDate>,
+}
+
+/// The game's date cannot be read: nothing could tell when a day of the game is over.
+fn no_game_date() -> Failure {
+    Failure::new("boost.noDate", "the editor cannot read the game's date, so it cannot tell the day is over")
+}
+
 /// What freezing or unfreezing a team came to.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -4695,6 +5286,67 @@ fn freeze_team(
         .map(|member| member.uid)
         .collect();
     connection.set_frozen(file.0.as_deref(), kind, &members, frozen)
+}
+
+/// Gives every attribute of every player of the team `team` of the club `club`, read now, those out on loan too, its
+/// best (20, and 1 for injury proneness and dirtiness) until the game's day is over: a boost for the match of the day.
+/// Then the app puts each back as it was, where the game still holds it better (see `Connection::hold_boosts`). With
+/// `on` false, puts back those of its boosted players now. Refused at once while the attributes may not be written, or
+/// the game's date cannot be read, and to boost, on a day the team plays no match, or when the game's matches cannot be
+/// read (see `match_day`). The app remembers it for this save. Off the window's thread, as the first question on a day
+/// of the game reads all of its memory once.
+#[tauri::command]
+async fn boost_team(app: tauri::AppHandle, club: u32, team: usize, on: bool) -> Result<TeamFreeze, Failure> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<TeamFreeze, Failure> {
+        let (state, file) = (app.state::<AppState>(), app.state::<FrozenFile>());
+        let mut guard = state.0.lock()?;
+        let connection = guard.as_mut().ok_or_else(not_connected)?;
+        if on {
+            let day = connection.match_day(club, team)?;
+            if !day.today {
+                let refusal =
+                    Failure::new("boost.noMatch", "this team plays no match today, and a boost lasts a match day");
+                return Err(match day.next {
+                    Some(next) => refusal.with("next", next.to_number()),
+                    None => refusal,
+                });
+            }
+        }
+        let summary = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
+        let members: Vec<u32> = connection
+            .session
+            .club_teams(summary, &connection.players)?
+            .into_iter()
+            .find(|found| found.index == team)
+            .ok_or(MoveError::NoTeam { index: team })?
+            .players
+            .iter()
+            .map(|member| member.uid)
+            .collect();
+        connection.boost_players(file.0.as_deref(), &members, on)
+    })
+    .await?
+}
+
+/// Whether the team `team` of the club `club` plays a match on the game's day, and the next day it plays one: the box
+/// that boosts it waits for a match day. Refused when the game's date or its matches cannot be read. Off the window's
+/// thread, as the first question on a day of the game reads all of its memory once. Only reads.
+#[tauri::command]
+async fn match_day(app: tauri::AppHandle, club: u32, team: usize) -> Result<MatchDay, Failure> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<MatchDay, Failure> {
+        let state = app.state::<AppState>();
+        let mut guard = state.0.lock()?;
+        let connection = guard.as_mut().ok_or_else(not_connected)?;
+        connection.match_day(club, team)
+    })
+    .await?
+}
+
+/// The players whose boost the app put back as the game moved on from its day, since the window last asked, by name.
+#[tauri::command]
+fn boosts_over(state: State<'_, AppState>) -> Result<Vec<String>, Failure> {
+    let mut guard = state.0.lock()?;
+    Ok(guard.as_mut().map(|connection| std::mem::take(&mut connection.boosts_over)).unwrap_or_default())
 }
 
 /// The fields of players or of staff that the editor can change.
@@ -5655,7 +6307,36 @@ fn rename_player(
     let plan = connection.session.plan_player_name(player, kind, name.as_deref())?;
     let done = connection.session.apply_name_change(&plan)?;
     connection.renamed_player(uid);
-    Ok(connection.log_name(done))
+    Ok(connection.log_name(done, Entity::Player))
+}
+
+/// The names of the member of staff `uid` as stored, and how many new names the game's tables of names take (see
+/// `names.rs`). Only reads memory.
+#[tauri::command]
+fn staff_names(state: State<'_, AppState>, uid: u32) -> Result<PersonNames, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let member = connection.staff.get(uid).ok_or_else(|| not_found(Entity::Staff, uid))?;
+    Ok(connection.session.staff_names(member)?)
+}
+
+/// Gives the member of staff `uid` the name `name` of kind `kind` (his first, last, common or full name), or with none
+/// takes his common or full name away, as the game names a person it makes (see `names.rs`). Logged and undone like any
+/// change. The game keeps people's names in its saves, so the name stays once the game is saved.
+#[tauri::command]
+fn rename_staff(
+    state: State<'_, AppState>,
+    uid: u32,
+    kind: NameKind,
+    name: Option<String>,
+) -> Result<LoggedChange, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let member = connection.staff.get(uid).ok_or_else(|| not_found(Entity::Staff, uid))?;
+    let plan = connection.session.plan_staff_name(member, kind, name.as_deref())?;
+    let done = connection.session.apply_name_change(&plan)?;
+    connection.renamed_staff(uid);
+    Ok(connection.log_name(done, Entity::Staff))
 }
 
 /// Gives the contract of the player `uid`, which has none, a release clause of `amount` pounds, where its list has
@@ -5925,6 +6606,7 @@ fn club_squads(state: State<'_, AppState>, uid: u32) -> Result<Vec<TeamView>, Fa
                             attributes_frozen: connection.frozen.attributes.contains_key(&member.uid),
                             fitness_frozen: connection.frozen.fitness.contains_key(&member.uid),
                             positions_frozen: connection.frozen.positions.contains_key(&member.uid),
+                            boosted: connection.frozen.boosted(member.uid),
                         })
                     })
                     .collect(),
@@ -6090,6 +6772,17 @@ fn set_cohesion(
     (report, read)
 }
 
+/// Sets the tactical familiarity of the team `team` of the club `club` to `percent` (10..=100; 0 is Min tactics).
+#[tauri::command]
+fn set_team_tactics(state: State<'_, AppState>, club: u32, team: usize, percent: u8) -> Result<TeamReport, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let summary = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?.clone();
+    let batch = connection.fresh_id();
+    let report = set_custom_tactics(connection, &summary, team, batch, percent)?;
+    Ok(report.unwrap_or(MassReport { batch, applied: 0, failed: Vec::new() }).into())
+}
+
 /// The tactic the human manager plays with the team at `team` of the club known at its best, or with `best` false at
 /// its least, logged under `batch`: each player's record and history of training (see `familiarity.rs`). One the game
 /// keeps no history for has his record written; the app counts them. None where the editor cannot read the team's
@@ -6101,14 +6794,25 @@ fn set_tactics(
     batch: u32,
     best: bool,
 ) -> Result<Option<MassReport>, Failure> {
+    set_custom_tactics(connection, summary, team, batch, if best { 100 } else { 0 })
+}
+
+/// Sets the tactical familiarity of `summary`'s `team` to `percent` (10..=100; 0 is Min tactics), logged under `batch`.
+fn set_custom_tactics(
+    connection: &mut Connection,
+    summary: &ClubSummary,
+    team: usize,
+    batch: u32,
+    percent: u8,
+) -> Result<Option<MassReport>, Failure> {
     if let Some(lock) = connection.session.tactics_lock().or_else(|| connection.session.structure_lock()) {
         return Err(MoveError::Locked(lock).into());
     }
     let (session, players) = (&connection.session, &connection.players);
-    let planned = if best {
-        session.plan_max_tactics(summary, team, players)?
-    } else {
+    let planned = if percent == 0 {
         session.plan_min_tactics(summary, team, players)?
+    } else {
+        session.plan_custom_tactics(summary, team, players, percent)?
     };
     let Some(plans) = planned else {
         return Ok(None);
@@ -6537,9 +7241,31 @@ fn undo_batch(state: State<'_, AppState>, batch: u32) -> Result<BatchUndo, Failu
     Ok(report)
 }
 
+/// Brings the app's window to the front, restored if it was minimized: what a second copy of the app asks for.
+#[cfg(windows)]
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // One copy of the app at a time on Windows: two would each write to the game without knowing what the other wrote,
+    // holds frozen or would undo. Starting a second brings the first one's window to the front, and the second quits
+    // before it sets anything up, which is why the plugin goes first. A copy started with DATA_FOLDER set is not held
+    // back, and holds no one back: the smoke tests start their copies so, beside each other and beside the one the
+    // user has open. On macOS, starting a running app brings it to the front by itself.
+    #[cfg(windows)]
+    let builder = if std::env::var_os(DATA_FOLDER).is_some() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+    };
+    builder
         // Opens the page of a new release in the browser (see app/src/update.ts).
         .plugin(tauri_plugin_opener::init())
         // Downloads a new version, checks its signature against the key in tauri.conf.json and installs it: the
@@ -6571,32 +7297,53 @@ pub fn run() {
             app.manage(ExportsFolder(exports));
             // macOS: after an update, the game is to load the bridge that came with this version.
             bridge::refresh(app.handle());
-            // Frozen money, attributes, energy and sharpness: every little while, what the game took is put back.
+            // Frozen money, attributes, energy and sharpness: every little while, what the game took is put back. So are
+            // boosted attributes, until the day is over and they go back as they were.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 loop {
                     std::thread::sleep(FREEZE_EVERY);
                     let state = handle.state::<AppState>();
+                    let file = handle.state::<FrozenFile>();
                     if let Ok(mut guard) = state.0.lock()
                         && let Some(connection) = guard.as_mut()
                         && !connection.frozen.is_empty()
                     {
                         connection.hold_frozen();
+                        connection.hold_boosts(file.0.as_deref());
                     }
                 }
             });
-            let graphics = app.state::<Graphics>().0.clone();
+            let graphics = app.state::<Graphics>().packs.clone();
             std::thread::spawn(move || {
                 let index = root.map_or_else(GraphicsIndex::default, |root| GraphicsIndex::scan(&root));
                 if let Ok(mut slot) = graphics.lock() {
                     *slot = Some(Arc::new(index));
                 }
             });
+            // How the players develop: a record every week of the game's time while the app stays connected, not only
+            // when it reads the lists.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(RECORD_CHECK_EVERY);
+                    let state = handle.state::<AppState>();
+                    if let Ok(mut guard) = state.0.lock()
+                        && let Some(connection) = guard.as_mut()
+                    {
+                        connection.record_as_game_moves_on();
+                    }
+                }
+            });
             Ok(())
         })
-        .register_uri_scheme_protocol("fmgfx", |ctx, request| {
-            let graphics = ctx.app_handle().state::<Graphics>();
-            picture_response(&graphics, request.uri().path())
+        .register_asynchronous_uri_scheme_protocol("fmgfx", |ctx, request, responder| {
+            // A picture from the game is decoded when it is asked for: off the window's thread.
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_owned();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(picture_response(&app.state::<Graphics>(), &path));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             detect_game,
@@ -6642,6 +7389,9 @@ pub fn run() {
             freeze_positions,
             frozen_positions,
             freeze_team,
+            boost_team,
+            match_day,
+            boosts_over,
             edit_fields,
             read_values,
             apply_edits,
@@ -6699,6 +7449,8 @@ pub fn run() {
             rename_stadium,
             player_names,
             rename_player,
+            staff_names,
+            rename_staff,
             homegrown_rules,
             club_squads,
             scouting_overview,
@@ -6713,6 +7465,7 @@ pub fn run() {
             human_club_nation,
             set_captain,
             team_action,
+            set_team_tactics,
             national_team_action,
             batch_traits_team,
             max_attributes,
@@ -6834,6 +7587,65 @@ mod tests {
         assert!(read.players.contains(&8) && read.fitness.contains(&7) && read.positions.contains(&9));
     }
 
+    /// A boost of the player 7 on 19 October 2026: finishing was 12 and injury proneness 14, as stored.
+    fn boost(active: bool) -> Boost {
+        let originals = [("attribute.finishing", 60), ("attribute.injury_proneness", 70)];
+        let originals = originals.map(|(key, value)| (key.to_owned(), value)).into();
+        Boost { day: 20_261_019, originals, released: BTreeMap::new(), active }
+    }
+
+    #[test]
+    fn boosts_are_remembered_and_earlier_files_read_without_them() {
+        // As 0.5.5 wrote it, before a team could be boosted.
+        let file = r#"{ "saves": { "Steam:1000": { "players": [1], "clubs": [], "fitness": [], "staff": [] } } }"#;
+        let remembered: Remembered = serde_json::from_str(file).expect("an earlier file");
+        assert!(remembered.saves["Steam:1000"].boosts.is_empty());
+        let mut save = RememberedSave::default();
+        save.boosts.insert(7, boost(true));
+        assert!(!save.is_empty());
+        let read: RememberedSave = serde_json::from_str(&serde_json::to_string(&save).expect("written")).expect("read");
+        assert_eq!(read.boosts[&7], boost(true));
+        // One that is over is kept, for a save made during it: it still keeps the save in the file.
+        save.boosts.insert(7, boost(false));
+        assert!(!save.is_empty());
+    }
+
+    #[test]
+    fn only_a_boost_that_holds_gives_the_hold_work() {
+        let mut frozen = Frozen::default();
+        frozen.boosts.insert(7, boost(false));
+        assert!(frozen.is_empty() && !frozen.boosted(7));
+        frozen.boosts.insert(7, boost(true));
+        assert!(!frozen.is_empty() && frozen.boosted(7));
+    }
+
+    #[test]
+    fn a_boost_lets_go_of_what_the_user_writes_himself() {
+        let mut frozen = Frozen::default();
+        frozen.boosts.insert(7, boost(true));
+        frozen.boosts.insert(9, boost(false));
+        let change = |uid: u32| Change {
+            entity: Entity::Player,
+            uid,
+            field: "attribute.finishing".to_owned(),
+            old: 100,
+            new: 75,
+        };
+        // Another player's, or a boost that is over, is none of its business.
+        frozen.let_go(&change(8), 75, 100);
+        frozen.let_go(&change(9), 75, 100);
+        assert!(!frozen.boosts_changed && frozen.boosts[&9].originals.len() == 2);
+        frozen.let_go(&change(7), 75, 100);
+        let boost = &frozen.boosts[&7];
+        assert!(
+            frozen.boosts_changed && boost.released.contains_key("attribute.finishing") && boost.originals.len() == 1
+        );
+        // The file is to learn of it, even once nothing holds.
+        frozen.boosts.insert(7, Boost { active: false, ..boost.clone() });
+        frozen.boosts.remove(&9);
+        assert!(!frozen.is_empty());
+    }
+
     /// A change of a player of this connection, as the log keeps it.
     fn logged(id: usize, field: &str, old: i64, new: i64, batch: Option<u32>) -> LoggedChange {
         LoggedChange {
@@ -6916,6 +7728,35 @@ mod tests {
     }
 
     #[test]
+    fn a_long_career_is_thinned_and_its_file_written_anew() {
+        let folder = test_folder("timeline-thinned");
+        let career = Some("Steam:1");
+        let path = folder.join("Steam-1.jsonl.gz");
+        let start = FmDate { year: 2025, month: 1, day: 1 };
+        let week = |n: i64| start.plus_days(7 * n);
+        let player = |ability: i64| [(7, vec![Some(100 + ability as i32), Some(160)])];
+        let mut records = Records::open(Some(&folder), career);
+        for n in 0..105 {
+            records.take(week(n), player(n));
+        }
+        // Two years of weekly records: in memory, those over a year old are thinned as they come of age (weeks 0, 4,
+        // ..., 48 kept, and the last year's 53), while the file holds every one.
+        assert_eq!(records.timeline.len(), 66);
+        let whole = std::fs::metadata(&path).expect("the file").len();
+
+        // Read again, the file is written anew from what was kept: smaller, and read back the same.
+        let mut again = Records::open(Some(&folder), career);
+        assert_eq!(again.timeline.len(), 66);
+        assert!(std::fs::metadata(&path).expect("the file").len() < whole);
+        assert!(!folder.join("Steam-1.jsonl.gz.new").exists());
+        assert_eq!(Records::open(Some(&folder), career).timeline.len(), 66);
+        // Records follow it as before.
+        again.take(week(105), player(105));
+        assert_eq!(Records::open(Some(&folder), career).timeline.last_date(), Some(week(105)));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
     fn history_files_are_named_after_the_career() {
         assert_eq!(history_file_name("Steam:28122642"), "Steam-28122642.jsonl");
         assert_eq!(history_file_name("GamePass:1+2"), "GamePass-1+2.jsonl");
@@ -6983,6 +7824,44 @@ mod tests {
         assert_eq!(moved.moved.as_ref().and_then(|clubs| clubs.to.as_deref()), Some("Juventus"));
         assert_eq!(moved.stored, Some(StoredKey { session: "second".to_owned(), id: 1 }));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn after_a_load_the_changes_of_the_connection_are_listed_as_its_history_lists_them() {
+        // One listed from the history already, a value of a mass edit that was undone, and a recall from loan that took
+        // the option to buy away.
+        let listed = LoggedChange {
+            earlier: true,
+            undoable: false,
+            stored: Some(StoredKey { session: "before".to_owned(), id: 1 }),
+            ..logged(1, "morale", 10, 20, None)
+        };
+        let value = LoggedChange { undone_at: Some(42), ..logged(2, "attribute.finishing", 70, 100, Some(2)) };
+        let option =
+            Change { entity: Entity::Player, uid: 1003, field: LOAN_OPTION_FEE.to_owned(), old: 5_000_000, new: -1 };
+        let recall = LoggedChange {
+            recall: Some(RecallNote { option_fee: 5_000_000 }),
+            undo: Some(Undo::Recall(option)),
+            ..logged(3, LOAN_EXPIRES, 20270630, 20261115, None)
+        };
+        let mut log = vec![listed, value, recall];
+        take_as_earlier(&mut log, "this");
+        assert!(log.iter().all(|logged| logged.earlier));
+        let [listed, value, recall] = &log[..] else {
+            panic!("three changes");
+        };
+        // The one from the history keeps what the history calls it, and whether Undo may take it back.
+        assert_eq!(listed.stored, Some(StoredKey { session: "before".to_owned(), id: 1 }));
+        assert!(!listed.undoable);
+        // This connection's keep their ids and undos, and are called what this connection wrote them as: an undo marks
+        // the line of the change in the history file.
+        for (logged, id) in [(value, 2), (recall, 3)] {
+            assert_eq!(logged.stored, Some(StoredKey { session: "this".to_owned(), id }));
+            assert!(logged.undoable && logged.in_game.is_none());
+        }
+        assert_eq!((value.id, value.batch, value.undone_at), (2, Some(2), Some(42)));
+        assert!(matches!(&recall.undo, Some(Undo::Recall(option)) if option.old == 5_000_000));
+        assert_eq!(recall.recall.as_ref().map(|note| note.option_fee), Some(5_000_000));
     }
 
     #[test]

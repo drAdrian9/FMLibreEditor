@@ -113,6 +113,14 @@ const errors: ErrorTexts = {
   "team.noCohesion": () =>
     "Editor tidak dapat membaca kekompakan tim ini: versi game ini belum diperiksa untuk itu, atau tidak ada " +
     "pemainnya yang memiliki kekompakan dengan klub.",
+  "boost.noDate": () =>
+    "Editor tidak bisa membaca tanggal game, jadi tidak tahu kapan hari pertandingan berakhir.",
+  "boost.noMatch": (p) =>
+    p.next
+      ? `Tim ini tidak bertanding hari ini: penguatan hanya untuk hari laga. Laga berikutnya pada ${dayText(p.next)}.`
+      : "Tim ini tidak bertanding hari ini: penguatan hanya untuk hari laga.",
+  "boost.noFixtures": () =>
+    "Editor tidak bisa membaca jadwal laga di versi game ini, jadi tidak tahu kapan hari laga.",
   "team.noTactics": () =>
     "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
     "atau tim tidak memainkan taktik yang Anda pilih.",
@@ -329,7 +337,7 @@ const CLAUSE_NAMES_ID: Partial<Record<number, string>> = {
   63: "Tidak ditampilkan di game (63)",
 };
 
-const TRAIT_NAMES_ID: readonly string[] = [
+const TRAIT_NAMES_ID: readonly (string | undefined)[] = [
   "Menggiring bola dari sisi kiri",
   "Menggiring bola di sayap kanan",
   "Menggiring bola melalui area tengah",
@@ -391,6 +399,9 @@ const TRAIT_NAMES_ID: readonly string[] = [
   "Memotong ke dalam dari sayap kanan",
   "Umpan silang cepat",
   "Membawa bola keluar dari pertahanan",
+  // Bits 61 and 62: the game shows no trait for them.
+  undefined,
+  undefined,
   "Bermain bola dengan kaki",
 ];
 
@@ -592,6 +603,7 @@ export const id: Strings = withEnglish({
     "contract.squad_status": "Status skuad",
     "contract.transfer_listed": "Masuk daftar transfer",
     "contract.loan_listed": "Masuk daftar pinjaman",
+    unsackable: "Tidak Bisa Dipecat",
     "loan.expires": "Pinjaman berakhir",
     "loan.option_fee": "Opsi beli",
     "contract.job": "Pekerjaan",
@@ -616,6 +628,15 @@ export const id: Strings = withEnglish({
     "facilities.youth_coaching": "Kepelatihan pemain muda",
     "facilities.youth_recruitment": "Rekrutmen pemain muda",
     "facilities.corporate": "Fasilitas korporat",
+    youth_rating: "Peringkat pemain muda",
+    game_importance: "Pentingnya sepak bola",
+    fa_financial_power: "Kekuatan finansial federasi",
+    fa_patience: "Kesabaran federasi",
+    attendance: "Jumlah penonton",
+    min_attendance: "Jumlah penonton minimum",
+    max_attendance: "Jumlah penonton maksimum",
+    economic_factor: "Faktor ekonomi",
+    state_of_development: "Tingkat perkembangan",
     "finance.balance": "Saldo",
     "finance.transfer_budget": "Anggaran transfer",
     "finance.wage_budget": "Anggaran gaji",
@@ -651,6 +672,11 @@ export const id: Strings = withEnglish({
     potentialAbility: "Kemampuan potensial",
     potentialAbilityShort: "PA",
     potentialRange: "Potensi diatur sebagai rentang",
+    recommendedAbility: "Disarankan",
+    recommendedAbilityTip: "CA yang menjaga atribut ini. Game menggeser atribut ke arah CA.",
+    abilityOverMost: (fitted: number) => `Atribut setara ${fitted}`,
+    abilityOverMostTip: (most: number) => `CA paling tinggi ${most}.`,
+    abilityAbovePotential: "Di atas PA",
 
     technical: "Teknis",
     goalkeeping: "Kemampuan Jaga Gawang",
@@ -840,6 +866,7 @@ export const id: Strings = withEnglish({
 
     you: "Kamu",
     youTitle: "Manajer yang kamu kendalikan di save ini",
+    unsackableTitle: "“Tidak Dipecat” dari game: kamu tidak akan pernah dipecat.",
     id: "ID",
     job: "Pekerjaan",
     changeJob: "Ganti pekerjaan",
@@ -1210,6 +1237,23 @@ export const id: Strings = withEnglish({
     mensTeam: "Tim nasional pria",
     reputationShort: "REP",
     reputationTitle: "Reputasi tim utama, dari 0 sampai 10.000",
+    settings: {
+      heading: "Negara",
+      note: "Dibaca dari game. Faktor ekonomi dan tingkat perkembangan adalah milik negara, sehingga tim pria dan tim wanita sama-sama memakainya.",
+      gameImportance: {
+        0: "Belum diatur",
+        1: "Sangat penting",
+        2: "Penting",
+        3: "Kurang penting",
+        4: "Tidak penting",
+      } as Partial<Record<number, string>>,
+      stateOfDevelopment: {
+        0: "Belum diatur",
+        1: "Negara maju",
+        2: "Negara berkembang",
+        3: "Negara kurang berkembang",
+      } as Partial<Record<number, string>>,
+    },
     teamKinds: { 0: "Tim utama", 9: "U-23", 10: "U-21", 18: "U-20", 11: "U-19", 12: "U-18" },
     teamType: (kind: number) => `Tipe ${kind}`,
     teamsLabel: "Tim negara ini",
@@ -1307,7 +1351,7 @@ export const id: Strings = withEnglish({
     reading: "Membaca aturan skuad kompetisi dari game… Ini butuh beberapa detik.",
     readAgain: "Baca ulang",
     readAgainTitle: "Baca ulang aturan dari game",
-    listNote: "Kompetisi tanpa aturan skuad tidak ditampilkan.",
+    listNote: "Hanya kompetisi yang dimainkan game di save ini yang ditampilkan.",
     unavailableTitle: "Tidak ada aturan skuad untuk ditampilkan",
     unavailableBuild: "Belum ada yang memeriksa di mana versi game ini menyimpan aturan skuad kompetisi, jadi editor tidak menampilkannya daripada membaca memori yang salah.",
     unavailableUnreadable: "Editor mencari aturan skuad di tempat yang diharapkan pada versi game ini, tetapi yang ditemukan tidak terbaca seperti data game, jadi tidak ditampilkan.",
@@ -1334,6 +1378,7 @@ export const id: Strings = withEnglish({
     begins: (year: number) => `akan dimulai tahun ${year}`,
     noRules: "Tidak ada aturan skuad.",
     noNext: "Game tidak menyimpan aturan untuk musim depan.",
+    noneGiven: "Game tidak memberi kompetisi ini aturan skuad apa pun, jadi tidak ada yang bisa diubah di sini.",
     ruleColumns: {
       rule: "Aturan",
       where: "Dihitung di",
@@ -1432,6 +1477,11 @@ export const id: Strings = withEnglish({
     settingsLabel: "Pengaturan",
     languageLabel: "Bahasa",
     currencyLabel: "Mata uang",
+    themeLabel: "Tema",
+    themeSystem: "Sistem",
+    themeLight: "Terang",
+    themeDark: "Gelap",
+    settingsBack: "Kembali",
 
     noteEditable: "Editan baru sampai ke game saat kamu menerapkannya. Cadangkan save-mu lebih dulu.",
     noteReadOnly: "Hanya baca: Windows tidak mengizinkan FMLibreEditor menulis ke game.",
@@ -1466,10 +1516,20 @@ export const id: Strings = withEnglish({
       fitness: (names: string) => `Energi dan ketajaman: ${names}`,
       positions: (names: string) => `Posisi: ${names}`,
       stadiums: (names: string) => `Nama stadion: ${names}`,
+      boosted: (names: string) => `Diperkuat untuk laga: ${names}`,
+      putBack: (names: string) => `Penguatan selesai: ${names}`,
+      putBackTitle: "Atribut kembali seperti semula",
       more: (count: number) => `dan ${format(count)} lainnya`,
       waiting: (count: number) =>
         `${format(count)} diingat tetapi tidak dibekukan sekarang: FMLibreEditor belum bisa menulis ke versi game ini.`,
       dismiss: "Tutup",
+    },
+
+    boostInfo: {
+      label: "Bagaimana penguatan untuk laga bekerja?",
+      note:
+        "Untuk satu hari laga: jika dicentang pada hari tim bertanding, semua atribut maksimal sampai hari di game " +
+        "berganti, lalu kembali seperti semula. Biarkan aplikasi terbuka sampai saat itu.",
     },
 
     freezeInfo: {
@@ -1526,6 +1586,9 @@ export const id: Strings = withEnglish({
       `Grafis: ${format(clubLogos)} logo klub · ${format(flags)} bendera · ${format(faces)} wajah`,
     none: "Tidak ada paket grafis",
     noneHint: "Paket logo dan wajah diletakkan di folder graphics FM27.",
+    game: ({ clubLogos, flags, faces }: Pick<GraphicsCounts, "clubLogos" | "flags" | "faces">) =>
+      `Dari game: ${format(clubLogos)} logo klub · ${format(flags)} bendera · ${format(faces)} wajah`,
+    gameHint: "Jika paket tidak punya gambarnya, gambar dari game sendiri yang ditampilkan. Game hanya punya gambar liga berlisensinya.",
   },
 
   compatibility: {
@@ -2247,7 +2310,7 @@ export const id: Strings = withEnglish({
 
   rename: {
     button: "Ganti Nama",
-    buttonTitle: "Ubah nama pemain ini di game",
+    buttonTitle: "Ubah nama orang ini di game",
 
     title: "Ganti Nama",
     loading: "Membaca nama…",
@@ -2268,7 +2331,7 @@ export const id: Strings = withEnglish({
     does: [
       "Game menampilkan nama baru setelah kamu menekan Lanjutkan di game",
       "Nama tetap ada saat kamu menyimpan game",
-      "Nama depan, belakang, atau umum yang baru masuk ke tabel nama game, tempat game memakainya hanya untuk pemain ini",
+      "Nama depan, belakang, atau umum yang baru masuk ke tabel nama game, tempat game memakainya hanya untuk orang ini",
       "Tercantum di Perubahan, satu baris per nama, tempat Urungkan mengembalikan nama lama",
     ],
 
@@ -2371,6 +2434,23 @@ export const id: Strings = withEnglish({
       "Tidak terbaca: versi game ini belum diperiksa untuk itu, atau tidak ada pemain yang memiliki kekompakan dengan klub",
     cohesionWithout: (count: number) => `${format(count)} pemain belum memiliki kekompakan dengan klub`,
     maxTactics: "Maksimalkan taktik",
+    customTactics: "Atur taktik",
+    customTacticsTitle:
+      "Atur seberapa baik setiap pemain di tim ini memahami taktik yang dimainkan, di delapan area layar Efektivitas Taktik, sebagai persentase dari yang terbaik",
+    tacticsDialog: {
+      title: "Atur pemahaman taktik",
+      description: "Atur seberapa baik setiap pemain di tim ini memahami taktik yang dimainkan, di delapan area taktik.",
+      percentage: "Pemahaman",
+      range: "Bilangan bulat dari 10 hingga 100",
+      presets: "Nilai umum",
+      hint:
+        "Dari 10%, nilai terkecil yang ditampilkan layar untuk suatu opsi, hingga 100%. Atribut tidak berubah. Area akan " +
+        "turun lagi seiring latihan menua, setelah sekitar enam minggu, dan taktik lain perlu ditekan sekali lagi. Game " +
+        "menampilkannya setelah waktu berjalan: tekan Lanjutkan di game",
+      apply: "Atur",
+      applying: "Mengatur…",
+      cancel: "Batal",
+    },
     maxTacticsTitle:
       "Buat setiap pemain memahami taktik tim sebaik mungkin; turun lagi setelah sekitar enam minggu, seperti latihan",
     tacticsNone:
@@ -2440,6 +2520,16 @@ export const id: Strings = withEnglish({
     frozePositions: (count: number) =>
       count === 0 ? "Posisi mereka sudah dibekukan" : `Posisi ${playerCount(count)} dibekukan`,
     unfrozePositions: (count: number) => `Pembekuan posisi ${playerCount(count)} dilepas`,
+    boost: "Perkuat untuk laga",
+    boostTitle: "Semua atribut maksimal sampai hari di game berganti, lalu kembali seperti semula; biarkan aplikasi terbuka",
+    boostLooking: "Mencari laga tim hari ini…",
+    boostNoMatch: (next: string | null) =>
+      next === null
+        ? "Hanya pada hari laga, dan game belum menjadwalkan laga untuk tim ini"
+        : `Hanya pada hari laga: laga berikutnya tim ini pada ${next}`,
+    boostDone: (count: number) =>
+      count === 0 ? "Mereka sudah diperkuat" : `Atribut ${playerCount(count)} diperkuat sampai hari berganti`,
+    boostPutBack: (count: number) => `Atribut ${playerCount(count)} kembali seperti semula`,
 
     written: (count: number) => `${changeCount(count)} ditulis`,
     refused: (name: string, reason: string) => `${name}: ${reason}`,
@@ -2501,6 +2591,8 @@ export const id: Strings = withEnglish({
     loaneeTitle: "Di sini sebagai pinjaman dari klub lain",
     elsewhere: "Di tim lain",
     elsewhereTitle: "Bermain untuk tim lain di klub ini",
+    boostedTag: "Diperkuat",
+    boostedTagTitle: "Atributnya maksimal sampai hari di game berganti",
     frozen: "Dibekukan",
     frozenTitle: (attributes: boolean, fitness: boolean, positions: boolean): string => {
       const frozen = [
@@ -2992,39 +3084,46 @@ export const id: Strings = withEnglish({
       ccb: "Covering Centre-Back",
       wcb: "Wide Centre-Back",
       fb: "Full-Back",
-      ifb: "Inverted Full-Back",
+      ifb: "Inside Full-Back",
       pfb: "Pressing Full-Back",
       hfb: "Holding Full-Back",
       wb: "Wing-Back",
-      iwb: "Inverted Wing-Back",
+      iwb: "Inside Wing-Back",
       pwb: "Playmaking Wing-Back",
       awb: "Advanced Wing-Back",
       hwb: "Holding Wing-Back",
       dm: "Defensive Midfielder",
-      hb: "Half-Back",
+      hb: "Half Back",
       ddm: "Dropping Defensive Midfielder",
       pdm: "Pressing Defensive Midfielder",
-      bbm: "Box-to-Box Midfielder",
-      bbp: "Box-to-Box Playmaker",
+      wdm: "Wide Covering Defensive Midfielder",
+      bbm: "Box-To-Box Midfielder",
+      bbp: "Box-To-Box Playmaker",
+      dlp: "Deep-Lying Playmaker",
       cm: "Central Midfielder",
       pcm: "Pressing Central Midfielder",
       scm: "Screening Central Midfielder",
       chm: "Channel Midfielder",
       wcm: "Wide Central Midfielder",
-      ap: "Attacking Playmaker",
+      ap: "Advanced Playmaker",
       am: "Attacking Midfielder",
-      oam: "Outlet Attacking Midfielder",
+      oam: "Central Outlet Attacking Midfielder",
       w: "Winger",
       if: "Inside Forward",
+      iw: "Inside Winger",
       pw: "Playmaking Winger",
       wfd: "Wide Forward",
       tw: "Tracking Winger",
       iow: "Inside Outlet Winger",
+      wow: "Wide Outlet Winger",
       cfd: "Centre Forward",
       dlf: "Deep-Lying Forward",
+      chf: "Channel Forward",
       p: "Poacher",
       tcf: "Tracking Centre Forward",
-      ocf: "Outlet Centre Forward",
+      ocf: "Central Outlet Centre Forward",
+      gk: "Goalkeeper",
+      wm: "Wide Midfielder",
     } as Record<string, string>,
     reasons: {
       listed: () => "Masuk daftar transfer",
@@ -3114,7 +3213,7 @@ export const id: Strings = withEnglish({
     noAttributeChanges: (date: string) => `Tidak ada atribut yang berubah sejak ${date}.`,
     emptyTitle: "Belum ada yang bisa dibandingkan",
     emptyText:
-      "Aplikasi mencatat kemampuan, nilai, dan atribut semua pemain kira-kira sekali seminggu waktu permainan, setiap kali membaca data permainan. Lanjutkan bermain, baca ulang datanya, dan perkembangan pemain ini akan tampil di sini.",
+      "Selama aplikasi terbuka, aplikasi mencatat kemampuan, nilai, dan atribut semua pemain sekali seminggu waktu permainan. Lanjutkan bermain dengan aplikasi tetap terbuka, dan perkembangan pemain ini akan tampil di sini.",
     offTitle: "Tidak ada catatan untuk simpanan ini",
     offText:
       "Aplikasi menyimpan catatan untuk simpanan yang memiliki manajer Anda, pada versi permainan yang datanya lolos pemeriksaan aplikasi.",
@@ -3187,6 +3286,36 @@ export const id: Strings = withEnglish({
     link: "Yang baru",
     command: "Yang baru di versi ini",
     versions: {
+      "0.5.6": [
+        {
+          title: "Tidak Bisa Dipecat.",
+          text: "Buat manajermu sendiri tidak bisa dipecat: centang Tidak Bisa Dipecat di profilnya saat mengeditnya.",
+        },
+        {
+          title: "Gambar dari game.",
+          text: "Logo klub, wajah, bendera, dan logo kompetisi diambil dari game itu sendiri bila paket grafismu tidak memilikinya.",
+        },
+        {
+          title: "Perkuat untuk laga.",
+          text: "Pada hari sebuah tim bertanding, Perkuat untuk laga di tab Skuad menaikkan atribut semua pemain ke puncak, dan aplikasi mengembalikannya keesokan harinya.",
+        },
+        {
+          title: "CA yang disarankan.",
+          text: "Saat kamu mengedit pemain, CA yang cocok dengan atribut dan posisinya tampil di samping CA-nya, dan satu klik memasukkannya.",
+        },
+        {
+          title: "Tim nasional.",
+          text: "Profil tim nasional menampilkan detail negaranya, dan peringkat pemain mudanya serta pengaturan negaranya bisa diubah.",
+        },
+        {
+          title: "Hal baru lainnya.",
+          text: "Ganti nama staf, atur pemahaman taktik sebuah tim ke persentase berapa pun, pilih tema terang atau gelap, dan pakai aplikasi dalam bahasa Portugis Brasil. Pemanduan Bakat mengenal lima peran lagi, dan tab Perkembangan menambah catatan setiap pekan game selama aplikasi terbuka.",
+        },
+        {
+          title: "Perbaikan.",
+          text: "Uang klub bisa diubah lagi pada save yang dulu menolak setiap perubahan, pesan galat menyebut apa yang salah, dan kompetisi tanpa aturan skuad muncul di tab Kompetisi. Setelah game memuat sebuah save, Muat ulang data mencantumkan perubahan sebelumnya seperti perubahan dari sesi sebelumnya.",
+        },
+      ],
       "0.5.5": [
         {
           title: "FM 27.1.1.",
@@ -3194,11 +3323,11 @@ export const id: Strings = withEnglish({
         },
         {
           title: "Tab Kompetisi.",
-          text: "Lihat dan ubah aturan skuad setiap kompetisi, misalnya berapa pemain asing yang boleh didaftarkan sebuah skuad, untuk musim ini dan musim depan secara terpisah. Di Windows dan Mac dengan Apple silicon.",
+          text: "Lihat dan ubah aturan skuad setiap kompetisi, misalnya berapa pemain asing yang boleh didaftarkan sebuah skuad, untuk musim ini dan musim depan secara terpisah.",
         },
         {
           title: "Pinjaman.",
-          text: "Pilihan baru Pinjaman di dialog Transfer mengatur peminjaman untuk hari berikutnya di game, di dalam atau di luar jendela transfer. Kamu menentukan hari terakhirnya, bagian gaji yang dibayar klub lain, biaya bulanan, dan kalau mau, opsi beli. Di Windows dan Mac dengan Apple silicon.",
+          text: "Pilihan baru Pinjaman di dialog Transfer mengatur peminjaman untuk hari berikutnya di game, di dalam atau di luar jendela transfer. Kamu menentukan hari terakhirnya, bagian gaji yang dibayar klub lain, biaya bulanan, dan kalau mau, opsi beli.",
         },
         {
           title: "Resep.",
@@ -3240,7 +3369,7 @@ export const id: Strings = withEnglish({
         },
         {
           title: "Kesepakatan sponsor.",
-          text: "Keuangan sebuah klub menampilkan kesepakatan sponsornya, hanya untuk dibaca: berapa yang dibayar masing-masing per musim dan secara total, masa berlakunya, dan apa yang berubah jika terdegradasi. Sejauh ini di Game Pass 0.9.2524.0.",
+          text: "Keuangan sebuah klub menampilkan kesepakatan sponsornya, hanya untuk dibaca: berapa yang dibayar masing-masing per musim dan secara total, masa berlakunya, dan apa yang berubah jika terdegradasi.",
         },
         {
           title: "Perbaikan.",

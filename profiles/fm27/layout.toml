@@ -58,9 +58,10 @@ jadedness = 0x25A
 # Good 15). The byte at 0x1F1 (0..20) moves with it but is not what the game shows; it is
 # left alone.
 morale = 0x26C
-# u64, his traits (preferred moves): bit n is the n-th of FMRTE's list, read row by row (left, right). Read against
-# FMRTE for Messi (bits 7 10 16 17 19 20 49 51), Olise, Gvardiol, Kane and Güler (17 19 22 31 58) on the Game Pass
-# save. Bits 62 and 63 are not in FMRTE's list as shown; Kane has bit 62.
+# u64, his traits (preferred moves): bit n is the n-th of FMRTE's list, read row by row (left, right), up to bit 60.
+# Read against FMRTE for Messi (bits 7 10 16 17 19 20 49 51), Olise, Gvardiol, Kane and Güler (17 19 22 31 58) on the
+# Game Pass save. The list's last name, Plays Ball With Feet, is bit 63: the game showed it for Harry Wilson once bit
+# 63 was set (0.9.2562.0). It shows no trait for bits 61 and 62, which Harry Wilson (61) and Kane (62) have.
 traits = 0x348
 # Pointer to the player's injury record, null for a player who was never injured. The record
 # starts with the list (begin, end, capacity) of his current injuries; a player who has got
@@ -247,6 +248,12 @@ person_block_shifts = [0x0, 0x340]
 # on the Steam save for 2,548 of 25,776 (Emma Hayes, Sarina Wiegman, Jill Ellis), and not for the 846
 # men who work for women's clubs.
 gender = 0x119
+# u8 in the human manager's own block (0x100..0x440, the 0x340 bytes his shift puts before his
+# person block; no one else's object has them): bit 1 is the game's No Sacking ("Become
+# Unsackable"), set, the board never sacks him. On Game Pass 0.9.2562.0, making one of two human
+# managers unsackable set this byte from 0 to 2 and touched no other bit; the other manager's stayed
+# 0, and both held so four days on (see docs/recon/fm27-staff.md). macOS has it at the same place.
+unsackable = 0x3FC
 
 # u8, raw 0..100, shown as (raw + 2) / 5
 [staff.attributes]
@@ -372,14 +379,19 @@ player_person = 0x290
 # The tactic block the first entry of a selection's list points at (see docs/recon/fm27-tactics-and-value.md). Read
 # on the Steam save (15 August 2027) with Monza's tactic, against the game's tactics screen in three formations and
 # role sets: the eleven in-possession slots, then the eleven out-of-possession ones, in the selection's order, each
-# 0x48 bytes with the role's mask at +0x10. The game rewrites the block, or builds a new one, when the manager leaves
-# the tactics screen.
+# 0x48 bytes. The game rewrites the block, or builds a new one, when the manager leaves the tactics screen.
+#
+# A record starts 0x30 before the role's mask, with the place's position, as on macOS (see layout-macos.toml), and
+# `pairing` names for each in-possession slot the out-of-possession slot of the same place. Both were checked against
+# the tactics screen on Steam build 26797085 (a 4-2-3-1 and a 4-3-3, both phases); not on Game Pass or Epic.
 [tactic]
-in_possession = 0x148
-out_of_possession = 0x468
+in_possession = 0x118
+out_of_possession = 0x438
 slot_size = 0x48
-role = 0x10               # in a slot: the u64 role mask
+role = 0x40               # in a record: the u64 role mask
+position = 0x00           # in a record: the u32 mask of the place's position
 style = 0x100
+pairing = 0x79C
 
 # The tactics each human manager keeps for each of his teams, as on macOS (see layout-macos.toml and
 # tactical_areas.rs), which the game reads to tell how well the players know the tactic in use. The build profile's
@@ -573,14 +585,14 @@ youth_facilities = 0x12B
 youth_coaching = 0x12C
 youth_recruitment = 0x12D
 
-# Only clubs in the leagues being played have the full finance record; the others
-# use a smaller class, so readers check that these values look sane before use.
-# The full record is a db::CLUB_FINANCE (386 on the Game Pass save of 4 August 2027), the smaller one a
-# db::CLUB_FINANCE_BASE (33,790). Read with corporate facilities misplaced at 0x8B1 on Game Pass 0.9.2562.0, 10 of the
-# smaller records looked real, values read past their end; so a build without a profile reads only records of `class`.
+# Only clubs in the leagues being played have the full finance record; the others use a smaller class, which ends long
+# before these places. The full record is a db::CLUB_FINANCE (386 on the Game Pass save of 4 August 2027), the smaller
+# one a db::CLUB_FINANCE_BASE (33,790). Values read past the smaller one's end can look real (10 did with corporate
+# facilities misplaced at 0x8B1 on Game Pass 0.9.2562.0), so only records of `class`, found by its name, are read and
+# written, and only where these values look sane.
 [club_finance]
 balance = 0x0C            # i32 pounds
-transfer_budget = 0x7C4   # i32 pounds
+transfer_budget = 0x7C4   # i32 pounds, below zero for a club that spent more than its board gave
 total_wage_budget = 0x808 # i32 pounds per week
 wage_budget = 0x814       # i32 pounds per week, the spending wage budget
 ticket_price = 0x864      # f32 pounds, average match ticket
@@ -648,6 +660,53 @@ container_nation = 0x170      # pointer back to its nation
 nation_code = 0x28            # an FM string: "ITA"
 nation_men = 0x108            # 0x110 on the Mac
 nation_women = 0x110          # 0x118 on the Mac
+# The youth rating, as the pre-game editor shows it: San Marino 29, Poland 94, England 135, France 155 (their men's
+# containers), from 0 to 165 across all 502. The game keeps it twice, equal at every container of this new save (on a save
+# a year on, a few are a point apart: see edit.rs); the editor writes both, at men's and women's containers alike (England's
+# women 161, France's 160, Poland's 103, San Marino's 4). 8 bytes later on the Mac.
+youth_rating = 0x86A          # u16
+youth_rating_copy = 0x86C     # u16
+# A container's game importance and the federation's financial power and patience, as the pre-game editor shows them:
+# ENG men 1 / 18 / 8 and women 1 / 18 / 19, POL 2 / 12 / 8 and 1 / 12 / 15, SMR 2 / 4 / 20 and 4 / 1 / 0. The first two
+# have a second copy right after them, equal at all 251 containers of either kind on this save; the editor writes both.
+# Game importance is 0 at the defunct nations (USSR, Yugoslavia, GDR...), fa_patience at 86 men's and 218 women's
+# containers. 8 bytes later on the Mac, as the youth rating.
+game_importance = 0x87C       # u8, 1 to 4
+game_importance_copy = 0x87D  # u8
+fa_financial_power = 0x882    # u8, 0 to 20
+fa_financial_power_copy = 0x883  # u8
+fa_patience = 0x885           # u8, 0 to 20
+# Each container, men's or women's, points at a record of 0xB0 bytes of its own, which holds the attendance triple: ENG
+# men 80,000 / 50,000 / 100,000 and women 60,000 / 45,000 / 90,000, POL 50,000 / 25,000 / 55,000 and 7,000 / 2,000 /
+# 12,000, SMR 1,750 / 500 / 4,900 and 800 / 200 / 1,600. The editor takes the record only when its list at +0x00 reads
+# as the game's own (begin, end, capacity), or as three zeros where it holds nothing.
+container_record = 0xB0       # pointer to the record
+attendance = 0x68             # in the record: u32
+min_attendance = 0x6C         # in the record: u32
+max_attendance = 0x70         # in the record: u32
+# In the nation: its economic factor and state of development, as the pre-game editor shows them (ENG 19 / 1, POL
+# 16 / 1, SMR 12 / 1), which its men's and women's containers share. 8 bytes later on the Mac, as the nation's
+# pointers to its containers.
+economic_factor = 0x1F0       # u8, 0 to 20
+state_of_development = 0x1EC  # u8, 1 to 3
+
+# What a national team's profile shows of its nation and federation (#210, docs/recon/fm27-national-teams.md), read on
+# Steam build 26797085 (FM 27.1.1, a save of 26 October 2026, the game in English): Italy's federation founded in
+# 1898, in Europe, and the 24 members of staff of its men's senior, under-21, under-20 and under-19 teams, each with
+# his job in one of them, as on the Mac. The container, 8 bytes shorter than the Mac's, keeps the founding year 8 bytes
+# earlier; the nation keeps its continent 8 bytes earlier, as everything from its capital on.
+[national.details]
+founded = 0x868               # u16 in the container: Italy 1898, 0 at 50 of the 502 (0x870 on the Mac)
+medical_staff = 0x60          # in the container, where a club keeps its departments: Italy's men's, 2 physios
+coaching_staff = 0x78         # 16, of its senior, under-21 and under-20 teams; their 4 managers are not in any
+scouting_staff = 0x90         # 2
+continent = 0xF0              # pointer in the nation to its db::CONTINENT (0xF8 on the Mac)
+continent_name = 0x18         # an FM string there: "Europe", in the game's language
+# In a staff object, right after his contract (0x1A8): the record of his other contracts, whose slot 0x10 points at
+# his contract with one of a federation's teams, laid out as his contract with a club ([contract]): owner +0x08, the
+# team +0x10, his job +0x26 (Mauro Doimi, a physio at a club too: a db::BASIC_CONTRACT, physio, 12, of Italy's senior team).
+staff_contracts = 0x1B0
+national_contract = 0x10
 
 # The game's transfers, and a move agreed for a later day, which the game makes on that day as it makes its own: it
 # keeps the player's season with the club he leaves, opens one with the club he joins, writes the fee into the
@@ -840,3 +899,12 @@ rule_compare = 0x1E           # i8: -1 at most, 1 at least
 container_rules = 0x570       # in a men's container: the record its rule files make together
 container_files = 0x588       # the list of the records of the files themselves: (begin, end, capacity)
 kind_anchor = "all_foreign_players_in_squad"
+
+# The game's matches (see docs/recon/fm27-fixtures.md), as on the Mac (Steam build 26797085): read on Game Pass
+# 0.9.2562.0, 17,477 of them, national teams' first in memory. The app checks that the first matches it reads point at
+# two teams, a club's or a nation's, and tells a match day from nothing else.
+[fixture]
+class = "sicomps::FIXTURE"
+home = 0x08                   # pointer to the home team (db::TEAM)
+away = 0x10                   # pointer to the away team
+day = 0x4C                    # the day it is played on: [u16 day of the year, flags above its 9 bits][u16 year]

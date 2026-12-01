@@ -63,8 +63,9 @@ export function valueText(field: EditField | undefined, shown: number): string {
     case "flag":
       return shown === 0 ? editText.no : editText.yes;
     case "i32":
-      // FM stores a negative transfer budget when the board has not set one.
-      return field.key === "finance.transfer_budget" && shown < 0 ? profileText.notSet : formatAmount(shown);
+      // FM stores -1 when the board has not set a transfer budget, and less for a club that spent more than its board
+      // gave: that is an amount.
+      return field.key === "finance.transfer_budget" && shown === -1 ? profileText.notSet : formatAmount(shown);
     default:
       return field?.choices || field?.kind === "pointer" ? choiceLabel(field.key, shown) : formatNumber(shown);
   }
@@ -115,6 +116,10 @@ export interface InputState {
   status: "same" | "changed" | "invalid";
   /** The value the game showed when editing began, as shown. */
   was: number;
+  /** The value the game had when editing began, as stored: an attribute 0–100. */
+  stored: number;
+  /** What the field would hold after Apply, as stored: the value typed, or `stored`; null while it is invalid. */
+  next: number | null;
   /** Why it is invalid. */
   message: string | null;
 }
@@ -157,6 +162,8 @@ export function inputState(
     range,
     status: verdict.status === "invalid" || refusal !== undefined ? "invalid" : verdict.status,
     was,
+    stored,
+    next: verdict.status === "changed" ? verdict.edit.value : verdict.status === "same" ? stored : null,
     message: verdict.status === "invalid" ? invalidMessage(field, range) : (refusal ?? null),
   };
 }

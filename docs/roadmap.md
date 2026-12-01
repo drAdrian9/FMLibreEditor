@@ -100,8 +100,14 @@ before trusting them.
   when it was undone, and whether it is from an earlier session and in the game. That file is for people and
   spreadsheets: it is not the edit package below, which has to be read back.
 - [x] How a career's players develop: a record of every player's abilities, transfer value and attributes, added
-  to a file per career whenever the app reads the game and a week of the game's time has passed since the last
-  (only what changed; the lists already hold it, so the game is read no more for it). A player's profile has a
+  to a file per career every week of the game's time while the app is connected (only what changed): when it reads
+  the game, from the lists, and as the game moves on, from the players read again for it every week, which brings
+  the lists' abilities, values and attributes up to date too. At first a record was taken only when the app read
+  the game (connecting, Reload data), so a career played on with the app left open had one. Records more than a
+  year older than the last are thinned to about one every four weeks (what one left out holds counts from the next
+  kept), values that repeat are dropped (most of a whole record of an older save), a value takes 8 bytes in memory,
+  and a file whose reading leaves out at least a quarter of its values is written anew (beside it, then renamed). A
+  player's profile has a
   Development tab beside the profile itself: his abilities and value over time, a period to look back over, and the
   attributes that changed. Under his abilities a note says how far the current ability moved over the last year,
   the attributes that moved have an arrow, and a squad's table has the change before each current ability. No new
@@ -124,6 +130,11 @@ before trusting them.
   - club logos, flags and faces, in the lists and the profiles;
   - read from the packs' `config.xml` mappings in the FM27 graphics folder;
   - initials stand in where a pack has no picture.
+- [x] The game's own pictures where the packs have none (see `docs/recon/fm27-game-pictures.md`):
+  - club logos, photos of players, flags and competition logos, which FM27 ships for the leagues it has licences
+    for (900 logos and 16,049 photos in 27.1.1), found by the UIDs the editor already reads;
+  - read from the game's asset bundles when shown and kept in memory only: nothing is copied out of the game;
+  - set aside: kits, the look-alike faces of the other players and the badges of clubs without a licence.
 - [x] Player comparisons and saved filters:
   - up to four players side by side, with the best value of each row marked;
   - player filters and sort saved under a name.
@@ -222,6 +233,9 @@ before trusting them.
   managers: 27.0.0, 27.0.1 and Steam build 26577676 on the Mac (Apple silicon), Steam
   builds 26385295 and 26577676 and Game Pass 0.9.2435.0 on Windows. On the others the column stays empty and
   the button waits.
+- [x] Set tactics in the squad tab: the same familiarity at any percentage from 10 to 100, each player's record
+  and his history of training both written at it. It holds for some six weeks as Max tactics does; 100 is Max
+  tactics.
 - [x] Team at its best in the squad tab: Heal all, Inspire all, Refresh all, Max cohesion and Max tactics as one
   team action and one batch, undone with one Undo; attributes and bans stay. A step that cannot run (nobody
   injured, a lock, a build where Max tactics is off) is skipped and named, and the others still run (#227).
@@ -274,6 +288,17 @@ before trusting them.
 - [ ] Destroy for a rival's tactic: the editor reads no familiarity where no human picks the tactic, and the game
   shows it nowhere, so whether the record alone counts there is not known.
 - [ ] A freeze that holds a team at its worst: Freeze energy and sharpness only keeps them from going down.
+- [x] Boost for the match ([#270](https://github.com/tozmoz/FMLibreEditor/issues/270)): a box after the squad tab's
+  freezes gives every attribute of the team's players its best until the game's day changes, then puts each back as
+  it was, where the game holds it better: not as Undo does, which leaves a value the game changed. The app holds the
+  boost through the day and remembers it in `frozen.json` with the day and the values before: started again on that
+  day it holds it again, on a later day it puts it back as it connects, on an earlier one (an older save) it writes
+  nothing, and a save made during the boost and loaded on its day brings it back. A value the user writes himself is
+  his, until the undo of his change writes the best back. No record of the career is taken while a boost holds. The
+  box can be ticked only on a day the team plays a match: the editor reads the game's matches (`sicomps::FIXTURE`,
+  found by its class, see [the recon](recon/fm27-fixtures.md)), and on another day the box waits and says when the
+  team plays next. Placed on Windows as on the Mac, where they were read; the app checks the first matches it reads
+  point at teams.
 
 ## Phase 7: what FMRTE, FM Live Editor and FM27€0 users reach for (in progress)
 
@@ -359,8 +384,8 @@ changes many at once, and undo.
 - Wave 2, new memory research:
   - [x] Traits (preferred moves): a `u64` bitmask at player `+0x348`, bit n the n-th of FMRTE's list read row by
     row; checked against Messi, Olise, Gvardiol, Kane and Güler. The profile lists them and edits each as a checkbox;
-    the mass edit has them as a group. 62 are named; bits 62 and 63 by number. On the Mac at `+0x308`, where Messi
-    reads the same bits.
+    the mass edit has them as a group. 62 are named, Plays Ball With Feet as bit 63 (seen in the game); bits 61 and
+    62, which the game shows no trait for, go by number. On the Mac at `+0x308`, where Messi reads the same bits.
   - [x] Prevent retirement. The game's retirement manager (`RETIREMENT_MANAGER`, from a static each build profile
     places) lists the retirements it has planned twice: pointers to 24-byte entries (the person's id, which a player
     keeps at `+0x290`, and the date he retires at `+0x0C`) and an index of them by person id. The profile shows the
