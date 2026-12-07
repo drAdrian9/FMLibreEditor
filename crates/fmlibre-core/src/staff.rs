@@ -59,7 +59,7 @@ pub fn job_name(code: u8) -> Option<&'static str> {
         4 => "Chairperson",
         6 => "Director",
         // Deco (Barcelona), Julian Ward (Liverpool), Luís Campos (Paris Saint-Germain), as the game names their job.
-        10 => "Director of Football",
+        10 => "General Manager",
         // Giuseppe Marotta (Inter) and Florentino Pérez (Real Madrid).
         70 => "President",
         // John Henry (Liverpool), Al Waleed bin Talal (Al Hilal).
@@ -399,7 +399,7 @@ mod tests {
         assert_eq!(job_name(1), Some("Player"));
         assert_eq!(job_name(3), Some("Coach"));
         assert_eq!(job_name(7), Some("Director"));
-        assert_eq!(job_name(10), Some("Director of Football"));
+        assert_eq!(job_name(10), Some("General Manager"));
         assert_eq!(job_name(38), Some("Chief Doctor"));
         assert_eq!(job_name(46), Some("Doctor"));
         assert_eq!(job_name(62), Some("Head Performance Analyst"));

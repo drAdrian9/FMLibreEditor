@@ -549,7 +549,7 @@ export const id: Strings = withEnglish({
     2: "Pelatih",
     4: "Ketua Dewan",
     6: "Direktur",
-    10: "Direktur Sepak Bola",
+    10: "General Manager",
     12: "Fisioterapis",
     14: "Pemandu Bakat",
     16: "Manajer",

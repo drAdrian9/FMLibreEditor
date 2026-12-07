@@ -476,7 +476,7 @@ export const en = {
     2: "Coach",
     4: "Chairperson",
     6: "Director",
-    10: "Director of Football",
+    10: "General Manager",
     12: "Physio",
     14: "Scout",
     16: "Manager",
