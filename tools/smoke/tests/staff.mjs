@@ -1,4 +1,4 @@
-// Moving a member of staff to a club whose department is full, as most are once a save is loaded: the app grows the
+// A member of staff kept from retiring, and undone. Moving a member of staff to a club whose department is full, as most are once a save is loaded: the app grows the
 // department's list, the probe reads him at the new club, and the undo puts him back. A new job in another department
 // of his club, the same way. Then the jobs the editor gives since issue #120: a doctor (whose contract the game keeps
 // as a basic one, with no dates) moved, a coach moved as a head performance analyst, a director of football moved to a
@@ -37,9 +37,39 @@ async function witness(app, jobs, human, limit = 400) {
   return staff.find((m) => !m.isHuman && m.clubUid != null && !human.includes(m.clubUid) && jobs.includes(m.job));
 }
 
+/**
+ * Keeping a member of staff from retiring (#320): the game plans staff retirements in the lists it plans players' in.
+ * The first member of staff the probe lists as planned to retire, whose profile says the same day, is kept working
+ * through the app's command; the probe then reads no plan for him, and the undo puts his plan back.
+ */
+async function retirement(app, report, probe) {
+  const planned = probe.run(["retirements"]).split(/\r?\n/)
+    .map((line) => line.match(/^\s+(\d{4}-\d{2}-\d{2})\s+\S+\s+.*\(staff (\d+), (?!no club)/))
+    .filter(Boolean)
+    .map(([, day, id]) => ({ day, id: Number(id) }));
+  if (planned.length === 0) {
+    report.skip("keeps a member of staff from retiring", "the game plans no retirement of a member of staff with a club");
+    return;
+  }
+  const { day, id } = planned[0];
+  const details = await app.must("staff_details", { uid: id });
+  const shown = details.retires && `${details.retires.year}-${String(details.retires.month).padStart(2, "0")}-${String(details.retires.day).padStart(2, "0")}`;
+  report.check(`${details.name}'s profile shows the day the game plans him to retire on`, details.retirementKnown && shown === day,
+    `${shown} (probe ${day})`);
+  const kept = await app.must("keep_working", { uid: id });
+  const after = probe.run(["staff-retirement", id]);
+  report.check("Prevent retirement takes his plan out", /retires not planned/.test(after), after.trim());
+  report.check("and is logged as a change of his retirement", kept.entity === "staff" && kept.field === "retirement", JSON.stringify(kept));
+  await app.must("undo_change", { id: kept.id });
+  const undone = probe.run(["staff-retirement", id]);
+  report.check("Undo puts his plan back", undone.includes(`retires ${day}`), undone.trim());
+}
+
 export async function run({ app, report, probe }) {
+  await retirement(app, report, probe);
   const human = await humanClubs(app);
   const clubs = await topClubs(app, 10);
+  await youthManager(app, report, probe, human);
   const coach = await witness(app, COACHING, human, 200);
   if (!coach) {
     report.skip("moves a coach to a club with a full department", "no coach at a club no human manages among the best staff");
@@ -87,6 +117,62 @@ export async function run({ app, report, probe }) {
   await director(app, report, probe, human, clubs);
   await signing(app, report, probe, clubs);
   await manager(app, report, probe, human, clubs, jobs);
+}
+
+/** The team manager slots from the probe, by team index and kind. */
+function probedTeamManagers(probe, uid) {
+  const out = probe.run(["teams", uid]);
+  return [...out.matchAll(/ team (\d+) \(kind (\d+), [^\r\n]*\r?\n +manager +([^\r\n]+)/g)]
+    .map(([, index, kind, manager]) => ({ index: Number(index), kind: Number(kind), manager: manager.trim() }));
+}
+
+/** Give a senior coach a youth manager's job and read both the contract and the team's place back. */
+async function youthManager(app, report, probe, human) {
+  const label = "gives a coach a youth manager's job";
+  const jobs = await app.must("staff_jobs");
+  if (!jobs.includes(MANAGER)) {
+    report.skip(label, "the layout has no manager's place");
+    return;
+  }
+  const rows = (await app.must("search_staff", { query: "", limit: 200, filter: { job: COACH } })).rows;
+  const youthKinds = [9, 10, 11, 12, 18];
+  const tried = new Set();
+  for (const member of rows) {
+    if (member.job !== COACH || member.isHuman || member.clubUid === null ||
+        human.includes(member.clubUid) || tried.has(member.clubUid)) continue;
+    const details = await app.must("staff_details", { uid: member.uid });
+    if (details.contract?.team?.index !== 0 || !details.clubTeams.some(({ kind }) => youthKinds.includes(kind))) continue;
+    tried.add(member.clubUid);
+    const youth = probedTeamManagers(probe, member.clubUid)
+      .find(({ kind, manager }) => youthKinds.includes(kind) && manager === "no one");
+    if (!youth) continue;
+
+    const read = () => probe.run(["staff-member", member.uid]).match(/^ +contract(?: team)? +[^\r\n]+/gm) ?? [];
+    const before = read();
+    const change = await app.invoke("change_staff_job", { uid: member.uid, job: MANAGER, team: youth.index });
+    report.check(label, change.ok, change.ok ? member.name : change.error.code);
+    if (!change.ok) return;
+    const manager = () => probedTeamManagers(probe, member.clubUid).find(({ index }) => index === youth.index)?.manager;
+    try {
+      const after = read();
+      report.check(
+        "the probe reads the new job and team on the same contract",
+        after[0]?.trim() === before[0]?.trim().replace(/^contract +(?:Coach|job 2),/, "contract       Manager,") &&
+          after[1]?.trim() === `contract team  ${youth.index} (kind ${youth.kind})`,
+        after.join("; "),
+      );
+      const held = manager();
+      report.check("the probe reads him in the youth team's manager slot", held === String(member.uid), held);
+    } finally {
+      await app.must("undo_change", { id: change.value.id });
+    }
+    report.check(
+      "undo restores his contract and empties the youth manager's slot",
+      JSON.stringify(read()) === JSON.stringify(before) && manager() === "no one",
+    );
+    return;
+  }
+  report.skip(label, "no senior coach at a club with a vacant youth manager's place among the best coaches");
 }
 
 /** A doctor, whose contract the game keeps as a basic one, moved and back. */

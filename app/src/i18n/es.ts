@@ -232,6 +232,9 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (es.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "Las reglas de sustitución no están disponibles.",
+  "subs.notOffered": () => "No se puede seleccionar esta regla de sustitución.",
+  "subs.noSettings": () => "Ninguna fase iniciada de esta competición tiene reglas de sustitución.",
   "team.nobodyInjured": () => "Nadie en este equipo está lesionado.",
   "team.noCohesion": () =>
     "El editor no puede leer la cohesión de este equipo: esta versión del juego no se ha comprobado, o ninguno de " +
@@ -306,6 +309,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "El editor no puede leer la fecha del juego, que es cuando empieza el nuevo contrato.",
   "loan.end": (p) => `La cesión debe acabar después de su llegada y no más tarde que su contrato: entre el ${dayText(p.earliest)} y el ${dayText(p.latest)}.`,
   "loan.noModel": () => "El juego no tiene una cesión propia en curso en la que basar esta. Inténtalo de nuevo tras un día de juego.",
+  "move.sellOn": () => "Introduce un porcentaje del 1 al 50.",
+  "move.sellOnLayout": () => "Esta versión del juego no admite un porcentaje de la próxima venta.",
+  "move.profitShare": () => "Introduce un porcentaje de beneficio del 1 al 50.",
+  "move.profitShareLayout": () => "Esta versión del juego no admite un porcentaje del beneficio de la reventa.",
+  "move.bothShares": () => "El juego paga un solo porcentaje de la próxima venta: indica el de la venta o el de los beneficios, no ambos.",
   "move.outOfRange": (p) => `${p.value} no es un valor válido para ${field(p.field)}: admite de ${p.min} a ${p.max}.`,
   "move.changed": () => `El juego ha cambiado esa memoria desde entonces; ${reload}.`,
   "move.notApplied": () => "Se escribió en la memoria, pero al releerla dio otra cosa.",
@@ -345,8 +353,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `El club ya tiene director de fútbol: ${p.name ?? "otra persona"}. Dale a este miembro del personal otro puesto ` +
     `allí, o mueve antes a ${p.name ?? "esa persona"}.`,
+  "staff.team": () => "Elige un equipo de este club.",
+  "staff.teamJob": () => "Este puesto solo está disponible en el primer equipo.",
   "staff.managerTaken": (p) =>
-    `El club ya tiene mánager: ${p.name ?? "otra persona"}. Dale a este miembro del personal otro puesto allí, o ` +
+    `El equipo ya tiene mánager: ${p.name ?? "otra persona"}. Dale a este miembro del personal otro puesto allí, o ` +
     `mueve antes a ${p.name ?? "esa persona"}.`,
   "staff.yourClub": () =>
     "Este club lo diriges tú. Dale a este miembro del personal otro puesto allí: FMLibreEditor nunca ocupa tu lugar.",
@@ -526,6 +536,49 @@ export const es: Strings = {
     controversy: "Controversia",
   },
 
+  personalityTypes: {
+    modelCitizen: "Ciudadano ejemplar",
+    perfectionist: "Perfeccionista",
+    temperamental: "Temperamental",
+    bornLeader: "Líder nato",
+    charismaticLeader: "Líder carismático",
+    leader: "Líder",
+    modelProfessional: "Profesional ejemplar",
+    professional: "Profesional",
+    slack: "Flojo",
+    casual: "Relajado",
+    driven: "Motivado",
+    mercenary: "Sin escrúpulos",
+    fickle: "Caprichoso",
+    veryAmbitious: "Muy ambicioso",
+    ambitious: "Ambicioso",
+    determined: "Decidido",
+    unambitious: "Poco ambicioso",
+    unsporting: "Poco deportivo",
+    realist: "Realista",
+    honest: "Honrado",
+    sporting: "Deportivo",
+    easilyDiscouraged: "Se desanima con facilidad",
+    lowDetermination: "Baja determinación",
+    devoted: "Devoto",
+    veryLoyal: "Muy leal",
+    loyal: "Leal",
+    spineless: "Sin espíritu",
+    lowSelfBelief: "Baja autoestima",
+    ironWilled: "Voluntad de hierro",
+    resilient: "Resistente",
+    lightHearted: "Alegre",
+    spirited: "Enérgico",
+    resolute: "Resuelto",
+    jovial: "Jovial",
+    fairlyDetermined: "Bastante decidido",
+    fairlyProfessional: "Bastante profesional",
+    fairlyAmbitious: "Bastante ambicioso",
+    fairlyLoyal: "Bastante leal",
+    fairlySporting: "Bastante deportivo",
+    balanced: "Equilibrado",
+  },
+
   positions: {
     gk: "GK",
     sw: "SW",
@@ -668,7 +721,7 @@ export const es: Strings = {
     state_of_development: "Estado de desarrollo",
     "finance.balance": "Saldo",
     "finance.transfer_budget": "Presupuesto de fichajes",
-    "finance.wage_budget": "Presupuesto salarial",
+    "finance.wage_budget": "Presupuesto salarial (gasto)",
     "finance.total_wage_budget": "Presupuesto salarial total",
     "stadium.capacity": "Aforo del estadio",
     "stadium.name": "Nombre del estadio",
@@ -716,6 +769,7 @@ export const es: Strings = {
     hidden: "Ocultos",
     feet: "Pies",
     personality: "Personalidad",
+    personalityType: "La personalidad que el juego da a estos valores",
     raw: (raw, scale = 100) => `valor interno ${raw} / ${scale}`,
     lowerIsBetter: "cuanto más bajo, mejor",
     age: (age) => `${age} años`,
@@ -774,6 +828,7 @@ export const es: Strings = {
     noRetirement: "El juego no ha previsto su retirada",
     keepPlaying: "Evitar la retirada",
     keepingPlaying: "Evitando…",
+    keepWorkingTitle: "Cancela su retirada prevista. El juego puede programar otra más adelante.",
     keepPlayingTitle:
       "Cancela su retirada prevista y le da la característica «Jugará al fútbol tanto tiempo como pueda»",
 
@@ -864,6 +919,7 @@ export const es: Strings = {
       days === 1 ? "vence 1 día después de la firma" : `vence ${format(days)} días después de la firma`,
     clauseProfitShare: (percent, amount) => `${percent} del beneficio por encima de ${amount}`,
     clauseWage: (amount) => `${amount} a la semana`,
+    saleShareTitle: (club) => `Para ${club} en su próximo traspaso`,
     moraleTitle:
       "La felicidad general en el juego: satisfecho con 10, algo feliz con 11, extremadamente feliz con 15 y 20",
     jadednessTitle:
@@ -918,6 +974,7 @@ export const es: Strings = {
     job: "Puesto",
     changeJob: "Cambiar de puesto",
     changeJobTitle: "Dar a este miembro del personal otro puesto en su club en el juego",
+    staffTeam: "Equipo",
     newJob: "Nuevo puesto",
     applyJob: "Aplicar",
     cancelJob: "Cancelar",
@@ -961,6 +1018,7 @@ export const es: Strings = {
       born: "Nacimiento",
       currentAbility: "HA",
       potentialAbility: "HP",
+      value: "Valor",
       uid: "UID",
     },
     sortBy: (by) => `Ordenar por ${by}`,
@@ -972,7 +1030,9 @@ export const es: Strings = {
       nation: "país",
       club: "club",
       contractExpires: "fin de contrato",
+      value: "valor",
     },
+    notForSale: "No está en venta",
     filters: {
       excludeNation: "Excluir país",
       quick: {
@@ -985,6 +1045,8 @@ export const es: Strings = {
       },
       toggle: "Filtros",
       toggleActive: (count) => (count === 1 ? "Filtros, 1 activo" : `Filtros, ${count} activos`),
+      nationSecondary: "Coincidir también la nacionalidad secundaria",
+      nationSecondaryActive: "Nacionalidad secundaria incluida",
       clear: "Borrar",
       any: "Cualquiera",
       position: "Posición",
@@ -1012,6 +1074,8 @@ export const es: Strings = {
       minCurrentAbilityTitle: "Habilidad actual mínima",
       minPotentialAbility: "HP mín.",
       minPotentialAbilityTitle: "Habilidad potencial mínima",
+      minValue: "Valor mínimo",
+      maxValue: "Valor máximo",
       abilityPlaceholder: "1–200",
       nation: "País",
       club: "Club",
@@ -1019,6 +1083,10 @@ export const es: Strings = {
       contractEndsBy: "Contrato hasta",
       transferListedOnly: "Solo transferibles",
       loanListedOnly: "Solo cedibles",
+      newgens: "Jugadores generados",
+      newgensTitle: "Jugadores que creó el propio juego",
+      newgensOnly: "Solo ellos",
+      newgensExcluded: "Excluidos",
       attributes: {
         heading: "Atributos",
         attribute: "Atributo",
@@ -1043,6 +1111,11 @@ export const es: Strings = {
         full: (max) =>
           `Se pueden guardar hasta ${max} filtros. Elimina uno antes, o usa el nombre de un filtro guardado para ` +
           "reemplazarlo.",
+        readyGroup: "Predefinidos",
+        savedGroup: "Guardados",
+      },
+      ready: {
+        wonderkids: "Promesas",
       },
     },
   },
@@ -1127,6 +1200,9 @@ export const es: Strings = {
     noFinances: "FM solo guarda las finanzas de los clubes de las ligas en juego.",
     freeze: "Congelar el dinero",
     freezeNote: "El saldo no baja mientras la aplicación esté abierta y conectada; los ingresos siguen contando",
+    sellOnClauses: "Cláusulas de próxima venta",
+    sellOnOwed: "Para el club",
+    sellOnCarried: "Para otros clubes",
 
     // Estadio
     stadium: "Estadio",
@@ -1161,6 +1237,59 @@ export const es: Strings = {
     info: "Datos del club",
     seasonTickets: "Abonos de temporada",
     socialMedia: "Seguidores en redes sociales",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "Cuántos van a sus partidos; el juego los mantiene entre el mínimo y el máximo.",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "Rivalidades",
+    rivalFierce: "Acérrima",
+    rivalOther: "Otra",
+    rivalsTitle: "Intensidad de la rivalidad, de 1 a 100; el juego lista desde 50.",
+    rivalHiddenTitle: "El juego no lista esta rivalidad.",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "Ingresos y gastos",
+    periodsLabel: "Periodo",
+    periods: { thisMonth: "Mes actual", lastMonth: "Mes pasado", thisSeason: "Esta temporada", lastSeason: "Temporada pasada" },
+    income: "Ingresos",
+    expenditure: "Gastos",
+    total: "Total",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "Otros conceptos",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "Ingresos de taquilla",
+      season_tickets: "Abonos de temporada",
+      tv_revenue: "Ingresos por TV",
+      merchandising: "Merchandising",
+      players_sold: "Jugadores transferidos",
+      prize_money: "Premios en metálico",
+      interest: "Intereses",
+      sponsorship: "Patrocinios",
+      match_day_income: "Ingresos del día de partido",
+      corporate_facilities: "Ingresos de instalaciones corporativas",
+      grants: "Subvenciones",
+      solidarity_payments: "Pagos solidarios",
+      loan_income: "Ingreso por cesión",
+      other_income: "Otros",
+      player_wages: "Sueldos de jugadores",
+      staff_wages: "Sueldos de empleados",
+      bonuses: "Primas",
+      loyalty_bonuses: "Bonificaciones por lealtad",
+      transfer_expenditure: "Gasto en fichajes",
+      tax: "Impuestos",
+      ground_maintenance: "Mantenimiento del estadio",
+      match_day_expenses: "Gastos del día de partido",
+      director_emoluments: "Emolumentos de directivos",
+      non_football_costs: "Costes no futbolísticos",
+      agent_fees: "Honorarios de representantes e intermediarios",
+      youth_setup: "Estructura juvenil",
+      scouting_costs: "Costes de ojeo",
+      travel_costs: "Gastos de viaje",
+      insurance: "Seguros",
+      loan_fees: "Primas de cesión",
+      other_expenditure: "Otros",
+    },
   },
 
   clubStaff: {
@@ -1172,6 +1301,7 @@ export const es: Strings = {
     },
 
     actionsLabel: "Acciones sobre todo el personal",
+    massEditTitle: "Cambiar valores de todo el personal, con una vista previa antes",
     releaseAll: (count) => (count === 0 ? "Rescindir a todo el personal" : `Rescindir a todo el personal (${format(count)})`),
     releaseAllTitle: "Rescindir a todo el personal del club, salvo a ti y a la directiva; pregunta antes",
     releaseNone: "No se puede rescindir a nadie del personal de este club",
@@ -1182,6 +1312,7 @@ export const es: Strings = {
     undoTitle: "Devolver al club a los empleados rescindidos, con sus contratos",
 
     tableLabel: "Personal del club",
+    openProfile: "Abrir el perfil",
     staysColumn: "Se queda",
     stays: {
       you: "Tú",
@@ -1346,6 +1477,8 @@ export const es: Strings = {
       nation: "País",
       founded: "Federación fundada en",
       continent: "Continente",
+      ranking: "Ranking mundial",
+      rankingValue: (rank: number, points: string) => `${rank}.º · ${points} pts`,
       staff: (count) => `Personal de la federación (${format(count)})`,
       noStaff: "No se encontró personal de la federación.",
       job: "Puesto en la selección",
@@ -1418,6 +1551,13 @@ export const es: Strings = {
   },
 
   competitions: {
+    substitutes: "Suplentes",
+    substitutesNote: "Se aplica desde ahora a los partidos de liga. La fase de la próxima temporada se configura con los archivos del juego.",
+    substitutesUnavailable: "Las reglas de sustitución no están disponibles.",
+    substitutesMixed: "Las fases tienen reglas distintas.",
+    substitutesCounts: (n: string, u: string) => `${n} en el banquillo, ${u} cambios`,
+    substitutesWindows: (w: string) => `, en ${w} ventanas`,
+    substitutesExtraTime: (e: string) => `, ${e} más en la prórroga`,
     nav: "Competiciones",
     search: "Buscar competiciones por nombre, país o UID",
     summary: (total, shown) =>
@@ -1599,6 +1739,7 @@ export const es: Strings = {
       stadiums: (names) => `Nombres de estadio: ${names}`,
       boosted: (names) => `Potenciados para el partido: ${names}`,
       putBack: (names) => `Fin de la potenciación: ${names}`,
+      development: (names) => `Ritmo de progresión: ${names}`,
       putBackTitle: "Atributos de vuelta a como eran",
       more: (count) => `y ${format(count)} más`,
       waiting: (count) =>
@@ -2178,6 +2319,8 @@ export const es: Strings = {
         ? `El ${nouns[entity].one} que muestra ahora la lista (búsqueda y filtros)`
         : `Los ${entityCount(entity, total)} que muestra ahora la lista (búsqueda y filtros)`,
     scopeAll: (shown) => `Son todas las coincidencias, no solo las ${format(shown)} primeras filas en pantalla.`,
+    scopeClub: (entity, total, club) =>
+      total === 1 ? `El ${nouns[entity].one} del club ${club}` : `Los ${entityCount(entity, total)} del club ${club}`,
     scopeNone: (entity) =>
       `Ningún ${nouns[entity].one} coincide con la búsqueda y los filtros, así que no hay nada que cambiar.`,
     scopeTooMany: (entity, total, limit) =>
@@ -2336,6 +2479,15 @@ export const es: Strings = {
       "Mover ahora lo mueve al instante.",
     arrangeChecking: "Comprobando el traspaso… la primera vez, encontrar los traspasos del juego tarda unos segundos.",
     movesOn: (date) => `El juego hace el movimiento el ${date}`,
+    sellOn: "Porcentaje de la próxima venta",
+    sellOnTip: "El club vendedor recibe esta parte del importe cuando se vuelve a vender al jugador.",
+    sellOnSummary: (percent: number) => `${percent} % de la próxima venta`,
+    sellOnInvalid: "Introduce un porcentaje del 1 al 50.",
+    profitShare: "Porcentaje de los beneficios del próximo traspaso",
+    profitShareTip: "El club vendedor recibe esta parte de la diferencia si el próximo traspaso supera el precio actual.",
+    profitShareSummary: (percent: number) => `${percent} % del beneficio del próximo traspaso`,
+    profitShareInvalid: "Introduce un porcentaje de beneficio del 1 al 50.",
+    oneShare: "El juego paga solo uno de los dos porcentajes: vacía el otro para usar este.",
     arrangeFee: (amount) => `Precio ${amount}, que paga el juego ese día`,
     arrangeContract: (wage, expires) => `Contrato: ${wage} a la semana hasta el ${expires}`,
     arrangeDoes: [
@@ -2355,6 +2507,8 @@ export const es: Strings = {
     loanWage: (money: string, share: number) => `El club paga ${money} a la semana (${format(share)} % de su salario)`,
     loanMonthlyFee: (money: string) => `Cuota mensual ${money}`,
     loanOption: (money: string) => `Opción de compra por ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `Dejó ${club} el ${date}. Si jugó allí esta temporada, el juego puede anular en un mercado una cesión a un tercer club; una vuelta a ${club} sí sale.`,
     loanDoes: [
       "Acordada ahora: el juego hace la cesión cuando llega a su próximo día",
       "Su historial recoge la cesión, y vuelve a su club el día siguiente al último",
@@ -3652,6 +3806,20 @@ export const es: Strings = {
       ocf: "Delantero centro de enlace",
       gk: "Portero",
       wm: "Centrocampista de banda",
+      tf: "Delantero objetivo",
+      fn: "Falso nueve",
+      ss: "Segundo delantero",
+      fr: "Rol libre",
+      mp: "Centrocampista organizador",
+      twm: "Centrocampista de banda marcador",
+      wowm: "Centrocampista de banda interior",
+      wccm: "Mediocampista de despliegue",
+      sdm: "Mediocentro de contención",
+      socf: "Delantero centro buscaespacios",
+      tam: "Mediapunta itinerante",
+      prwb: "Carrilero presionante",
+      swcb: "Central lateral contundente",
+      cwcb: "Central lateral de cobertura",
     },
     reasons: {
       listed: () => "En la lista de traspasos",
@@ -3704,7 +3872,7 @@ export const es: Strings = {
       longCareer:
         "Sin retirada prevista, contrato de al menos tres años más, recuperación física a 20, profesionalidad a 18 " +
         "como mínimo.",
-      richClub: "Saldo, presupuesto de fichajes y presupuestos salariales al nivel de los clubes más ricos.",
+      richClub: "Saldo, presupuesto de fichajes y presupuesto salarial al nivel de los clubes más ricos.",
       topFacilities: "Las cinco instalaciones a 20.",
     },
     tooOld: (oldest: number) => `Para jugadores de ${oldest} años o menos`,
@@ -3753,6 +3921,27 @@ export const es: Strings = {
     offTitle: "No hay registros para esta partida",
     offText:
       "La aplicación guarda registros en las partidas en las que controlas a un entrenador y en las versiones del juego cuyos datos superan sus comprobaciones.",
+  },
+
+  /** Development speed (see en.ts). */
+  development: {
+    label: "Ritmo de progresión",
+    normal: "Normal",
+    times: (speed) => `×${speed}`,
+    mixed: "Mixto",
+    title: "Cada subida de habilidad actual que da el juego cuenta tantas veces, hasta HP, con la app abierta",
+    info: {
+      label: "¿Cómo funciona el ritmo de progresión?",
+      note:
+        "Cuando el juego sube la habilidad actual de un jugador, la app multiplica la subida por el ritmo, hasta su " +
+        "potencial. El juego la reparte entre sus atributos en su siguiente paso de progresión, cada mes más o menos. " +
+        "Funciona con la app abierta y conectada, y se recuerda para esta partida.",
+    },
+    set: (count, speed) => `Ritmo de progresión ×${speed} para ${entityCount("player", count)}`,
+    normalAgain: (count) => `Progresión normal para ${entityCount("player", count)}`,
+    tagTitle: (speed) => `Progresa ${speed} veces más rápido con la app abierta`,
+    nationLabel: "Ritmo de progresión de sus jugadores",
+    nationTitle: (count) => `Abarca a ${entityCount("player", count)} de la nación en el juego, juegue donde juegue`,
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3822,6 +4011,40 @@ export const es: Strings = {
     link: "Novedades",
     command: "Novedades de esta versión",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0.",
+          text: "La actualización del 9 de diciembre se reconoce en Game Pass, Steam y Mac, y todo funciona en ella como antes.",
+        },
+        {
+          title: "Ritmo de progresión.",
+          text: "Elige ×2, ×3, ×5 o ×10 para un jugador en su pestaña Progresión, para un equipo en su pestaña Plantilla o para los jugadores de un país en el perfil de su selección: mientras la aplicación está abierta, cada subida de su habilidad cuenta esas veces.",
+        },
+        {
+          title: "Cláusulas de próxima venta.",
+          text: "El contrato de un jugador muestra los porcentajes de su próxima venta que se deben a otros clubes, y las finanzas de un club, los que se le deben y los que llevan sus jugadores. Al preparar un traspaso, puedes dar al club vendedor un porcentaje de la próxima venta o de sus beneficios.",
+        },
+        {
+          title: "Datos del club.",
+          text: "El perfil de un club muestra su asistencia, que puedes cambiar, sus rivalidades y sus ingresos y gastos partida por partida.",
+        },
+        {
+          title: "Personal.",
+          text: "Evita la retirada que el juego planea para un miembro del personal, dale un puesto en uno de los equipos juveniles de su club o cambia su fecha de nacimiento. Los nombres de la pestaña Personal de un club abren su perfil, y la edición masiva de allí abarca a todo el personal.",
+        },
+        {
+          title: "Lista de jugadores.",
+          text: "Un filtro listo de Promesas, un filtro de jugadores generados, el valor como columna para ordenar y filtrar, y un filtro de país que también busca la segunda nacionalidad. El perfil de un jugador muestra la personalidad que le da el juego.",
+        },
+        {
+          title: "Otras novedades.",
+          text: "Cambia la regla de suplentes de una liga en la pestaña Competiciones, consulta el ranking mundial y los capitanes de las selecciones y usa la aplicación en portugués de Portugal. Ojeo conoce todos los roles de la pantalla de tácticas.",
+        },
+        {
+          title: "Correcciones.",
+          text: "El margen salarial de Ojeo es el presupuesto salarial que le queda al club en el juego, sus valoraciones usan el separador decimal de tu idioma, y el diálogo de traspaso avisa cuando una cesión llevaría a un jugador a su tercer club de la temporada, que el juego anula.",
+        },
+      ],
       "0.5.6": [
         {
           title: "No destituible.",

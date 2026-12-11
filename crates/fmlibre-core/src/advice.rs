@@ -1178,6 +1178,8 @@ mod tests {
             attributes: Vec::new(),
             transfer_listed: false,
             loan_listed: false,
+            secondary_nations: Vec::new(),
+            made_by_game: None,
             woman: Some(false),
             reputation: 0,
             wage: None,

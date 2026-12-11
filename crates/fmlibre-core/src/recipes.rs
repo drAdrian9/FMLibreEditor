@@ -158,7 +158,9 @@ pub const RECIPES: &[Recipe] = &[
             one("personality.professionalism", Change::AtLeast(18)),
         ],
     },
-    // Money for anything: the balance, the transfer budget and both wage budgets (pounds, a week for the wages).
+    // Money for anything: the balance, the transfer budget and the wage budget (pounds, a week for the wages). Not
+    // `finance.wage_budget`, what the club's wages come to now: the game takes it from the wage budget, so raising it
+    // too would leave no room.
     Recipe {
         key: "richClub",
         entity: Entity::Club,
@@ -166,7 +168,6 @@ pub const RECIPES: &[Recipe] = &[
         steps: &[
             one("finance.balance", Change::AtLeast(500_000_000)),
             one("finance.transfer_budget", Change::AtLeast(200_000_000)),
-            one("finance.wage_budget", Change::AtLeast(6_000_000)),
             one("finance.total_wage_budget", Change::AtLeast(6_000_000)),
         ],
     },

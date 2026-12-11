@@ -143,6 +143,9 @@ const STAFF_DEPARTMENTS: Partial<Record<string, string>> = {
 };
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "Правила замен недоступны.",
+  "subs.notOffered": () => "Это правило замен недоступно для выбора.",
+  "subs.noSettings": () => "У турнира нет начавшихся этапов с настройками замен.",
   "team.nobodyInjured": () => "В этой команде никто не травмирован.",
   "team.noCohesion": () =>
     "Редактор не может прочитать сыгранность этой команды: эта версия игры не проверена для этого или ни у одного из " +
@@ -212,6 +215,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "Редактор не может прочитать игровую дату, с которой начинается новый контракт.",
   "loan.end": (p) => `Аренда должна закончиться после перехода игрока и не позже его контракта: от ${dayText(p.earliest)} до ${dayText(p.latest)}.`,
   "loan.noModel": () => "У игры нет собственной аренды в процессе, по образцу которой можно оформить эту. Повторите через игровой день.",
+  "move.sellOn": () => "Введите процент от 1 до 50.",
+  "move.sellOnLayout": () => "Эта версия игры не поддерживает процент от следующей продажи.",
+  "move.profitShare": () => "Введите процент от прибыли от 1 до 50.",
+  "move.profitShareLayout": () => "Эта версия игры не поддерживает долю прибыли со следующей продажи.",
+  "move.bothShares": () => "Игра выплачивает только одну долю со следующей продажи: укажите процент от продажи или от прибыли, но не оба.",
   "move.outOfRange": (p) =>
     `${p.value} — недопустимое значение для поля «${field(p.field)}»: допустимо от ${p.min} до ${p.max}.`,
   "move.changed": () => `Игра успела изменить эти данные; ${reload}.`,
@@ -262,8 +270,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `${p.name ?? "Другой человек"} уже спортивный директор клуба. Дайте этому сотруднику другую должность там ` +
     `или сначала переведите ${p.name ?? "его"}.`,
+  "staff.team": () => "Выберите команду этого клуба.",
+  "staff.teamJob": () => "Эта должность доступна только в основной команде.",
   "staff.managerTaken": (p) =>
-    `${p.name ?? "Другой человек"} уже менеджер клуба. Дайте этому сотруднику другую должность там или сначала ` +
+    `${p.name ?? "Другой человек"} уже менеджер этой команды. Дайте этому сотруднику другую должность там или сначала ` +
     `переведите ${p.name ?? "его"}.`,
   "staff.yourClub": () =>
     "Этим клубом руководите вы. Дайте этому сотруднику другую должность: FMLibreEditor никогда не занимает ваше место.",
@@ -559,6 +569,49 @@ export const ru: Strings = withEnglish({
     controversy: "Скандальность",
   },
 
+  personalityTypes: {
+    modelCitizen: "Сознательный",
+    perfectionist: "Идеалист",
+    temperamental: "Темпераментный",
+    bornLeader: "Прирожденный лидер",
+    charismaticLeader: "Харизматичный лидер",
+    leader: "Лидер",
+    modelProfessional: "Образцовый профессионал",
+    professional: "Профессиональный",
+    slack: "Ленивый",
+    casual: "Непринужденный",
+    driven: "Мотивированный",
+    mercenary: "Меркантильный",
+    fickle: "Ненадежный",
+    veryAmbitious: "Очень амбициозный",
+    ambitious: "Амбициозный",
+    determined: "Решительный",
+    unambitious: "Неамбициозный",
+    unsporting: "Неспортивный",
+    realist: "Реалист",
+    honest: "Честный",
+    sporting: "Спортивный",
+    easilyDiscouraged: "Легко сдается",
+    lowDetermination: "Нерешительный",
+    devoted: "Преданный",
+    veryLoyal: "Очень лояльный",
+    loyal: "Лояльный",
+    spineless: "Бесхарактерный",
+    lowSelfBelief: "Низкая самооценка",
+    ironWilled: "С железной волей",
+    resilient: "Жизнерадостный",
+    lightHearted: "Легкомысленный",
+    spirited: "Энергичный",
+    resolute: "Тверд в решениях",
+    jovial: "Общительный",
+    fairlyDetermined: "Достаточно настойчивый",
+    fairlyProfessional: "Достаточно профессиональный",
+    fairlyAmbitious: "Достаточно амбициозный",
+    fairlyLoyal: "Достаточно лояльный",
+    fairlySporting: "Достаточно дисциплинированный",
+    balanced: "Сдержанный",
+  },
+
   /** The abbreviations of the positions, as in English (FM's own). */
   positions: {
     gk: "GK",
@@ -701,7 +754,7 @@ export const ru: Strings = withEnglish({
     state_of_development: "Уровень развития",
     "finance.balance": "Баланс",
     "finance.transfer_budget": "Трансферный бюджет",
-    "finance.wage_budget": "Зарплатный бюджет",
+    "finance.wage_budget": "Зарплатный бюджет (расходы)",
     "finance.total_wage_budget": "Общий зарплатный бюджет",
     "stadium.capacity": "Вместимость стадиона",
     "stadium.name": "Название стадиона",
@@ -749,6 +802,7 @@ export const ru: Strings = withEnglish({
     hidden: "Скрытые",
     feet: "Ноги",
     personality: "Характер",
+    personalityType: "Характер, который игра даёт при этих значениях",
     raw: (raw, scale = 100) => `исходное ${raw} / ${scale}`,
     lowerIsBetter: "чем меньше, тем лучше",
     age: (age) => `возраст ${age}`,
@@ -805,6 +859,7 @@ export const ru: Strings = withEnglish({
     noRetirement: "Игра не планирует завершение его карьеры",
     keepPlaying: "Не дать завершить карьеру",
     keepingPlaying: "Отменяем…",
+    keepWorkingTitle: "Отменить запланированный уход на пенсию. Позже игра может запланировать его снова.",
     keepPlayingTitle: "Отменить запланированное завершение карьеры и дать ему черту «Будет играть как можно дольше»",
 
     // Medical
@@ -894,6 +949,7 @@ export const ru: Strings = withEnglish({
     clauseExpiresAfter: (days) => `истекает через ${counted(days, "день", "дня", "дней")} после подписания`,
     clauseProfitShare: (percent, amount) => `${percent} от прибыли сверх ${amount}`,
     clauseWage: (amount) => `${amount} в неделю`,
+    saleShareTitle: (club) => `Причитается клубу ${club} при следующем трансфере`,
     moraleTitle: "Общая удовлетворённость в игре: доволен при 10, слегка рад при 11, крайне рад при 15 и 20",
     jadednessTitle: "Насколько он вымотан игрой: -500 — полностью отдохнул, и чем выше, тем больше ему нужен отдых",
     noInjuries: "Нет травм",
@@ -939,6 +995,7 @@ export const ru: Strings = withEnglish({
     job: "Должность",
     changeJob: "Сменить должность",
     changeJobTitle: "Дать этому сотруднику другую должность в его клубе в игре",
+    staffTeam: "Команда",
     newJob: "Новая должность",
     applyJob: "Применить",
     cancelJob: "Отмена",
@@ -979,6 +1036,7 @@ export const ru: Strings = withEnglish({
       born: "Дата рождения",
       currentAbility: "ТУ",
       potentialAbility: "ПОТ",
+      value: "Стоимость",
       uid: "UID",
     },
     sortBy: (by) => `Сортировать: ${by}`,
@@ -990,10 +1048,14 @@ export const ru: Strings = withEnglish({
       nation: "страна",
       club: "клуб",
       contractExpires: "окончание контракта",
+      value: "стоимость",
     },
+    notForSale: "Не продаётся",
     filters: {
       toggle: "Фильтры",
       toggleActive: (count) => `Фильтры, активно: ${count}`,
+      nationSecondary: "Также совпадение по второму гражданству",
+      nationSecondaryActive: "Второе гражданство включено",
       clear: "Сбросить",
       any: "Любая",
       position: "Позиция",
@@ -1009,6 +1071,8 @@ export const ru: Strings = withEnglish({
       minCurrentAbilityTitle: "Минимальный текущий уровень",
       minPotentialAbility: "Мин. ПОТ",
       minPotentialAbilityTitle: "Минимальный потенциал",
+      minValue: "Мин. стоимость",
+      maxValue: "Макс. стоимость",
       abilityPlaceholder: "1–200",
       nation: "Страна",
       club: "Клуб",
@@ -1016,6 +1080,10 @@ export const ru: Strings = withEnglish({
       contractEndsBy: "Контракт истекает до",
       transferListedOnly: "Только выставленные на трансфер",
       loanListedOnly: "Только выставленные на аренду",
+      newgens: "Сгенерированные",
+      newgensTitle: "Игроки, созданные самой игрой",
+      newgensOnly: "Только они",
+      newgensExcluded: "Исключены",
       attributes: {
         heading: "Атрибуты",
         attribute: "Атрибут",
@@ -1039,6 +1107,11 @@ export const ru: Strings = withEnglish({
         replace: "Заменить",
         full: (max) =>
           `Можно сохранить не более ${max} фильтров. Сначала удалите один или используйте название существующего, чтобы заменить его.`,
+        readyGroup: "Готовые",
+        savedGroup: "Сохранённые",
+      },
+      ready: {
+        wonderkids: "Вундеркинды",
       },
     },
   },
@@ -1119,6 +1192,9 @@ export const ru: Strings = withEnglish({
     noFinances: "FM хранит финансы только для клубов из играемых лиг.",
     freeze: "Заморозить деньги",
     freezeNote: "Баланс не уменьшается, пока приложение открыто и подключено; доходы сохраняются",
+    sellOnClauses: "Условия продажи",
+    sellOnOwed: "Причитается клубу",
+    sellOnCarried: "Причитается другим клубам",
 
     stadium: "Стадион",
     capacity: "Вместимость",
@@ -1151,6 +1227,59 @@ export const ru: Strings = withEnglish({
     info: "О клубе",
     seasonTickets: "Абонементы",
     socialMedia: "Подписчики в соцсетях",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "Сколько зрителей приходит на матчи; игра держит их между минимумом и максимумом.",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "Соперники",
+    rivalFierce: "Яростное",
+    rivalOther: "Другое",
+    rivalsTitle: "Сила соперничества от 1 до 100; игра показывает от 50.",
+    rivalHiddenTitle: "Игра не показывает это соперничество.",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "Доходы и расходы",
+    periodsLabel: "Период",
+    periods: { thisMonth: "Этот месяц", lastMonth: "Прошлый месяц", thisSeason: "Этот сезон", lastSeason: "Прошлый сезон" },
+    income: "Доходы",
+    expenditure: "Расходы",
+    total: "Всего",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "Прочие статьи",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "Доходы от продажи билетов",
+      season_tickets: "Абонементы",
+      tv_revenue: "Доходы от ТВ",
+      merchandising: "Продажа клубной атрибутики",
+      players_sold: "Продажа игроков",
+      prize_money: "Призовые",
+      interest: "Процентные доходы",
+      sponsorship: "Спонсорские доходы",
+      match_day_income: "Доход от проведения матчей",
+      corporate_facilities: "Доход от установок",
+      grants: "Гранты",
+      solidarity_payments: "Солидарные платежи",
+      loan_income: "Доходы от аренд",
+      other_income: "Другое",
+      player_wages: "Зарплаты игроков",
+      staff_wages: "Зарплаты персонала",
+      bonuses: "Бонусы",
+      loyalty_bonuses: "Бонусы за лояльность",
+      transfer_expenditure: "Расходы на трансферы",
+      tax: "Налог",
+      ground_maintenance: "Содержание стадиона",
+      match_day_expenses: "Расходы на проведение матча",
+      director_emoluments: "Вознаграждение директоров",
+      non_football_costs: "Нефутбольные траты",
+      agent_fees: "Выплаты агентам и посредникам",
+      youth_setup: "Структура молодёжной подготовки",
+      scouting_costs: "Расходы на скаутов",
+      travel_costs: "Транспортные расходы",
+      insurance: "Страхование",
+      loan_fees: "Выплаты по арендам",
+      other_expenditure: "Другое",
+    },
   },
 
   clubStaff: {
@@ -1162,6 +1291,7 @@ export const ru: Strings = withEnglish({
     },
 
     actionsLabel: "Действия для всего персонала",
+    massEditTitle: "Изменить значения у всего персонала, с предварительным просмотром",
     releaseAll: (count) => (count === 0 ? "Отпустить весь персонал" : `Отпустить весь персонал (${format(count)})`),
     releaseAllTitle: "Отпустить весь персонал клуба, кроме вас и правления; сначала будет запрос",
     releaseNone: "Никого из персонала этого клуба нельзя отпустить",
@@ -1172,6 +1302,7 @@ export const ru: Strings = withEnglish({
     undoTitle: "Вернуть отпущенный персонал в клуб на прежних контрактах",
 
     tableLabel: "Персонал клуба",
+    openProfile: "Открыть профиль",
     staysColumn: "Остаётся",
     stays: {
       you: "Вы",
@@ -1333,6 +1464,8 @@ export const ru: Strings = withEnglish({
       nation: "Страна",
       founded: "Федерация основана",
       continent: "Континент",
+      ranking: "Мировой рейтинг",
+      rankingValue: (rank: number, points: string) => `${rank}-е место · ${points} очк.`,
       staff: (count) => `Персонал федерации (${format(count)})`,
       noStaff: "Персонал федерации не найден.",
       job: "Должность в сборной",
@@ -1405,6 +1538,13 @@ export const ru: Strings = withEnglish({
   },
 
   competitions: {
+    substitutes: "Замены",
+    substitutesNote: "Правило действует в матчах лиги с этого момента. Этап следующего сезона настраивается по файлам игры.",
+    substitutesUnavailable: "Правила замен недоступны.",
+    substitutesMixed: "На этапах действуют разные правила замен.",
+    substitutesCounts: (n: string, u: string) => `${n} на скамейке, ${u} замен`,
+    substitutesWindows: (w: string) => `, в ${w} окна`,
+    substitutesExtraTime: (e: string) => `, ещё ${e} в дополнительное время`,
     nav: "Турниры",
     search: "Поиск турниров по названию, стране или UID",
     summary: (total, shown) =>
@@ -1584,6 +1724,7 @@ export const ru: Strings = withEnglish({
       stadiums: (names) => `Названия стадионов: ${names}`,
       boosted: (names) => `Усилены на матч: ${names}`,
       putBack: (names) => `Усиление закончилось: ${names}`,
+      development: (names) => `Скорость развития: ${names}`,
       putBackTitle: "Атрибуты снова как были",
       more: (count) => `и ещё ${format(count)}`,
       waiting: (count) =>
@@ -1936,6 +2077,7 @@ export const ru: Strings = withEnglish({
 
     scope: (entity, total) => `Сейчас в списке (поиск и фильтры): ${entityCount(entity, total)}`,
     scopeAll: (shown) => `Это все совпадения, а не только первые ${format(shown)} строк на экране.`,
+    scopeClub: (entity, total, club) => `Клуб ${club}: ${entityCount(entity, total)}`,
     scopeNone: (entity) => `Нет ${entityNouns[entity]}, подходящих под поиск и фильтры, поэтому менять нечего.`,
     scopeTooMany: (entity, total, limit) =>
       `В списке ${entityCount(entity, total)} — больше, чем допускает одно массовое редактирование (${format(limit)}). ` +
@@ -2072,6 +2214,15 @@ export const ru: Strings = withEnglish({
       "«Переместить сейчас» перемещает игрока сразу.",
     arrangeChecking: "Проверка трансфера… в первый раз поиск трансферов игры занимает несколько секунд.",
     movesOn: (date) => `Игра проведёт перемещение ${date}`,
+    sellOn: "Процент от следующей продажи",
+    sellOnTip: "Продающий клуб получит эту долю трансферной суммы при следующей продаже игрока.",
+    sellOnSummary: (percent: number) => `${percent}% от следующей продажи`,
+    sellOnInvalid: "Введите процент от 1 до 50.",
+    profitShare: "Процент от прибыли со следующей продажи",
+    profitShareTip: "Продающий клуб получит эту долю суммы, на которую цена перепродажи превысит нынешнюю.",
+    profitShareSummary: (percent: number) => `${percent}% от прибыли со следующей продажи`,
+    profitShareInvalid: "Введите процент от прибыли от 1 до 50.",
+    oneShare: "Игра выплачивает только одну из двух долей: очистите другое поле, чтобы указать это.",
     arrangeFee: (amount) => `Сумма ${amount}, игра заплатит её в этот день`,
     arrangeContract: (wage, expires) => `Контракт: ${wage} в неделю до ${expires}`,
     arrangeDoes: [
@@ -2091,6 +2242,8 @@ export const ru: Strings = withEnglish({
     loanWage: (money: string, share: number) => `Клуб платит ${money} в неделю (${format(share)}% зарплаты)`,
     loanMonthlyFee: (money: string) => `Ежемесячный платёж ${money}`,
     loanOption: (money: string) => `Опция выкупа за ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `Он ушёл из «${club}» ${date}. Если он играл за них в этом сезоне, игра может отменить в трансферное окно аренду в третий клуб; аренда обратно в «${club}» проходит.`,
     loanDoes: [
       "Договорено сразу: игра оформит аренду, когда дойдёт до своего следующего дня",
       "В истории игрока будет аренда; на следующий день после последнего он вернётся в свой клуб",
@@ -3171,6 +3324,20 @@ export const ru: Strings = withEnglish({
       ocf: "Центрфорвард-аутлет",
       gk: "Вратарь",
       wm: "Фланговый полузащитник",
+      tf: "Таргетмен",
+      fn: "Ложная девятка",
+      ss: "Теневой нападающий",
+      fr: "Треквартиста",
+      mp: "Плеймейкер",
+      twm: "Сопровождающий фланговый полузащитник",
+      wowm: "Фланговый полузащитник-аутлет",
+      wccm: "Страхующий фланг центральный полузащитник",
+      sdm: "Перехватывающий опорный полузащитник",
+      socf: "Располагающийся между линиями центрфорвард-аутлет",
+      tam: "Сопровождающий атакующий полузащитник",
+      prwb: "Прессингующий крайний атакующий защитник",
+      swcb: "Блокирующий фланг центральный защитник",
+      cwcb: "Страхующий фланг центральный защитник",
     },
     reasons: {
       listed: () => "Выставлен на трансфер",
@@ -3222,7 +3389,7 @@ export const ru: Strings = withEnglish({
       longCareer:
         "Завершение карьеры не планируется, контракт ещё минимум на три года, природная форма — 20, " +
         "профессионализм — не ниже 18.",
-      richClub: "Баланс, трансферный и зарплатные бюджеты — до уровня самых богатых клубов.",
+      richClub: "Баланс, трансферный и зарплатный бюджеты — до уровня самых богатых клубов.",
       topFacilities: "Все пять объектов инфраструктуры — 20.",
     },
     tooOld: (oldest: number) => `Для игроков не старше ${counted(oldest, "года", "лет", "лет")}`,
@@ -3264,6 +3431,27 @@ export const ru: Strings = withEnglish({
     offTitle: "Для этого сохранения записей нет",
     offText:
       "Приложение ведёт записи для сохранения, в котором есть ваш менеджер, на версии игры, данные которой проходят его проверки.",
+  },
+
+  /** Development speed (see en.ts). */
+  development: {
+    label: "Скорость развития",
+    normal: "Обычная",
+    times: (speed) => `×${speed}`,
+    mixed: "Разная",
+    title: "Каждый прирост ТУ от игры засчитывается столько раз, до ПОТ, пока приложение открыто",
+    info: {
+      label: "Как работает скорость развития?",
+      note:
+        "Когда игра повышает текущий уровень игрока, приложение умножает прирост на скорость, но не выше его " +
+        "потенциала. Игра распределяет его по атрибутам на следующем шаге развития, примерно раз в месяц. Работает, " +
+        "пока приложение открыто и подключено, и запоминается для этого сохранения.",
+    },
+    set: (count, speed) => `Скорость развития ×${speed}: ${playerCount(count)}`,
+    normalAgain: (count) => `Обычное развитие: ${playerCount(count)}`,
+    tagTitle: (speed) => `Развивается в ${speed} раз быстрее, пока приложение открыто`,
+    nationLabel: "Скорость развития его игроков",
+    nationTitle: (count) => `Игроки страны в игре, где бы они ни играли: ${playerCount(count)}`,
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3333,6 +3521,40 @@ export const ru: Strings = withEnglish({
     link: "Что нового",
     command: "Что нового в этой версии",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0.",
+          text: "Обновление от 9 декабря распознаётся в Game Pass, Steam и на Mac, и всё работает в нём, как прежде.",
+        },
+        {
+          title: "Скорость развития.",
+          text: "Выберите ×2, ×3, ×5 или ×10 для игрока на его вкладке «Развитие», для команды на вкладке «Состав» или для игроков страны в профиле её сборной: пока приложение открыто, каждый рост их способностей засчитывается столько раз.",
+        },
+        {
+          title: "Условия продажи.",
+          text: "Контракт игрока показывает доли от его следующей продажи, причитающиеся клубам, а финансы клуба — доли, причитающиеся ему, и доли, которые несут его игроки. Устраивая трансфер, можно дать продающему клубу процент от следующей продажи или от прибыли.",
+        },
+        {
+          title: "Подробности о клубе.",
+          text: "Профиль клуба показывает посещаемость (её можно изменить), соперников, а также доходы и расходы по статьям.",
+        },
+        {
+          title: "Персонал.",
+          text: "Не дайте сотруднику завершить карьеру, как это планирует игра, назначьте его в одну из молодёжных команд клуба или измените дату рождения. Имена на вкладке «Персонал» клуба открывают профиль, а массовое редактирование там охватывает весь персонал.",
+        },
+        {
+          title: "Список игроков.",
+          text: "Готовый фильтр «Вундеркинды», фильтр сгенерированных игроков, стоимость в виде столбца для сортировки и фильтра и фильтр по стране, который учитывает второе гражданство. Профиль игрока показывает характер, который даёт ему игра.",
+        },
+        {
+          title: "Также новое.",
+          text: "Меняйте правило замен лиги на вкладке «Турниры», смотрите мировой рейтинг и капитанов сборных и пользуйтесь приложением на европейском португальском. Скаутинг знает все роли экрана тактики.",
+        },
+        {
+          title: "Исправления.",
+          text: "Запас по зарплатам в скаутинге — это зарплатный бюджет, который остался у клуба в игре, оценки используют десятичный разделитель вашего языка, а окно трансфера предупреждает, если аренда приведёт игрока в третий клуб за сезон, что игра отменяет.",
+        },
+      ],
       "0.5.6": [
         {
           title: "Неувольняемый.",

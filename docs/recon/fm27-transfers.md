@@ -256,6 +256,85 @@ half as large again, as the game grows its own.
 with a fee, 8 for a free move at the end of a contract and 1 for most loans, as its entry's kind (`+0x41`) is 2, 7 or 1.
 So the model is a transfer with a fee, agreed or made, before an agreed free move, and the editor writes 2 there.
 
+### A share of the next sale
+
+On Windows Game Pass FM 27.1.1 (0.9.2562.0), in a save from June 2032,
+the `FULL_TRANSFER_OFFER` pointer at `+0xA8` leads to a 0xD0-byte payment record on the game's heap.
+The game rule `IS_SELL_ON_CLAUSE_PRESENT_IN_TRANSFER_OFFER` reads two u8 fields.
+The byte at +0xC4 gives the percentage of the next sale. The byte at +0xC5 gives the percentage of the profit on that sale.
+One free transfer's payment record contained only zeros apart from 30 at +0xC4.
+Of 3,236 offers in the save, 140 had a share, ranging from 5% to 30%.
+
+In a live test, the editor arranged Elliot Anderson's £30M transfer from Manchester City to Real Madrid
+with 25 at +0xC4 in an otherwise zeroed payment record. The game made the move the next day and kept
+the payment record on the made offer. When the editor then arranged his £40M move to Bayern with no
+payment record, Manchester City's players sold rose by £10,000,000, Real Madrid's transfer expenditure
+rose by £12M (£10M for the share and £2M for solidarity), and Bayern paid £40M. The obligation stayed
+on the made offer and Anderson's contract gained no clause.
+
+The same through the editor's own code (`arrange 18106083 1736 --fee 20000000 --sell-on 20`, which the Transfer
+dialog runs): Jérémy Doku from Manchester City to Real Madrid for £20M with 20 %, then on to Bayern for £30M. Real
+Madrid's Transfer Expenditure rose by £7.5M, the share of £6M and £1.5M of solidarity; Manchester City's Players Sold
+by £6.45M, the share and £450,000 of that solidarity for the three seasons he spent there between 21 and 23.
+
+Both shares in one arranged offer are paid as one. On Game Pass 0.9.2667.0 (FM 27.2.0, a save of August 2032), Phil
+Foden's £40M move from Manchester City to Real Madrid was arranged with 20 at +0xC4 and 30 at +0xC5. The game made the
+move, and when Real Madrid sold him on to Bayern for £50M, Manchester City received £3.75M, as much as Real Madrid's
+Transfer Expenditure rose: 30 % of the £10M profit and £750,000 of solidarity, as for Doku, but nothing of the 20 % of
+the fee (£10M). So the editor gives one of the two: a plan with both is refused (`move.bothShares`), and the Transfer
+dialog turns one input off while the other holds a percentage.
+
+In the June 2032 Game Pass save, Rayan Cherki’s £10M transfer from Manchester City to Real Madrid had
+50 at +0xC5 and 0 at +0xC4. The game made the move and kept the payment record. When Real Madrid sold
+him to Bayern for £30M, Manchester City received £10M, half of the £20M profit, plus £450,000 in solidarity.
+The game’s own offers can hold either share or both.
+
+When the game makes the move, the obligation also becomes an object of its own, a `db::NEXT_SALE_PERCENTAGE_INFO`
+(#334), which the game keeps for years after the offer is gone, in the 0x28-byte slots of one of its pools (see
+`object_pool.rs`). It is what the game's Finances > Clauses page lists as a Sell On Clause. Read on the same save on
+1 July 2032, found by its class name and read through the pool (the probe's `next-sale`, and `instances` before it):
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| `+0x08`, `+0x0C` | u32 | the player's UID, twice in every one of them |
+| `+0x10` | ptr | the club owed (`db::CLUB`) |
+| `+0x18` | u32 | pounds: for a share of the profit, the fee it is measured from; 0 or `0xFFFFFFFF` for a share of the whole fee |
+| `+0x1C` | u32 | not known: 0 on most, `0xFFFFFFFF` on some, the fee again on a few |
+| `+0x20` | u8 | `0xFF` while the share is owed; 62 once it was paid on a sale; mostly 1 to 61 on the rest |
+| `+0x22` | u8 | the share, in percent |
+| `+0x23` | u8 | not known: on some that are no longer owed |
+
+The arranged moves of these tests each left one, owed to Manchester City, which read 62 once the onward sale to Bayern
+was made: Anderson 25 % (`+0x18` 0), Doku 20 % (0), Cherki 50 % of the profit (£10,000,000), and Joško Gvardiol, sold
+the same way, 40 % of the profit (£15,000,000). The save held 3,884 of them, 3,235 owed. The five owed that concern
+Empoli, the human manager's club, are what its Clauses page listed as sell-on clauses, and no more: owed to Empoli,
+Edoardo Biondini (Juventus, 20 % of the profit over £5,943,657, which the page words as "Signed for €7M"), Bogdan Popov
+(Raków, 20 % over £652,937, "Signed for €750K") and Gianluca Bicchierini (Parma, 5 % of the next fee); on its own
+players, Filippo Distefano (50 % to Fiorentina) and Stiven Shpendi (30 % to Cesena), whose `+0x18` holds `0xFFFFFFFF`
+and whom the page words as shares of the next fee. The page's other entries, add-ons and instalments of transfers and a
+player's own sell-on clause (contract kinds 8 and 9), are kept elsewhere. A slot the game frees keeps the object's bytes
+after its first word, which then points at the next free slot: eight objects that read 0 at `+0x20` were freed that way
+while the game stood on the same day. Steam build 26797085, the same FM 27.1.1, lays them out the same way: the same
+save, loaded there, read the same 3,884, and its Clauses page listed the same five.
+
+A share of the profit stays owed when the player moves on for no fee, but the Clauses page no longer lists it: on the
+issue's save (Steam 27.1.1, RB Salzburg in 2048) it left out three players who had moved on so. Léandre Kuavita is one
+on the Empoli save: SK Beveren sold him to Club Brugge for €2.2M with 20 % of the profit, and on 1 July 2032 he moved on
+to Al-Wehda, which his career page shows as Free; the share still reads `0xFF`. The player's last club (player
+`+0x390`) and what his last move cost (player `+0x244`, 0 for a move for no fee) tell such a share, and a loan leaves
+both as they were: 25 of the 27 players on loan that day who carry a share still have the club owed as their last club.
+Each of the save's 169 owed shares whose player left a club other than the one owed for no fee belongs to a player who
+signed a new contract on or after that day, or who has no club; none came back from a loan. So the editor leaves out an
+owed share of the profit once the player's last fee reads 0 and his last club is neither the club owed nor linked to it
+as a B team is (R. Madrid B to R. Madrid): 68 of the save's 1,357 owed shares of the profit.
+
+The issue's rule, a share listed while the player's last fee is at least `+0x18`, gives the same five on Empoli's page
+once `0xFFFFFFFF` counts as the whole fee, but it would also drop 111 owed shares of the profit whose player's last club
+is still the club owed, such as Gonzalo Guzman's 15 % to Corinthians (a last fee of £795,021 against £1,113,028), who is
+on loan from Chelsea at Colo Colo. Not known yet: whether the page also drops a share of the whole fee once the player
+has moved on for no fee, and one of the profit once he has moved on for less than its fee; the editor shows both. The
+buyout fee the Clauses page offers for some of them is not stored: the game works it out each time it shows the page.
+
 ### On the Mac
 
 Read on Steam build 26620374, Apple silicon, on the Arsenal save of 16 July 2027, which the game had just loaded:
@@ -278,6 +357,31 @@ Read on Steam build 26620374, Apple silicon, on the Arsenal save of 16 July 2027
 The probe's `arrange 28108494 1736 --fee 60000000 --restore --hold 25` (Phil Foden from Manchester City to Real
 Madrid) wrote the offer (8,411, agreed, kind 2), the contract, the entry, the move due for 17 July and the flag, grew
 the list of offers into a block of 12,616 and the moves due into one of 43, both malloc's, and took it all back.
+
+On Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027), 752 of the game's 7,246 offers point at a
+payment record. The records sit 0xC8 bytes apart, in none of the plugin's pools, and keep the shares where Windows
+does: 236 have one, 5 to 40 % of the next sale (50 offers) or 15 to 50 % of the profit on it (186). The pools of offers
+and of contracts had no slot free (7,246 offers and 51,172 contracts, each pool one chunk, all used), so the editor put
+the offer and the contract of Josh Coburn's arranged move (Millwall to Hull City, £1,500,000, 20 % of the next sale) in
+blocks of the heap. That offer then ranked first as the model of the next arrangement, Rob Apter's (Charlton Athletic
+to Bristol City, £1,000,000, 30 % of the profit), which was refused until the pool was looked for by the model's class.
+
+The game made both moves on 19 July: Millwall's Players Sold rose by £1,500,000 and Bristol City's Transfer
+Expenditure by £1,000,000. Each player's contract was then the one the editor had made, still in its block of the
+heap, so the next arrangement of either has a model in no pool. Both were sold on through the app for 21 July, with
+the pools then holding free slots: Coburn to Watford for £5,000,000, Apter to Blackburn Rovers for £3,000,000. On the
+21st Millwall's Players Sold rose by £1,000,000, the 20 % share, which Hull City paid on top of its own sale; Charlton's
+rose by £600,000, 30 % of Bristol City's £2,000,000 profit, which Bristol City paid.
+
+On Steam build 27154886 (FM 27.2.0, Apple silicon, the Arsenal save of 18 July 2027) the `db::NEXT_SALE_PERCENTAGE_INFO`
+objects read as on Windows: 1,913 of them, 1,818 owed, 666 of those shares of the profit. Arsenal is owed 14 (Aaron
+Ramsdale's 15 % of the profit over £18,000,000 at Southampton, Noni Madueke's 20 % over £38,752,122 at Liverpool) and
+its players carry 11 (Riccardo Calafiori's 10 % of the next fee to Bologna). A player's last fee sits 8 bytes earlier
+than on Windows, at `+0x23C`, as the asking price before it and the match sharpness after it do. Of the 60 shares of
+the profit that 17 of the best known clubs are owed by players who left them last, 23 read the share's own fee there
+(Ramsdale's £18,000,000, Cole Palmer's £40,000,000 from Manchester City to Chelsea) and the rest a fee near it. With it
+the editor leaves out one owed share: Panathinaikos's 30 % of the profit on Sotiris Alexandropoulos (over £3,436,127),
+whom Sporting let go to Le Mans for no fee on 1 July 2027.
 
 ## Still to find
 

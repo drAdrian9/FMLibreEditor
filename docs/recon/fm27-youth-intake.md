@@ -15,6 +15,13 @@ which this note does not name), and `0x40` is set for 43 of the game's players.
 Players of the database have UIDs up to about 2,001,000,000 (newer real players included), so a UID says nothing
 for sure; the flag does.
 
+The player list's **Newgens** filter (#304) keeps to the flag, or leaves out whom it marks. On the Game Pass save of
+FM 27.1.1 (0.9.2562.0, 13 October 2027, 50,618 players) it was set for 12,805 players, with UIDs from 2,002,071,511
+up, aged 15 to 28: 9,931 of them 15 to 17, and 1,420 of 20 or more, whom the game made outside its youth intakes
+(players of 28 with a current ability of 41 to 43 at small Spanish clubs, C.D. Izarra and C.D. Laredo, among them).
+One player above 2,002,000,000 had no flag: Alexandre Azevedo (2,002,040,995), a free agent of 22 with a full name and
+a reputation, a player of the database.
+
 `player +0x36C` (u32) is `-1` for 1,823 players: the 1,783 and 40 players of the database (Japanese and Chilean
 clubs' players added to the database late, such as Sota Nakamura of Sanfrecce Hiroshima). Other players hold a
 number of their own there (Toni Micevski 1,947). It is not used.

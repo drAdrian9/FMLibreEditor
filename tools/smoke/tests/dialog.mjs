@@ -1,6 +1,6 @@
 // A player opened from a club's squad, as a dialog over it: focus kept in it, Escape (on an (i) button the note's
-// first, then the dialog's), the Transfer dialog over it, and the question before unapplied edits are thrown away.
-// Writes nothing.
+// first, then the dialog's), the Transfer dialog over it, and the question before unapplied edits are thrown away. Then
+// a member of staff opened from the club's Staff tab the same way (#311). Writes nothing.
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
 import { topClubs } from "../lib/witness.mjs";
 
@@ -102,7 +102,37 @@ export async function run({ app, report }) {
     }
     report.check("Discard throws the change away and writes nothing", (await logLength()) === logBefore);
   }
+  await staffDialog(app, report);
   if (await app.js(`!!${VIS}(".profile:not(.popup)")`)) {
     await app.press("Escape");
   }
+}
+
+/**
+ * A name in the club's Staff tab (#311): that member of staff's profile as a dialog over the tab, with its Edit button,
+ * the focus in it; Escape closes it and gives the focus back to the name.
+ */
+async function staffDialog(app, report) {
+  if (await app.js(`!!${POPUP}`)) {
+    report.skip("a name in the Staff tab opens the profile", "the player's dialog is still up");
+    return;
+  }
+  const tab = `[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN}).find((t) => t.textContent.trim() === "Staff")`;
+  await app.click(tab, "the Staff tab");
+  const names = `[...document.querySelectorAll(".club-staff-tab tbody .squad-name button.name-link")].filter(${SHOWN})`;
+  await app.waitFor(`${names}.length > 0`, "the staff's names", 30000);
+  const member = await app.js(`${names}[0].textContent`);
+  await app.click(`${names}.find((b) => b.textContent === ${JSON.stringify(member)})`, `the name ${member}`);
+  await app.waitFor(`${POPUP} && ${POPUP}.getAttribute("aria-busy") === "false"`, "the staff dialog", 30000);
+  await sleep(300);
+  const shown = await app.js(`(() => { const p = ${POPUP};
+    return { modal: p.getAttribute("aria-modal"), name: p.querySelector("h2")?.textContent,
+      focus: document.activeElement === p || p.contains(document.activeElement), edit: !!p.querySelector(".edit-toggle") }; })()`);
+  report.check("a name in the Staff tab opens that member of staff's profile as a dialog, with Edit",
+    shown.modal === "true" && shown.name?.includes(member) && shown.focus && shown.edit, JSON.stringify(shown));
+  await app.shot("dialog-staff");
+  await app.press("Escape");
+  await app.waitFor(`!${POPUP}`, "the staff dialog to close", 5000);
+  const back = await app.js(`document.activeElement?.classList.contains("name-link") ? document.activeElement.textContent : ""`);
+  report.check("Escape closes it and gives the focus back to the name", back === member, `focus on "${back}"`);
 }

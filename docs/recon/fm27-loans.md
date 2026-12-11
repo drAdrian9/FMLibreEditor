@@ -195,6 +195,33 @@ rule to 31 December and no signings to 5 January. England's: normal from 15 June
 `expiry_date`, 1 `division`, 2 `max_players` and 5 `max_days`. An arranged loan does not need an open window, as the
 table above shows, so the editor does not read these.
 
+## Loans the game calls off
+
+A loan arranged for the next day can come to nothing on that day: the game shows "deal falls through" and makes no move
+(#279). Its offer is then in state 16 (`+0x8D`), the entry of its contract in state 4. The reporter's failed for a
+player of 24 to five clubs in five nations in January, while a permanent transfer of the same player to the same clubs
+went through, and mostly with players of 22 and over.
+
+Rounds of arranged loans on the Game Pass test save (0.9.2562.0, the human manager at West Ham), each made the next day
+or not, ruled out one idea after another:
+
+- **Outside a transfer window every loan was made**: nine of nine in October, players of 19 to 30 of Juventus, Chelsea,
+  Tottenham and others, to Frankfurt, Stuttgart, Bayern, Dortmund and Real Madrid, whatever their squad status, and past
+  six players of 22 and over out on loan from one club.
+- **In the January window** Charles De Ketelaere (26), who had moved from Atalanta to Manchester City on 1 September,
+  was cancelled four times, to Atlético de Madrid and to Borussia Dortmund, with his squad status as it was, with
+  "Important" promised, and with him listed for loan. His team-mates and West Ham's players went to the same clubs. A loan
+  of his back to Atalanta was made at once.
+- So in a window the game registers the player at his new club on the day, and a player may play official matches for
+  two clubs in one season: a loan that would make his new club the third of the season falls through. A loan back to a
+  club he played for this season, a permanent transfer, or a loan once the next season has begun, go through.
+- Not ruled out by these rounds: how the game counts the season and the matches (whether a club he joined but did not play
+  for counts), and a human manager's club as the one lending.
+
+The editor does not check this before it arranges a loan. A player keeps his last club at `+0x390` and the day he left
+it at `+0x3A4` (`fm27-transfers.md`), which would let it warn when the loan is made in a window and he moved this
+season.
+
 ## On the Mac
 
 The Mac Steam build (26340721, arm64) keeps loans the same way, 0x40 earlier in the player as the person's fields

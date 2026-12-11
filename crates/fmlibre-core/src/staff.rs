@@ -300,9 +300,15 @@ pub struct StaffDetails {
     /// Attributes by key. Ratings FM stores as shown have `raw` equal to `value`.
     pub attributes: BTreeMap<String, Attribute>,
     pub contract: Option<StaffContract>,
+    /// Teams in the contract club, in Squad tab order.
+    pub club_teams: Vec<StaffTeam>,
     /// Whether the game's No Sacking keeps the board from ever sacking him (see [`NO_SACKING_BIT`]): only for the
     /// human manager, and only where the layout places it; `None` otherwise.
     pub unsackable: Option<bool>,
+    /// Whether the editor can read the retirements the game has planned in this build, and the day the game plans him
+    /// to retire on: none when it plans none (see `Session::planned_staff_retirement`).
+    pub retirement_known: bool,
+    pub retires: Option<FmDate>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -314,6 +320,16 @@ pub struct StaffContract {
     pub expires: Option<FmDate>,
     pub joined: Option<FmDate>,
     pub job: u8,
+    pub team: Option<StaffTeam>,
+}
+
+/// The name and index of a team in the club list.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaffTeam {
+    pub index: usize,
+    pub kind: u8,
+    pub age_limit: Option<u8>,
 }
 
 /// Reads the full profile of `member`. Returns `None` when the object no longer belongs
@@ -357,6 +373,8 @@ pub fn read_staff_details(
         _ => None,
     };
 
+    let (contract, club_teams) = read_staff_contract(process, layout, u64_at(s.contract))
+        .map_or((None, Vec::new()), |(contract, teams)| (Some(contract), teams));
     Ok(Some(StaffDetails {
         summary: member.clone(),
         reputation: Reputation {
@@ -366,26 +384,77 @@ pub fn read_staff_details(
         },
         personality,
         attributes,
-        contract: read_staff_contract(process, layout, u64_at(s.contract)),
+        contract,
+        club_teams,
         unsackable,
+        retirement_known: false,
+        retires: None,
     }))
 }
 
-fn read_staff_contract(process: &Process, layout: &Layout, address: u64) -> Option<StaffContract> {
+fn read_staff_contract(process: &Process, layout: &Layout, address: u64) -> Option<(StaffContract, Vec<StaffTeam>)> {
     if !is_user_pointer(address) {
         return None;
     }
     let c = &layout.contract;
-    let buf = process.read_bytes(address, c.end() as usize).ok()?;
-    let u16_at = |offset: u64| u16::from_le_bytes([buf[offset as usize], buf[offset as usize + 1]]);
-    let date_at = |offset: u64| FmDate::from_raw(u16_at(offset), u16_at(offset + 2));
-    Some(StaffContract {
-        wage: i32::from_le_bytes(buf[c.wage as usize..c.wage as usize + 4].try_into().expect("4 bytes")),
-        signed: date_at(c.signed),
-        expires: date_at(c.expires),
-        joined: date_at(c.joined),
-        job: buf[c.job as usize],
-    })
+    let buf = process
+        .read_bytes(address, c.end() as usize)
+        .or_else(|_| process.read_bytes(address, crate::staff_move::BASIC_CONTRACT_BYTES as usize))
+        .ok()?;
+    let date_at = |offset: u64| {
+        let [lo, hi, flags_lo, flags_hi] = *buf.get(offset as usize..offset as usize + 4)? else {
+            return None;
+        };
+        FmDate::from_raw(u16::from_le_bytes([lo, hi]), u16::from_le_bytes([flags_lo, flags_hi]))
+    };
+    let pointer =
+        |offset: u64| u64::from_le_bytes(buf[offset as usize..offset as usize + 8].try_into().expect("8 bytes"));
+    let (team, teams) =
+        staff_contract_teams(process, layout, pointer(c.team), pointer(c.senior_team)).unwrap_or_default();
+    Some((
+        StaffContract {
+            wage: i32::from_le_bytes(buf[c.wage as usize..c.wage as usize + 4].try_into().expect("4 bytes")),
+            signed: date_at(c.signed),
+            expires: date_at(c.expires),
+            joined: date_at(c.joined),
+            job: buf[c.job as usize],
+            team,
+        },
+        teams,
+    ))
+}
+
+fn staff_contract_teams(
+    process: &Process,
+    layout: &Layout,
+    team: u64,
+    senior: u64,
+) -> Option<(Option<StaffTeam>, Vec<StaffTeam>)> {
+    let t = &layout.team;
+    if !is_user_pointer(senior) {
+        return None;
+    }
+    let club = process.read_u64(senior + t.club).ok()?;
+    if !is_user_pointer(club) {
+        return None;
+    }
+    let uid = process.read_u32(club + layout.club.uid).ok()?;
+    let objects = crate::squad::read_team_objects(process, layout, club, uid).ok()?;
+    let mut contracted = None;
+    let teams = objects
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, object)| {
+            let kind = process.read_bytes(object + t.kind, 1).ok()?[0];
+            let age = process.read_bytes(object + t.age_limit, 1).ok()?[0];
+            let info = StaffTeam { index, kind, age_limit: crate::squad::team_age_limit(age) };
+            if object == team {
+                contracted = Some(info);
+            }
+            Some(info)
+        })
+        .collect();
+    Some((contracted, teams))
 }
 
 #[cfg(test)]

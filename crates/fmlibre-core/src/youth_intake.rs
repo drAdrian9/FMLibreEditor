@@ -132,7 +132,7 @@ impl Session {
             let Some(player) = players.get(uid) else {
                 continue;
             };
-            if self.made_by_game(player) == Some(false) {
+            if player.made_by_game == Some(false) {
                 continue;
             }
             let (joined, contract_type) = self.contract_start(player);
@@ -172,13 +172,6 @@ impl Session {
             marked: self.layout.player.made_by_game.is_some(),
             intakes,
         })
-    }
-
-    /// Whether the game made `player`: `None` where the layout does not place its mark, and no when it cannot be read.
-    pub fn made_by_game(&self, player: &PlayerSummary) -> Option<bool> {
-        let p = &self.layout.player;
-        let at = player.address + p.at(p.made_by_game?, player.shift);
-        Some(self.process.read_bytes(at, 1).is_ok_and(|flags| flags[0] & MADE_BY_GAME != 0))
     }
 
     /// The city `player` was born in, as far as it can be read.

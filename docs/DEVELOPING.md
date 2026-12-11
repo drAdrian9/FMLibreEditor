@@ -104,12 +104,13 @@ of their `(begin, end)` pairs); how a container reads is the layout's `[national
 `[national_teams]`, or whose arrays do not read as the game's (a container must point at a nation that points back at
 it, with the kind it is in; nearly all of them must), shows a note saying why in place of the list, and reads nothing
 else. The profiles that name them:
-Game Pass 0.9.2435.0, 0.9.2524.0 and 0.9.2562.0 and Steam builds 26577676, 26620374 and 26797085 on Windows, and
-Steam builds 26385295, 26620374 and 26797085 on macOS, Apple silicon. For another build, find the two arrays as the
-recon note says (`fmlibre-probe instances db::NATION` leads to the nations, which point at the containers; the arrays
-are the two pairs of pointers to them that sit next to the clubs' array: on each of those builds 0xA8 and 0xC0 past
-the players' pair, which `fmlibre-probe column game_plugin.dll+<RVA> 0x0C` shows as 251 UIDs each) and add them; the
-unit test `only_the_builds_read_place_the_national_teams` lists the builds that have them.
+Game Pass 0.9.2435.0, 0.9.2524.0, 0.9.2562.0 and 0.9.2667.0 and Steam builds 26577676, 26620374, 26797085 and
+27154886 on Windows, and Steam builds 26385295, 26620374, 26797085 and 27154886 on macOS, Apple silicon. For another
+build, find the two arrays as the recon note says (`fmlibre-probe instances db::NATION` leads to the nations, which
+point at the containers; the arrays are the two pairs of pointers to them that sit next to the clubs' array: on each
+of those builds 0xA8 and 0xC0 past the players' pair, which `fmlibre-probe column game_plugin.dll+<RVA> 0x0C` shows
+as 251 UIDs each) and add them; the unit test `only_the_builds_read_place_the_national_teams` lists the builds that
+have them.
 
 Each container lists the senior team and the youth teams, laid out as a club's teams (`[team]`). A national team's
 profile reads them all (`Session::national_sides`) and edits each one's reputation: `reputation` is the senior team's,
@@ -220,8 +221,11 @@ As the builds before keep the old places, the layout keeps them, and the profile
 are, in `[layout.<section>]` tables: a session reads its build's layout with those fields in place of the layout's
 (`layout_of`). The smoke tests `clubs` (finances) and `tactics` notice either change. The update of 24 November 2026
 (Game Pass 0.9.2562.0, and Steam build 26797085 on Windows and on the Mac) kept both changes, and its profiles the same
-tables. A build without a profile is read with the layout's own places, so until its profile is out, such a build
-shows no club's finances and no tactic in use.
+tables, as did the update of 9 December 2026 (FM 27.2.0: Game Pass 0.9.2667.0, and Steam build 27154886 on Windows and
+on the Mac), which also moved one more: the training manager's object for a human manager keeps his club at 0x98, not
+0x78, on Windows, and at 0xC8, not 0x98, on the Mac (`[layout.familiarity]`); read from the old place no manager was
+found, so the players' familiarity with the tactic was not read. A build without a profile is read with the layout's
+own places, so until its profile is out, such a build shows no club's finances and no tactic in use.
 
 A build without a profile reads its objects as the newest build of its kind lays them out (`layout_lender` in
 `profile.rs`): with the `[layout.*]` tables of the newest built-in profile for the same kind of plugin (Windows' or
@@ -230,8 +234,11 @@ own, so that `FMLIBRE_IGNORE_PROFILES=1` rehearses an update. On Windows the new
 of the PE header; a Mac's UUID holds no time, so there it is the last one `BUILDS` lists, which a unit test keeps in
 the order of the Steam builds. An update is likelier to keep what the build before it moved than to move it back: the
 update of 24 November 2026 kept both places of 17 November, and Game Pass 0.9.2562.0, read without its profile, shows
-the same finances and the same tactics in use as with it. What an update moves itself stays unread until its profile
-says where, as on 17 November.
+the same finances and the same tactics in use as with it. So did the update of 9 December 2026: Game Pass 0.9.2667.0
+and Steam build 27154886, new to the editor and read with the places of the builds before, found all 664 records of
+the full finance record's class real and the tactic in use of the human manager's club, though not how well his
+players know it, which that update moved. What an update moves itself stays unread until its profile says where, as on
+17 November and 9 December.
 
 Nobody has read the borrowed fields on the new build, so every field a profile may override has to be one a check
 guards, which leaves it unread rather than read wrong. A unit test (`every_override_is_a_field_a_check_guards` in
@@ -252,6 +259,13 @@ guards, which leaves it unread rather than read wrong. A unit test (`every_overr
   list is that of a `simatch::PREPARED_TACTICS_CREATOR_ARRAY`, by its vtable 8 bytes before the list
   (`Session::tactic_in_use`): the team's tactics hold one, after the set-piece routines. The index of the tactic in use
   is that object's own, 0x18 after the list (a unit test keeps every layout and profile so), and must be within it.
+- `familiarity.club`. The training manager's object for a club's human manager is found only where the word there is
+  the club's own address (`training_keeper` in `familiarity.rs`): read from the wrong place, none is found, and the
+  players' familiarity with the tactic is not read, as when the tactic in use is not found. The update of 9 December
+  2026 (FM 27.2.0) put two more maps before the club in that object, of 16 bytes on Windows and 24 on the Mac: on Game
+  Pass 0.9.2667.0 and Steam build 27154886 the probe's `profile` found the tactic in use of the human manager's club,
+  but `training-history` no history for it, and the smoke tests `tactics`, `best` and `destroy` no familiarity, until
+  the profiles said where.
 
 Where the borrowed places are wrong, the app shows what it showed before it borrowed them: in a club's profile "FM keeps
 finances only for clubs in the leagues being played." and no money to edit or freeze; in the Squad tab no tactical
@@ -278,9 +292,11 @@ class looked real, and no tactic in use.
    clubs --export`), and put what moved under the profile's `[layout.club_finance]`; `fmlibre-probe fields club
    --stats` then says that nearly all of them look real. Likewise, where a human manager picks his team's tactic and
    none is found in use (`fmlibre-probe training-history <his club>`), follow the tactics manager's map to the team's
-   tactics as `[tactics]` in layout.toml describes it, and put what moved under `[layout.tactics]`. It does not look for the national teams'
-   arrays (it keeps those of the built-in profile, where there is one; for a new build, find them as their notes in the
-   other profiles say).
+   tactics as `[tactics]` in layout.toml describes it, and put what moved under `[layout.tactics]`. Where the tactic is
+   found and `training-history` says the training manager keeps no history for the club, look for the club's address
+   (`fmlibre-probe club UID`) in the training manager's object for its manager (`[familiarity]`), and put its place
+   under `[layout.familiarity]`. It does not look for the national teams' arrays (it keeps those of the built-in
+   profile, where there is one; for a new build, find them as their notes in the other profiles say).
 3. Add the file to `BUILDS` in `crates/fmlibre-core/src/profile.rs`; a unit test fails until it is there.
    A club's finances show no league prize money on the new build, and cannot change it, until someone has checked
    that `fmlibre-probe prizes` lists the amounts the game's Rules pages show, and added `prize_money = true` to the
@@ -558,6 +574,7 @@ fmlibre-probe rules 130286 --current 1 16 --restore  # change rule 1 of this sea
 fmlibre-probe rules 11 --where --sources             # where its lists are, and what each of the nation's records holds
 fmlibre-probe rules 1301394 --current 4 30 --restore # the Champions League's: no record keeps them, so the list alone
 fmlibre-probe sponsorships 2188                      # a club's sponsorship deals: kind, term, amounts (reads only)
+fmlibre-probe next-sale 49056279                    # a player's sell-on clauses, owed or over; --club 1126 for a club's
 fmlibre-probe scan                                   # find arrays of game objects in game_plugin.dll
 fmlibre-probe refs 0x1a5a5396990 --span 0x3c8        # every pointer into an object (holders, lists, squads too)
 fmlibre-probe dump game_plugin.dll+0x1000 --len 0x100

@@ -8,17 +8,17 @@
 // played under the same lists (a division and its groups) share their rules, and say so.
 
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import { competitionRules, setCompetitionRules } from "./editing";
+import { competitionRules, competitionSubstitutes, setCompetitionRules, setCompetitionSubstitutes } from "./editing";
 import { FilterBar } from "./FilterBar";
 import { describeError, formatNumber } from "./format";
 import { intlLocale } from "./i18n";
 import { InfoTip } from "./InfoTip";
-import { competitionsText as text, profileText } from "./labels";
+import { competitionsText as text, profileText, substitutionRuleText } from "./labels";
 import { NationFlag, PICTURE_SIZE, WithPicture } from "./Picture";
 import { ProfileFrame } from "./ProfileParts";
 import { isRecord, restored, useSnapshot } from "./restore";
 import { limitWord, MOST_RULE_VALUE, ruleEditable, ruleName } from "./squadRules";
-import type { CompetitionRules, CompetitionRulesRead, HeldRule, RuleInput, RuleSeason, SquadRule } from "./types";
+import type { CompetitionRules, CompetitionRulesRead, HeldRule, RuleInput, RuleSeason, SquadRule, SubstitutesRead } from "./types";
 import { EditorContext } from "./useProfileEditing";
 
 /** The nation filter's value for the competitions of no nation: a continent's. */
@@ -58,6 +58,7 @@ interface CompetitionBrowserProps {
 export function CompetitionBrowser({ version, active }: CompetitionBrowserProps) {
   const [start] = useState(() => restored("competitions", readTab));
   const [read, setRead] = useState<Read | null>(null);
+  const [substitutes, setSubstitutes] = useState<SubstitutesRead | null>(null);
   const [reading, setReading] = useState(false);
   const [query, setQuery] = useState(start.query);
   const [nation, setNation] = useState(start.nation);
@@ -69,7 +70,17 @@ export function CompetitionBrowser({ version, active }: CompetitionBrowserProps)
   const readNow = (again: boolean, alive: () => boolean = () => true) => {
     setReading(true);
     competitionRules(again).then(
-      (view) => alive() && (setRead({ view }), setReading(false)),
+      (view) => {
+        if (!alive()) {
+          return;
+        }
+        setRead({ view });
+        setReading(false);
+        void competitionSubstitutes(again).then(
+          (rules) => alive() && setSubstitutes(rules),
+          () => alive() && setSubstitutes({ unavailable: "unreadable", competitions: {}, options: [] }),
+        );
+      },
       (e) => alive() && (setRead({ error: describeError(e) }), setReading(false)),
     );
   };
@@ -266,6 +277,7 @@ export function CompetitionBrowser({ version, active }: CompetitionBrowserProps)
         <CompetitionPanel
           key={picked.uid}
           competition={picked}
+          substitutes={substitutes}
           names={names}
           held={view?.held ?? []}
           onSaved={setRules}
@@ -279,6 +291,7 @@ export function CompetitionBrowser({ version, active }: CompetitionBrowserProps)
 
 interface CompetitionPanelProps {
   competition: CompetitionRules;
+  substitutes: SubstitutesRead | null;
   /** The names of the competitions read, by UID: for the ones that share these rules, and for a rule's division. */
   names: ReadonlyMap<number, string>;
   /** The rules the editor holds in this save: of competitions whose rules the game keeps in no record. */
@@ -312,10 +325,11 @@ function dayOfYear(month: number, day: number): string {
  * The squad rules of one competition: an area for this season and one for the next, each with its rules and their
  * counts. With Change rules, while the game can be written to, the counts become inputs; Save writes the ones changed.
  */
-function CompetitionPanel({ competition, names, held, onSaved, onFailed, onClose }: CompetitionPanelProps) {
+function CompetitionPanel({ competition, substitutes, names, held, onSaved, onFailed, onClose }: CompetitionPanelProps) {
   const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
   // What was typed, by season and place ("next:0"); null while the counts are only shown.
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [subsDraft, setSubsDraft] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noteId = useId();
@@ -341,17 +355,40 @@ function CompetitionPanel({ competition, names, held, onSaved, onFailed, onClose
   }
   const anyEditable = SEASONS.some((season) => (lists[season] ?? []).some(ruleEditable));
 
+  const subs = substitutes?.competitions[competition.uid];
+  const currentRule = subs?.rule ?? null;
+  const subsEditable = subs !== undefined && (currentRule !== null || subs.unavailable === "mixed");
+  const subsText = currentRule !== null
+    ? substitutionRuleText(currentRule)
+    : subs?.unavailable === "mixed"
+      ? text.substitutesMixed
+      : text.substitutesUnavailable;
+  const choices = substitutes?.options ?? [];
+  const currentChoice = choices.find((option) => option.number === currentRule?.number);
+  const subsChanged = subsDraft !== null && subsDraft !== currentRule?.number;
+  const canEdit = anyEditable || subsEditable;
+  const cancel = () => {
+    setDraft(null);
+    setSubsDraft(null);
+  };
+
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      const done = await setCompetitionRules(competition.uid, inputs);
-      setDraft(null);
-      onSaved(done.competitions, done.held);
+      if (inputs.length > 0) {
+        const done = await setCompetitionRules(competition.uid, inputs);
+        onSaved(done.competitions, done.held);
+      }
+      if (subsChanged) {
+        await setCompetitionSubstitutes(competition.uid, subsDraft);
+      }
+      cancel();
       onEdited();
     } catch (e) {
       setError(describeError(e));
       onFailed();
+      onEdited();
     } finally {
       setSaving(false);
     }
@@ -385,82 +422,101 @@ function CompetitionPanel({ competition, names, held, onSaved, onFailed, onClose
     onClose,
   };
 
-  // A competition the game gives no squad rule: nothing to change, and nothing more to say.
-  if (!hasRules(competition)) {
-    return (
-      <ProfileFrame {...frame}>
-        <section className="profile-group squad-rules">
-          <h3>{text.title}</h3>
-          <p className="note">{text.noneGiven}</p>
-        </section>
-      </ProfileFrame>
-    );
-  }
-
   return (
     <ProfileFrame {...frame}>
       <section className="profile-group squad-rules">
         <h3>{text.title}</h3>
-        <p className="note">{text.intro}</p>
-        {shared.length > 0 && <p className="note rule-notice">{text.shared(shared.join(", "))}</p>}
-        {!anyEditable && <p className="note rule-notice">{text.noneChangeable}</p>}
-        <div className="rule-seasons">
-          {SEASONS.map((season) => (
-            <SeasonRules
-              key={season}
-              season={season}
-              year={competition.season === null ? null : competition.season + (season === "next" ? 1 : 0)}
-              rules={lists[season]}
-              names={names}
-              turn={turn}
-              heldOf={(rule) => heldOf(season, rule)}
-              tagFixed={anyEditable}
-              typed={draft === null ? null : (at) => draft[`${season}:${at}`]}
-              after={(at, rule) => after(season, at, rule)}
-              disabled={saving}
-              noteId={noteId}
-              onType={(at, value) => setDraft((d) => ({ ...d, [`${season}:${at}`]: value }))}
-              onEscape={() => setDraft(null)}
-            />
-          ))}
-        </div>
-        {draft === null ? (
+        <p className="note">{hasRules(competition) ? text.intro : text.noneGiven}</p>
+        {substitutes?.unavailable === "unreadable" && <p className="note">{text.substitutesUnavailable}</p>}
+        {subs !== undefined && subs.unavailable !== "noSettings" && (
           <div className="prize-actions">
-            <button
-              type="button"
-              className="heal-toggle"
-              disabled={!editable || !anyEditable}
-              // Why none can be changed is said in the notice above the rules.
-              data-tip={!anyEditable ? undefined : editable ? text.editTitle : readOnlyNote}
-              onClick={() => {
-                setError(null);
-                setDraft({});
-              }}
-            >
-              {text.edit}
-            </button>
-            <InfoTip label={text.infoLabel} note={lasts} />
+            <span>{text.substitutes}</span>
+            {draft !== null && subsEditable ? (
+              <select
+                aria-label={text.substitutes}
+                className="edit-input"
+                disabled={saving}
+                value={subsDraft ?? currentChoice?.number ?? ""}
+                onChange={(event) => setSubsDraft(Number(event.target.value))}
+              >
+                {!currentChoice && (
+                  <option value="" disabled>
+                    {subsText}
+                  </option>
+                )}
+                {choices.map((option) => (
+                  <option key={option.number} value={option.number}>
+                    {substitutionRuleText(option)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>{subsText}</span>
+            )}
+            {subsEditable && <InfoTip label={text.substitutes} note={text.substitutesNote} />}
           </div>
-        ) : (
-          <div className="prize-edit">
-            <p id={noteId} className="move-note">
-              {lasts}
-            </p>
-            {invalid && <p className="move-note invalid">{text.invalid(MOST_RULE_VALUE)}</p>}
+        )}
+        {shared.length > 0 && <p className="note rule-notice">{text.shared(shared.join(", "))}</p>}
+        {hasRules(competition) && !canEdit && <p className="note rule-notice">{text.noneChangeable}</p>}
+        {hasRules(competition) && (
+          <div className="rule-seasons">
+            {SEASONS.map((season) => (
+              <SeasonRules
+                key={season}
+                season={season}
+                year={competition.season === null ? null : competition.season + (season === "next" ? 1 : 0)}
+                rules={lists[season]}
+                names={names}
+                turn={turn}
+                heldOf={(rule) => heldOf(season, rule)}
+                tagFixed={anyEditable}
+                typed={draft === null ? null : (at) => draft[`${season}:${at}`]}
+                after={(at, rule) => after(season, at, rule)}
+                disabled={saving}
+                noteId={noteId}
+                onType={(at, value) => setDraft((d) => ({ ...d, [`${season}:${at}`]: value }))}
+                onEscape={cancel}
+              />
+            ))}
+          </div>
+        )}
+        {(hasRules(competition) || canEdit) && (
+          draft === null ? (
             <div className="prize-actions">
               <button
                 type="button"
-                className="primary"
-                disabled={saving || invalid || inputs.length === 0}
-                onClick={() => void save()}
+                className="heal-toggle"
+                disabled={!editable || !canEdit}
+                // Why none can be changed is said in the notice above the rules.
+                data-tip={!canEdit ? undefined : editable ? text.editTitle : readOnlyNote}
+                onClick={() => {
+                  setError(null);
+                  setDraft({});
+                }}
               >
-                {saving ? text.saving : text.save}
+                {text.edit}
               </button>
-              <button type="button" disabled={saving} onClick={() => setDraft(null)}>
-                {text.cancel}
-              </button>
+              {hasRules(competition) && <InfoTip label={text.infoLabel} note={lasts} />}
             </div>
-          </div>
+          ) : (
+            <div className="prize-edit">
+              {anyEditable && <p id={noteId} className="move-note">{lasts}</p>}
+              {invalid && <p className="move-note invalid">{text.invalid(MOST_RULE_VALUE)}</p>}
+              <div className="prize-actions">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={saving || invalid || (inputs.length === 0 && !subsChanged)}
+                  onClick={() => void save()}
+                >
+                  {saving ? text.saving : text.save}
+                </button>
+                <button type="button" disabled={saving} onClick={cancel}>
+                  {text.cancel}
+                </button>
+              </div>
+            </div>
+          )
         )}
         {error !== null && (
           <p className="move-note invalid" role="alert">

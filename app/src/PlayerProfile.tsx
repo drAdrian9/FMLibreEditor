@@ -5,7 +5,7 @@ import { ClauseList } from "./ClauseList";
 import { CompareToggle } from "./Comparison";
 import { EditableValue, EditInput } from "./EditControls";
 import { call } from "./api";
-import { keepPlaying } from "./editing";
+import { keepPlaying, keepWorking } from "./editing";
 import { describeError, formatDate, formatNumber, formatMoney } from "./format";
 import { ATTRIBUTE_LABELS, editText, profileText, progressText, seasonText, type AttributeKey } from "./labels";
 import { SeasonTab } from "./SeasonTab";
@@ -28,6 +28,7 @@ import {
   ContractDates,
   Fact,
   LOWER_IS_BETTER,
+  PersonalityTypeNote,
   personalityRows,
   ProfileFrame,
   RatingGroup,
@@ -191,7 +192,7 @@ export function PlayerProfile({ player, version, onClose, comparison, modal }: P
         (shown === "season" ? (
           <SeasonTab uid={info.uid} version={version} panel={panel} />
         ) : shown === "progress" ? (
-          <ProgressTab loaded={progress} panel={panel} />
+          <ProgressTab uid={player.uid} loaded={progress} panel={panel} />
         ) : (
           <ProfileBody details={details} progress={progress?.details} panel={panel} />
         ))}
@@ -289,7 +290,11 @@ function ProfileBody({ details, progress, panel }: ProfileBodyProps) {
             <RatingGroup title={profileText.hidden} rows={attributeRows(details, HIDDEN)} />
             <RatingGroup title={profileText.feet} rows={attributeRows(details, FEET)} />
           </div>
-          <RatingGroup title={profileText.personality} rows={personalityRows(details.personality)} />
+          <RatingGroup
+            title={profileText.personality}
+            aside={<PersonalityTypeNote details={details} />}
+            rows={personalityRows(details.personality)}
+          />
           <section className="profile-group">
             <h3>{profileText.positions}</h3>
             <PositionPitch ratings={details.positionRatings}>
@@ -399,6 +404,7 @@ function ContractGroup({ details, contract }: { details: PlayerDetails; contract
         clauses={contract.clauses}
         room={details.clauseRoom}
         signed={contract.signed}
+        shares={details.saleShares}
       />
       <ConcernList uid={uid} concerns={contract.concerns} />
     </section>
@@ -689,7 +695,16 @@ function CareerGroup({ details }: { details: PlayerDetails }) {
  * The date the game plans the player to retire on, with the button that keeps him playing: his plan comes out of the
  * game's, and he gets the trait to play on as long as possible. Like healing, it asks no question; Changes undoes it.
  */
-function RetirementPlan({ uid, retires }: { uid: number; retires: FmDate | null }) {
+export function RetirementPlan({
+  uid,
+  retires,
+  entity = "player",
+}: {
+  uid: number;
+  retires: FmDate | null;
+  /** A member of staff is kept working the same way, without the trait (see `keepWorking`). */
+  entity?: "player" | "staff";
+}) {
   const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
   const [keeping, setKeeping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -706,7 +721,7 @@ function RetirementPlan({ uid, retires }: { uid: number; retires: FmDate | null 
     setKeeping(true);
     setError(null);
     try {
-      await keepPlaying(uid);
+      await (entity === "staff" ? keepWorking(uid) : keepPlaying(uid));
       onEdited();
     } catch (e) {
       setError(describeError(e));
@@ -725,7 +740,9 @@ function RetirementPlan({ uid, retires }: { uid: number; retires: FmDate | null 
             disabled={!editable}
             aria-disabled={keeping || undefined}
             aria-busy={keeping || undefined}
-            data-tip={editable ? profileText.keepPlayingTitle : readOnlyNote}
+            data-tip={
+              editable ? (entity === "staff" ? profileText.keepWorkingTitle : profileText.keepPlayingTitle) : readOnlyNote
+            }
             onClick={() => void keep()}
           >
             {keeping ? profileText.keepingPlaying : profileText.keepPlaying}

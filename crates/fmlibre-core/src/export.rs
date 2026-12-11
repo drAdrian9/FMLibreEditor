@@ -1,7 +1,9 @@
 //! Players, staff or clubs written to a file that a spreadsheet or a script reads: CSV, a row each, or JSON, an object
 //! each. What a profile holds that is worth comparing, across players, staff or clubs and over time. For a player:
 //! abilities, positions, the attributes on the 1–20 scale the game shows (or as stored, when the export asks: see
-//! `ExportHeader::stored_attributes`), personality, reputation, caps, and the contract with its clauses. For a member of staff: the job, abilities, attributes, personality, reputation and the contract. For
+//! `ExportHeader::stored_attributes`), personality, reputation, caps, the contract with its clauses, and the shares of
+//! his next sale that clubs are owed. For a member of staff: the job, abilities, attributes, personality, reputation
+//! and the contract. For
 //! a club: reputation, supporters, facilities, the stadium and the finances. Each with the in-game date they were read
 //! on. Money is in pounds, as the game keeps it. Only reads memory.
 //!
@@ -117,10 +119,13 @@ impl Session {
         out: &mut impl Write,
     ) -> io::Result<Exported> {
         let mut exported = Exported::default();
+        // The shares of the players' next sales, read once for them all (see `next_sale.rs`).
+        let shares = self.owed_sale_shares(players);
         let details =
             players.iter().filter_map(|player| match read_player_details(&self.process, &self.layout, player) {
-                Ok(Some(details)) => {
+                Ok(Some(mut details)) => {
                     exported.count += 1;
+                    details.sale_shares = shares.as_ref().map(|all| all.get(&player.uid).cloned().unwrap_or_default());
                     Some(details)
                 }
                 _ => {
@@ -284,6 +289,7 @@ fn csv_columns(game_date: Option<FmDate>, stored_attributes: bool) -> Columns<Pl
     columns.contract("loan_listed", |c| c.loan_listed.to_string());
     columns.contract("release_clause_gbp", |c| text(release_clause(c)));
     columns.contract("clauses", clauses_text);
+    columns.add("sell_on_clauses", |d| d.sale_shares.as_deref().map(sale_shares_text).unwrap_or_default());
     columns
 }
 
@@ -370,6 +376,13 @@ fn club_columns(game_date: Option<FmDate>, decimal_mark: char) -> Columns<ClubDe
     columns.add("stadium_seating", |d| text(d.stadium.as_ref().map(|s| s.seating)));
     columns.add("stadium_capacity_used", |d| text(d.stadium.as_ref().map(|s| s.used)));
     columns.add("stadium_expansion", |d| text(d.stadium.as_ref().map(|s| s.expansion)));
+    columns.add("attendance", |d| text(d.attendance.map(|a| a.average)));
+    columns.add("min_attendance", |d| text(d.attendance.map(|a| a.minimum)));
+    columns.add("max_attendance", |d| text(d.attendance.map(|a| a.maximum)));
+    columns.add("rivals", |d| {
+        let named = d.rivals.iter().map(|r| format!("{} ({})", r.name.as_deref().unwrap_or("?"), r.strength));
+        named.collect::<Vec<_>>().join("; ")
+    });
     columns.add("balance_gbp", |d| text(d.finances.map(|f| f.balance)));
     columns.add("transfer_budget_gbp", |d| text(d.finances.map(|f| f.transfer_budget)));
     columns.add("wage_spend_per_week_gbp", |d| text(d.finances.map(|f| f.wage_budget)));
@@ -378,6 +391,19 @@ fn club_columns(game_date: Option<FmDate>, decimal_mark: char) -> Columns<ClubDe
         let price = d.finances.map(|f| format!("{:.2}", f.ticket_price));
         price.map_or_else(String::new, |price| price.replace('.', &decimal_mark.to_string()))
     });
+    for (period, name) in [
+        ("thisMonth", "this_month"),
+        ("lastMonth", "last_month"),
+        ("thisSeason", "this_season"),
+        ("lastSeason", "last_season"),
+    ] {
+        let total = move |d: &ClubDetails, income: bool| {
+            let found = d.finance_periods.iter().find(|p| p.period == period);
+            text(found.map(|p| if income { &p.income } else { &p.expenditure }.iter().map(|i| i.amount).sum::<i64>()))
+        };
+        columns.add(format!("income_{name}_gbp"), move |d| total(d, true));
+        columns.add(format!("expenditure_{name}_gbp"), move |d| total(d, false));
+    }
     columns
 }
 
@@ -553,6 +579,20 @@ struct JsonPlayer<'a> {
     /// Pounds; none when the club has set none.
     asking_price: Option<i32>,
     contract: Option<JsonContract>,
+    /// The shares of his next sale that clubs are owed; none where the editor cannot read them.
+    sell_on_clauses: Option<Vec<JsonSaleShare<'a>>>,
+}
+
+/// A share of a player's next sale that a club is owed.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonSaleShare<'a> {
+    club: Option<&'a str>,
+    club_uid: u32,
+    /// Percent.
+    percentage: u8,
+    /// For a share of the profit, the fee it is measured from, in pounds; none for a share of the whole fee.
+    profit_over: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -641,6 +681,17 @@ impl<'a> JsonPlayer<'a> {
                         expires: release_clause_expiry(clause, c.signed).map(iso),
                     })
                     .collect(),
+            }),
+            sell_on_clauses: d.sale_shares.as_ref().map(|shares| {
+                shares
+                    .iter()
+                    .map(|share| JsonSaleShare {
+                        club: share.club.as_deref(),
+                        club_uid: share.club_uid,
+                        percentage: share.percentage,
+                        profit_over: share.over,
+                    })
+                    .collect()
             }),
         }
     }
@@ -740,6 +791,12 @@ struct JsonClub<'a> {
     stadium: Option<JsonStadium<'a>>,
     /// None for a club without the full finance record: FM keeps finances only for clubs in the leagues being played.
     finances: Option<JsonFinances>,
+    /// How many come to its matches, and the least and most the game lets come.
+    attendance: Option<crate::Attendance>,
+    /// Its rivals, the strongest rivalry first, with the strength of each (1 to 100).
+    rivals: &'a [crate::Rival],
+    /// What it took in and paid out, item by item in pounds, for this month, last month, this season and last season.
+    finance_periods: &'a [crate::FinancePeriod],
 }
 
 #[derive(Serialize)]
@@ -807,6 +864,9 @@ impl<'a> From<&'a ClubDetails> for JsonClub<'a> {
                 wage_budget_per_week: f.total_wage_budget,
                 ticket_price: pence(f.ticket_price),
             }),
+            attendance: d.attendance,
+            rivals: &d.rivals,
+            finance_periods: &d.finance_periods,
         }
     }
 }
@@ -878,6 +938,19 @@ fn clause_text(clause: &crate::Clause, signed: Option<FmDate>) -> String {
         (None, Some(condition)) => format!("{name}: {condition}"),
         (None, None) => name,
     }
+}
+
+/// The shares of a player's next sale that clubs are owed, in words, apart by semicolons: "Manchester City: 25% of the
+/// next fee; Real Madrid: 50% of the profit over 10000000 GBP".
+fn sale_shares_text(shares: &[crate::SaleShare]) -> String {
+    let share = |share: &crate::SaleShare| {
+        let club = share.club.clone().unwrap_or_else(|| format!("Club {}", share.club_uid));
+        match share.over {
+            Some(over) => format!("{club}: {}% of the profit over {over} GBP", share.percentage),
+            None => format!("{club}: {}% of the next fee", share.percentage),
+        }
+    };
+    shares.iter().map(share).collect::<Vec<_>>().join("; ")
 }
 
 /// The kind of the sell-on clause whose amount is a threshold: the club that sold the player gets the percentage of
@@ -1011,6 +1084,7 @@ mod tests {
             nation: Some("England".to_owned()),
             nation_uid: Some(765),
             nation_address: 0,
+            secondary_nations: Vec::new(),
             club: Some("Arsenal".to_owned()),
             club_uid: Some(602),
             positions: vec!["amr", "aml"],
@@ -1027,6 +1101,7 @@ mod tests {
             wage: None,
             asking_price: None,
             value: None,
+            made_by_game: None,
             address: 0,
             shift: 0,
         };
@@ -1044,6 +1119,7 @@ mod tests {
             international: International { caps: 50, goals: 12, u21_caps: 10, u21_goals: 3 },
             position_ratings: POSITIONS.iter().map(|&key| (key, if key == "amr" { 20 } else { 10 })).collect(),
             personality: PERSONALITY.iter().map(|&key| (key, 15)).collect(),
+            made_by_game: Some(false),
             attributes,
             contract: Some(Contract {
                 wage: 195_000,
@@ -1076,6 +1152,8 @@ mod tests {
             ties_grow: false,
             retirement_known: false,
             retires: None,
+            last_club: None,
+            sale_shares: None,
             clause_room: 0,
             loan: None,
         }
@@ -1117,6 +1195,9 @@ mod tests {
                 used: 0,
                 expansion: 60_000,
             }),
+            attendance: Some(crate::Attendance { average: 54_000, minimum: 30_000, maximum: 55_865 }),
+            rivals: vec![crate::Rival { uid: 1012, name: Some("Feyenoord".to_owned()), strength: 100 }],
+            finance_periods: Vec::new(),
         }
     }
 
@@ -1167,7 +1248,9 @@ mod tests {
             reputation: Reputation { home: 8200, current: 7900, world: 7500 },
             personality: PERSONALITY.iter().map(|&key| (key, 17)).collect(),
             attributes,
+            club_teams: Vec::new(),
             contract: Some(StaffContract {
+                team: None,
                 wage: 160_000,
                 signed: Some(FmDate { year: 2024, month: 9, day: 12 }),
                 expires: Some(FmDate { year: 2027, month: 6, day: 30 }),
@@ -1175,6 +1258,8 @@ mod tests {
                 job: 16,
             }),
             unsackable: None,
+            retirement_known: false,
+            retires: None,
         }
     }
 
@@ -1243,6 +1328,37 @@ mod tests {
         assert_eq!(cell("release_clause_gbp"), "150000000");
         assert_eq!(cell("asking_price_gbp"), "");
         assert_eq!(cell("clauses"), "Minimum fee release clause: 150000000 GBP; Yearly wage rise: 10%");
+        // The shares of his next sale were not read.
+        assert_eq!(cell("sell_on_clauses"), "");
+    }
+
+    #[test]
+    fn sell_on_clauses_in_words_and_in_json() {
+        let share = |club: &str, club_uid, percentage, over| crate::SaleShare {
+            player_uid: 28122642,
+            club_uid,
+            club: Some(club.to_owned()),
+            percentage,
+            over,
+        };
+        let shares = vec![share("Manchester City", 679, 50, Some(10_000_000)), share("Fiorentina", 1129, 25, None)];
+        assert_eq!(
+            sale_shares_text(&shares),
+            "Manchester City: 50% of the profit over 10000000 GBP; Fiorentina: 25% of the next fee"
+        );
+        let mut player = saka();
+        player.sale_shares = Some(shares);
+        let mut out = Vec::new();
+        write_json(&mut out, &header(), [player, saka()].into_iter()).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&String::from_utf8(out).unwrap()).unwrap();
+        let first = &value["players"][0]["sellOnClauses"];
+        assert_eq!(first[0]["club"], "Manchester City");
+        assert_eq!(first[0]["clubUid"], 679);
+        assert_eq!(first[0]["percentage"], 50);
+        assert_eq!(first[0]["profitOver"], 10_000_000);
+        assert!(first[1]["profitOver"].is_null());
+        // Where they could not be read: none, not an empty list.
+        assert!(value["players"][1]["sellOnClauses"].is_null());
     }
 
     #[test]
@@ -1436,7 +1552,8 @@ mod tests {
         let mut out = Vec::new();
         write_club_csv(&mut out, &header(), std::iter::once(ajax()), b',').unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.trim_end().ends_with(",31.46"));
+        // The totals of the four periods come after it, empty for a club without them.
+        assert!(text.contains(",31.46,"));
     }
 
     #[test]

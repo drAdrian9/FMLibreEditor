@@ -1,9 +1,9 @@
-// Renaming a stadium: a name that keeps the size of the old one's block is written over it, any other goes into a
-// string of the editor's own that the stadium is pointed at; each read back by the probe and undone. Then the same
-// through the club's Stadium tab, and a stadium whose name other things share, where there is one among the best known
-// clubs. The game keeps no stadium names in its saves and gives each its own back when it loads one: the probe does
-// that in its place, and the app, which remembers the new name for the save, gives it again within its 2 s hold, until
-// the rename is undone.
+// A club's attendance, written and undone; then renaming a stadium: a name that keeps the size of the old one's block
+// is written over it, any other goes into a string of the editor's own that the stadium is pointed at; each read back
+// by the probe and undone. Then the same through the club's Stadium tab, and a stadium whose name other things share,
+// where there is one among the best known clubs. The game keeps no stadium names in its saves and gives each its own
+// back when it loads one: the probe does that in its place, and the app, which remembers the new name for the save,
+// gives it again within its 2 s hold, until the rename is undone.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
@@ -57,7 +57,35 @@ async function renameAndUndo(app, report, probe, club, from, to, what) {
   report.check(`${what}: the undo puts the old name back`, probedName(probe, club.uid) === from, probedName(probe, club.uid));
 }
 
+/**
+ * A club's attendance (#294): the most the game lets come, written through the app's edit command, read back by the
+ * probe and in the club's profile, and undone. The club's other two values stay as they were.
+ */
+async function attendance({ app, report, probe }) {
+  const [club] = await topClubs(app, 1);
+  const before = club && (await app.must("club_details", { uid: club.uid })).attendance;
+  if (!before) {
+    report.skip("writes a club's attendance", "the best known club has none the editor reads");
+    return;
+  }
+  const most = before.maximum + 1000;
+  const applied = await app.must("apply_edits", { entity: "club", uid: club.uid, edits: [{ field: "max_attendance", value: most }] });
+  report.check(`writes ${club.name}'s most attendance`, applied.applied.length === 1 && applied.failed.length === 0,
+    JSON.stringify(applied.failed));
+  const fields = ["attendance", "min_attendance", "max_attendance"];
+  const written = probe.get("club", club.uid, fields);
+  report.check("the probe reads it, and the other two as they were",
+    written.max_attendance === most && written.attendance === before.average && written.min_attendance === before.minimum,
+    JSON.stringify(written));
+  const shown = (await app.must("club_details", { uid: club.uid })).attendance;
+  report.check("the app reads it back for the profile", shown.maximum === most, `${shown.maximum}`);
+  for (const change of applied.applied) await app.must("undo_change", { id: change.id });
+  const undone = probe.get("club", club.uid, fields);
+  report.check("Undo puts it back", undone.max_attendance === before.maximum, JSON.stringify(undone));
+}
+
 export async function run({ app, report, probe }) {
+  await attendance({ app, report, probe });
   // The best known clubs whose stadium the editor can rename, with what it reads of each.
   const found = [];
   for (const candidate of await topClubs(app, 30)) {

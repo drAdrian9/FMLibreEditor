@@ -460,7 +460,7 @@ impl Session {
         let all: Vec<&Candidate<'_>> = near.iter().chain(&young).collect();
 
         // Each list worked out like recommendations: the players who fit best first (the wonderkids by their potential).
-        let wage_room = self.wage_room(buyer, players);
+        let wage_room = buyer.wage_room();
         let looking = Looking { buyer, clubs, today, wage_room };
         let mut worked: HashMap<u32, Option<Suggestion>> = HashMap::new();
         let mut counts = Vec::new();
@@ -618,7 +618,7 @@ impl Session {
         let own: Vec<&PlayerSummary> = players.iter().filter(|p| p.club_uid == Some(buyer.club.uid)).collect();
         let starter = measures.starters(&own).into_iter().find(|s| s.position == position.key).map(|s| s.fitting);
         let best_own = starter.as_ref().map_or(0, |s| s.fit);
-        let wage_room = self.wage_room(buyer, players);
+        let wage_room = buyer.wage_room();
         let looking = Looking { buyer, clubs, today: self.game_date(), wage_room };
         let mut items = Vec::new();
         for (player, similarity) in alike {
@@ -734,6 +734,7 @@ mod tests {
             nation: None,
             nation_uid: None,
             nation_address: 0,
+            secondary_nations: Vec::new(),
             club: None,
             club_uid: None,
             positions: positions.to_vec(),
@@ -751,6 +752,7 @@ mod tests {
             wage: None,
             asking_price: None,
             value: None,
+            made_by_game: None,
             address: 0,
             shift: 0,
         }

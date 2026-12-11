@@ -19,9 +19,9 @@ const GAP = 4;
 
 /**
  * The flag of each language, in a box of 3:2: the Union Jack for English, as FM is British (cut to 3:2 at the sides,
- * as flag sets do), and the flags of Turkey, Spain, Germany, France, Indonesia, Italy, Japan, South Korea, Russia and
- * China whole.
- * Spain's is drawn without the coat of arms, as its civil flag is: at this size the arms would be a smudge. Germany's
+ * as flag sets do), and the flags of Turkey, Spain, Germany, France, Indonesia, Italy, Japan, South Korea, Brazil,
+ * Portugal, Russia and China whole. Spain's is drawn without the coat of arms, as its civil flag is, and Portugal's
+ * with a plain yellow ring for its sphere and shield: at this size the arms would be a smudge. Germany's
  * (3:5) and Indonesia's (2:3) are drawn at 3:2 like the others. France's and Italy's are tricolours of three vertical
  * bands, France's in the shades it took back in 2020. Japan's is a red disc of three fifths of the height at the
  * centre. Russia's is three horizontal bands, as Germany's is. South Korea's follows its construction
@@ -123,6 +123,14 @@ const FLAGS: Record<Locale, ReactNode> = {
       <circle cx="10" cy="7" r="3.5" fill="#002776" />
     </svg>
   ),
+  "pt-PT": (
+    <svg className="language-flag" viewBox="0 0 15 10" aria-hidden="true">
+      <rect width="15" height="10" fill="#ff0000" />
+      <rect width="6" height="10" fill="#006600" />
+      <circle cx="6" cy="5" r="1.7" fill="#ffcc00" />
+      <circle cx="6" cy="5" r="1" fill="#ff0000" />
+    </svg>
+  ),
   ru: (
     <svg className="language-flag" viewBox="0 0 9 6" aria-hidden="true">
       <rect width="9" height="6" fill="#d52b1e" />
@@ -156,6 +164,7 @@ const LANGUAGES: readonly { id: Locale; name: string }[] = [
   { id: "ja", name: "日本語" },
   { id: "ko", name: "한국어" },
   { id: "pt-BR", name: "Português (Brasil)" },
+  { id: "pt-PT", name: "Português (Portugal)" },
   { id: "ru", name: "Русский" },
   { id: "zh-CN", name: "简体中文" },
 ];

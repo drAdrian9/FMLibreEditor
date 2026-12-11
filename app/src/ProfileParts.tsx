@@ -5,9 +5,10 @@ import { EditableValue, EditBar, EditButton, EditInput } from "./EditControls";
 import { converts } from "./currency";
 import { extendContract, numberFromDate, plusYears } from "./editing";
 import { describeError, formatDate, formatMoney, formatNumber } from "./format";
-import { PERSONALITY_LABELS, profileText, type PersonalityKey } from "./labels";
+import { PERSONALITY_LABELS, PERSONALITY_TYPE_LABELS, profileText, type PersonalityKey } from "./labels";
 import { PanelResizer, usePanelWidth } from "./PanelResizer";
-import type { Attribute, FmDate, Reputation } from "./types";
+import { FIRST_NEWGEN_UID, personalityType, type PersonalityValues } from "./personality";
+import type { Attribute, FmDate, PlayerDetails, Reputation } from "./types";
 import { useModal } from "./useModal";
 import {
   EditorContext,
@@ -294,6 +295,55 @@ export function personalityRows(personality: Record<string, number>): RatingRow[
   });
 }
 
+/** The fields of the values the personality type is worked out from. */
+const PERSONALITY_TYPE_FIELDS: Record<keyof PersonalityValues, string> = {
+  determination: "attribute.determination",
+  leadership: "attribute.leadership",
+  ambition: "personality.ambition",
+  loyalty: "personality.loyalty",
+  pressure: "personality.pressure",
+  professionalism: "personality.professionalism",
+  sportsmanship: "personality.sportsmanship",
+  temperament: "personality.temperament",
+};
+
+/**
+ * The personality the game gives a player, for the end of the Personality title: from the values shown, or while he
+ * is edited from the ones typed, so that it changes as they do. Devoted needs his favourite clubs, which the editor
+ * does not read: a player who would be Devoted shows Very Loyal.
+ */
+export function PersonalityTypeNote({ details }: { details: PlayerDetails }) {
+  const session = useEditSession();
+  const age = details.age;
+  if (age === null) {
+    return null;
+  }
+  const value = (field: string): number | undefined => {
+    const input = session?.has(field) ? session.input(field) : null;
+    const typed = input && input.status !== "invalid" ? Number(input.text.trim()) : NaN;
+    if (input && Number.isInteger(typed) && typed >= input.range.min && typed <= input.range.max) {
+      return typed;
+    }
+    const [group, key] = field.split(".");
+    return group === "attribute" ? details.attributes[key]?.value : details.personality[key];
+  };
+  const values: Partial<PersonalityValues> = {};
+  for (const [key, field] of Object.entries(PERSONALITY_TYPE_FIELDS) as [keyof PersonalityValues, string][]) {
+    values[key] = value(field);
+  }
+  if (Object.values(values).some((v) => v === undefined)) {
+    return null;
+  }
+  const newgen = details.madeByGame ?? details.uid >= FIRST_NEWGEN_UID;
+  const name = PERSONALITY_TYPE_LABELS[personalityType(values as PersonalityValues, { age, newgen })];
+  // The name is cut short where the column is narrow: the note repeats it.
+  return (
+    <span className="group-aside" data-tip={`${name} · ${profileText.personalityType}`}>
+      {name}
+    </span>
+  );
+}
+
 /** FM's colour bands for a 1–20 rating: 1–5, 6–10, 11–15 and 16–20. */
 export function tierClass(value: number, lowerIsBetter = false): string {
   const score = lowerIsBetter ? 21 - value : value;
@@ -334,10 +384,14 @@ function RatingItem({ row }: { row: RatingRow }) {
   );
 }
 
-export function RatingGroup({ title, rows }: { title: string; rows: RatingRow[] }) {
+/** A titled list of ratings; `aside` sits at the right end of the title. */
+export function RatingGroup({ title, aside, rows }: { title: string; aside?: ReactNode; rows: RatingRow[] }) {
   return (
     <section className="profile-group">
-      <h3>{title}</h3>
+      <h3 className={aside ? "with-aside" : undefined}>
+        {title}
+        {aside}
+      </h3>
       <RatingList rows={rows} />
     </section>
   );

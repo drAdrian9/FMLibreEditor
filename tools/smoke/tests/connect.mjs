@@ -51,6 +51,14 @@ export async function run({ app, report, connection: c }) {
   await app.press("Escape");
   await sleep(300);
 
+  // The newgens (#304), where the build's layout places the game's mark of the players it made.
+  if (c.madeByGameKnown) {
+    await newgens(app, report, c, rows);
+  } else {
+    report.skip("the newgens' filter", "the build's layout does not place the game's mark of the players it made");
+  }
+  await wonderkids(app, report, rows);
+
   // Staff and clubs.
   await app.openTab("Staff");
   await app.waitFor(`${rows}.length > 0`, "the staff's rows");
@@ -67,4 +75,125 @@ export async function run({ app, report, connection: c }) {
   // Nothing written yet.
   const log = await app.must("change_log");
   report.check("the change log starts empty", log.length === 0, `${log.length} changes`);
+}
+
+/**
+ * Where the game's own numbers start: it numbers the people it makes after its database's own, which stay below (on
+ * the saves read, the newgens from 2,002,068,314 to 2,002,071,511 up; of the database's players, one of FM 27.1.1 at
+ * 2,002,040,995 and the rest below 2,001,100,000). See docs/recon/fm27-youth-intake.md.
+ */
+const GAME_UIDS = 2_002_000_000;
+
+/** The least potential ability of the newgens a mass edit is planned for: the issue's own case. */
+const PROMISING = 150;
+
+/**
+ * The newgens' filter (#304): through the command, Only takes players the game numbered itself, nearly all of those,
+ * and Excluded every other player; in the list's bar its select shows the rows the command gives for each, as one
+ * filter; a mass edit that lowers the potential of the most promising newgens plans for each of them. Writes nothing:
+ * the mass edit is only planned.
+ */
+async function newgens(app, report, c, rows) {
+  // In the page, so that the whole list does not cross the debugging connection: how many players a filter takes and
+  // how many of them have the game's own UIDs, or the UIDs of the first `limit` of them.
+  const search = (filter, limit, then) =>
+    app.js(
+      `window.__TAURI_INTERNALS__.invoke("search_players", ${JSON.stringify({ query: "", limit, filter })}).then(${then})`,
+    );
+  const count = (filter) =>
+    search(filter, c.players, `(page) => ({ total: page.total, numbered: page.rows.filter((p) => p.uid >= ${GAME_UIDS}).length })`);
+  const all = await count(undefined);
+  const made = await count({ madeByGame: true });
+  const database = await count({ madeByGame: false });
+  report.check("only newgens: players the game numbered itself, nearly all of those",
+    made.numbered === made.total && made.total >= all.numbered * 0.99,
+    `${made.total} newgens of ${all.total} players, ${made.numbered} of them and ${all.numbered} in all with the game's own UIDs`);
+  report.check("newgens excluded: every other player", database.total + made.total === all.total,
+    `${database.total} + ${made.total} of ${all.total}`);
+
+  // In the list's bar: the select, one filter, and the rows the command gives for each choice.
+  const bar = `${VIS}(".filter-bar")`;
+  const toggle = `${bar}.querySelector(".filter-toggle")`;
+  const closed = await app.js(`${toggle}.getAttribute("aria-expanded") !== "true"`);
+  if (closed) {
+    await app.click(toggle, "Filters");
+  }
+  const select = `${bar}.querySelector(".newgens-select")`;
+  await app.waitFor(select, "the Newgens select");
+  const shownUids = `${rows}.map((tr) => tr.querySelector(".col-uid")?.textContent).join(",")`;
+  for (const [choice, madeByGame] of [["only", true], ["excluded", false]]) {
+    const expected = await search({ madeByGame }, 200, `(page) => page.rows.map((p) => String(p.uid)).join(",")`);
+    await app.setInput(select, choice);
+    await app.waitFor(`${shownUids} === ${JSON.stringify(expected)}`, `the rows of newgens ${choice}`, 20000);
+    const counted = await app.js(`${bar}.querySelector(".filter-count")?.textContent`);
+    report.check(`Newgens: ${choice} shows the rows the command gives, as one filter`, counted === "1",
+      `${await app.js(`${rows}.length`)} rows, ${counted} filter`);
+    await app.shot(`connect-newgens-${choice}`);
+  }
+
+  // A mass edit over the list plans for each newgen it shows; here those of a high potential, whose potential it would
+  // lower, as the issue asked.
+  const promising = { madeByGame: true, minPotentialAbility: PROMISING };
+  const many = await count(promising);
+  if (many.total === 0) {
+    report.skip("a mass edit over the promising newgens", `no newgen has a potential of ${PROMISING} or more`);
+  } else {
+    const plan = await app.must("plan_mass_edit", {
+      entity: "player",
+      query: "",
+      filters: { playerFilter: promising },
+      operations: [{ field: "potential_ability", operation: { op: "atMost", value: PROMISING } }],
+    });
+    report.check(`a mass edit over the newgens of ${PROMISING} PA or more plans for each of them`,
+      plan.targets === many.total, `${plan.targets} of ${many.total}`);
+  }
+
+  await app.click(`${bar}.querySelector(".filter-clear")`, "Clear");
+  await app.waitFor(`!${bar}.querySelector(".filter-count")`, "no filter");
+  if (closed) {
+    await app.click(toggle, "Filters");
+  }
+}
+
+/** The ready-made Wonderkids filter (#315): the oldest age and the least potential ability the app gives it. */
+const WONDERKIDS = { maxAge: 21, minPotentialAbility: 150 };
+
+/**
+ * The ready-made Wonderkids filter (#315): picked in the select of the saved filters, it sets two of the bar's filters,
+ * and the list shows the rows the command gives for them, the highest potential first. Writes nothing.
+ */
+async function wonderkids(app, report, rows) {
+  const bar = `${VIS}(".filter-bar")`;
+  const select = `${bar}.querySelector(".saved-select")`;
+  const option = `${select}?.querySelector('option[value="ready:wonderkids"]')`;
+  await app.waitFor(option, "Wonderkids in the select of the saved filters");
+  const { maxAge, minPotentialAbility } = WONDERKIDS;
+  const args = { query: "", limit: 200, filter: WONDERKIDS, order: { by: "potentialAbility", ascending: false } };
+  const expected = await app.js(
+    `window.__TAURI_INTERNALS__.invoke("search_players", ${JSON.stringify(args)}).then((page) => ({
+      total: page.total,
+      uids: page.rows.map((p) => String(p.uid)).join(","),
+      fit: page.rows.every((p) => p.age != null && p.age <= ${maxAge} && p.potentialAbility >= ${minPotentialAbility}),
+      best: page.rows.every((p, i, all) => i === 0 || all[i - 1].potentialAbility >= p.potentialAbility),
+    }))`,
+  );
+  report.check(`the command's wonderkids: ${maxAge} or younger, ${minPotentialAbility} PA or more, best first`,
+    expected.total > 0 && expected.fit && expected.best, `${expected.total} players`);
+
+  await app.setInput(select, "ready:wonderkids");
+  const shownUids = `${rows}.map((tr) => tr.querySelector(".col-uid")?.textContent).join(",")`;
+  await app.waitFor(`${shownUids} === ${JSON.stringify(expected.uids)}`, "the wonderkids' rows", 20000);
+  const counted = await app.js(`${bar}.querySelector(".filter-count")?.textContent`);
+  const shown = await app.js(`${select}.value`);
+  const seen = `${await app.js(`${rows}.length`)} rows, ${counted} filters, ${shown} picked`;
+  report.check("Wonderkids shows the rows the command gives, as two filters, and stays picked",
+    counted === "2" && shown === "ready:wonderkids", seen);
+  await app.shot("connect-wonderkids");
+
+  // Clear takes the filters away, not the sort: the best current ability first again, as the list starts.
+  await app.click(`${bar}.querySelector(".filter-clear")`, "Clear");
+  await app.waitFor(`!${bar}.querySelector(".filter-count")`, "no filter");
+  const ability = `${VIS}("table.grid thead th.col-ca")`;
+  await app.click(`${ability}.querySelector("button.sort")`, "the CA header");
+  await app.waitFor(`${ability}.getAttribute("aria-sort") === "descending"`, "the best current ability first");
 }

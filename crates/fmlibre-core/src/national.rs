@@ -6,9 +6,10 @@
 //! plugin's writable data hold the 251 containers of each kind; where they are is a matter of the build, so only the
 //! builds whose profile names them (`national_teams`) can show the tab, and the others say why they cannot.
 //!
-//! What the editor does with them: lists the containers, reads the senior team's squad and reputation, and edits the
-//! reputation (through the same guarded write as a club's: see `Entity::NationalTeam`). Calling players up, the
-//! captains and the manager's contract are left alone: it is not known yet what the game makes of them.
+//! What the editor does with them: lists the containers, reads the senior team's squad, its captains and reputation, and
+//! edits the reputation (through the same guarded write as a club's: see `Entity::NationalTeam`). Calling players up,
+//! writing a captaincy and the manager's contract are left alone: the game shows a national team's captains nowhere, so
+//! what it makes of a change cannot be told.
 
 use std::collections::HashMap;
 
@@ -293,8 +294,8 @@ impl Session {
     }
 
     /// The team of kind `kind` of the nation's team `team` with its players, read now: the players the game lists for it
-    /// (see `docs/recon/fm27-national-teams.md`), told apart by `players`, as the squad of a club's team is. Kind 0 is
-    /// the senior team. Captains are not read: where the game shows them is not known.
+    /// (see `docs/recon/fm27-national-teams.md`), told apart by `players`, as the squad of a club's team is, with its
+    /// captain and vice-captain where it has them, read as a club team's are. Kind 0 is the senior team.
     pub fn national_squad(
         &self,
         team: &NationalTeamSummary,
@@ -312,8 +313,16 @@ impl Session {
             index: side.index,
             kind: side.kind,
             age_limit: side.age_limit,
-            captain: None,
-            vice_captain: None,
+            captain: self
+                .process
+                .read_u64(side.address + t.captain)
+                .ok()
+                .and_then(|block| self.captain_uid(block, players)),
+            vice_captain: self
+                .process
+                .read_u64(side.address + t.vice_captain)
+                .ok()
+                .and_then(|block| self.captain_uid(block, players)),
             players: elements
                 .into_iter()
                 .filter_map(|element| self.squad_member(None, side.address, element, players))
@@ -382,7 +391,26 @@ impl Session {
         members.sort_by_key(|known| {
             known.team_kind.and_then(|kind| sides.iter().position(|side| side.kind == kind)).unwrap_or(usize::MAX)
         });
-        Ok(Some(NationDetails { founded: (founded > 0).then_some(founded), continent, staff: members }))
+        let ranking = self.world_ranking(d, container);
+        Ok(Some(NationDetails { founded: (founded > 0).then_some(founded), continent, staff: members, ranking }))
+    }
+
+    /// The world ranking the container at `container` has now (see [`WorldRanking`]), if the layout places it and what
+    /// is there reads as one: a count of monthly rankings the list has room for, a last place between 1 and the lowest
+    /// a ranking can give, and points that are a number of them.
+    fn world_ranking(&self, d: &NationDetailsLayout, container: u64) -> Option<WorldRanking> {
+        let (points_at, rankings_at) = (d.ranking_points?, d.rankings?);
+        let process = &self.process;
+        let u16_at = |at: u64| process.read_bytes(at, 2).ok().map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
+        let count = u16_at(container + rankings_at)?;
+        if count == 0 || count > MOST_RANKINGS {
+            return None;
+        }
+        let rank = u16_at(container + rankings_at + 2 * u64::from(count))?;
+        let points = process.read_bytes(container + points_at, 4).ok()?;
+        let points = f32::from_le_bytes([points[0], points[1], points[2], points[3]]);
+        ((1..=LAST_RANK).contains(&rank) && (0.0..=MOST_RANKING_POINTS).contains(&points))
+            .then_some(WorldRanking { rank, points })
     }
 
     /// The member of staff whose object is at `object`, if the index has him at that address.
@@ -438,7 +466,27 @@ pub struct NationDetails {
     pub continent: Option<String>,
     /// Grouped by team, in the order the container lists its teams.
     pub staff: Vec<FederationMember>,
+    /// Its world ranking now; none where the layout does not place it, or the game has none for it.
+    pub ranking: Option<WorldRanking>,
 }
+
+/// A national team's world ranking, as the game's nation page shows it: its place in the latest monthly ranking, and the
+/// points it has now, which its matches since that ranking may have moved.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldRanking {
+    pub rank: u16,
+    pub points: f32,
+}
+
+/// The most monthly rankings a container's list holds: it has room for 121 before the monthly points start.
+const MOST_RANKINGS: u16 = 121;
+
+/// The lowest place a ranking can give: one per nation the game has.
+const LAST_RANK: u16 = 300;
+
+/// The most points a ranking is taken to give; the best had about 2,000 on a save of 2032.
+const MOST_RANKING_POINTS: f32 = 100_000.0;
 
 /// A member of a federation's staff, with what his contract with it says.
 #[derive(Debug, Clone, Serialize)]
@@ -582,12 +630,15 @@ mod tests {
                 "FM27 0.9.2435.0 (Game Pass)",
                 "FM27 0.9.2524.0 (Game Pass)",
                 "FM27 0.9.2562.0 (Game Pass)",
+                "FM27 0.9.2667.0 (Game Pass)",
                 "FM27 Steam build 26577676",
                 "FM27 Steam build 26620374",
                 "FM27 Steam build 26797085",
+                "FM27 Steam build 27154886",
                 "FM27 Steam build 26385295 (27.0.1, macOS, Apple silicon)",
                 "FM27 Steam build 26620374 (macOS, Apple silicon)",
                 "FM27 Steam build 26797085 (macOS, Apple silicon)",
+                "FM27 Steam build 27154886 (macOS, Apple silicon)",
                 "FM27 (Epic Games Store)"
             ]
         );

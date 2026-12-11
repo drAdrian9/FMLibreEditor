@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { call } from "./api";
+import { PlayerDevelopmentSpeed } from "./DevelopmentSpeed";
 import { formatDate, formatMoney } from "./format";
 import { ATTRIBUTE_LABELS, profileText, progressText as text, type AttributeKey } from "./labels";
 import { LOWER_IS_BETTER, type Loaded, type PanelIds } from "./ProfileParts";
@@ -106,21 +107,24 @@ export function AbilityChange({ now, earlier }: { now: number; earlier: EarlierA
 }
 
 interface ProgressTabProps {
+  /** The player's UID, for his development speed. */
+  uid: number;
   loaded: Loaded<PlayerProgress> | null;
   panel: PanelIds;
 }
 
 /**
- * The Development tab of a player's profile: a period to look back over, where the records reach back far enough for
- * a choice, his abilities and his value as lines over the game's time, and the attributes that changed, the most
- * first. With no record before today's, it says how the records come about instead.
+ * The Development tab of a player's profile: his development speed, a period to look back over, where the records
+ * reach back far enough for a choice, his abilities and his value as lines over the game's time, and the attributes
+ * that changed, the most first. With no record before today's, it says how the records come about instead.
  */
-export function ProgressTab({ loaded, panel }: ProgressTabProps) {
+export function ProgressTab({ uid, loaded, panel }: ProgressTabProps) {
   const [range, setRange] = useState<ProgressRange>(DEFAULT_RANGE);
   const progress = loaded?.details;
 
   return (
     <div className="progress-tab" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
+      <PlayerDevelopmentSpeed uid={uid} reread={loaded} />
       {!loaded && (
         <p className="profile-status" role="status">
           {text.loading}

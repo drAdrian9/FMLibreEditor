@@ -14,7 +14,7 @@ import { formatNumber } from "./format";
 import { intlLocale, strings } from "./i18n";
 import type { Strings } from "./i18n/en";
 import { ruleFieldLabel } from "./squadRules";
-import type { CaptainRole, City, EditEntity, Nation } from "./types";
+import type { CaptainRole, City, EditEntity, Nation, SubstitutionRule } from "./types";
 
 export const ATTRIBUTE_LABELS = strings.attributes;
 
@@ -27,6 +27,9 @@ export type StaffAttributeKey = keyof Strings["staffAttributes"];
 export const PERSONALITY_LABELS = strings.personality;
 
 export type PersonalityKey = keyof Strings["personality"];
+
+/** The names of the personality types (see `personality.ts`). */
+export const PERSONALITY_TYPE_LABELS = strings.personalityTypes;
 
 export const POSITION_LABELS = strings.positions;
 
@@ -142,6 +145,13 @@ export const sponsorshipsText = strings.sponsorships;
 export const nationalText = strings.national;
 /** The Competitions tab: the competitions the game plays, and the squad rules of the one picked, season by season. */
 export const competitionsText = strings.competitions;
+
+export function substitutionRuleText(rule: SubstitutionRule): string {
+  const { named, used, windows, extraTime } = rule;
+  return competitionsText.substitutesCounts(formatNumber(named), formatNumber(used))
+    + (windows === null ? "" : competitionsText.substitutesWindows(formatNumber(windows)))
+    + (extraTime === null ? "" : competitionsText.substitutesExtraTime(formatNumber(extraTime)));
+}
 
 /**
  * The app around the lists: the sidebar (and the note at its foot, which depends on the connection, see
@@ -312,6 +322,8 @@ export function fieldLabel(entity: EditEntity, key: string): string {
       const place = Number(key.split(".")[2]);
       return name === "place" && Number.isInteger(place) ? strings.leaguePrizes.placeField(place) : key;
     }
+    case "substitutes":
+      return competitionsText.substitutes;
     case "rule":
       // A competition's squad rule: `rule.current.all_foreign_players_in_squad`.
       return entity === "competition" ? ruleFieldLabel(key) : key;
@@ -337,6 +349,9 @@ export const recipeText = strings.recipes;
 
 /** A player's development: the Development tab of his profile, the note under his abilities, a squad's changes. */
 export const progressText = strings.progress;
+
+/** Development speed: the select in the Development tab, a squad and a national team (see `DevelopmentSpeed`). */
+export const developmentText = strings.development;
 
 /** The command palette and the keyboard shortcuts (see `CommandPalette` and `shortcuts.ts`). */
 export const paletteText = strings.palette;

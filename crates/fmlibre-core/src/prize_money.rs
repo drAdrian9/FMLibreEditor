@@ -90,6 +90,11 @@ pub struct PrizeMoney {
 }
 
 impl PrizeMoney {
+    pub(crate) fn holder(&self) -> Result<Holder, PrizeError> {
+        let pointer_at = self.pointer_at.ok_or(PrizeError::Unheld { settings: self.settings })?;
+        Ok(Holder { pointer_at, settings: self.settings, vtable: self.vtable })
+    }
+
     /// Whether the settings pay anything at all.
     pub fn pays(&self) -> bool {
         self.by_position.iter().chain([&self.win, &self.win_again, &self.draw, &self.loss]).any(|&amount| amount > 0)
@@ -171,7 +176,7 @@ impl PrizeChange {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Holder {
+pub(crate) struct Holder {
     pointer_at: u64,
     settings: u64,
     vtable: u64,
@@ -336,8 +341,7 @@ impl Session {
         let mut change = PrizeChange { edits: Vec::new(), patches: Vec::new(), holders: Vec::new() };
         let mut patches = Patches::default();
         for prize in targets {
-            let pointer_at = prize.pointer_at.ok_or(PrizeError::Unheld { settings: prize.settings })?;
-            change.holders.push(Holder { pointer_at, settings: prize.settings, vtable: prize.vtable });
+            change.holders.push(prize.holder()?);
             for &(amount, to) in amounts {
                 if to > MOST_PRIZE {
                     return Err(PrizeError::TooMuch { amount: to });
@@ -403,7 +407,7 @@ impl Session {
         Ok(classes)
     }
 
-    fn check_holders(&self, holders: &[Holder]) -> Result<(), PrizeError> {
+    pub(crate) fn check_holders(&self, holders: &[Holder]) -> Result<(), PrizeError> {
         for holder in holders {
             let held = self.process.read_u64(holder.pointer_at).ok() == Some(holder.settings)
                 && self.process.read_u64(holder.settings).ok() == Some(holder.vtable);

@@ -60,7 +60,7 @@ signed: [Code signing policy](#code-signing-policy).
   loads another save until you reload the data.
 
 In English, Turkish, Spanish, German, French, Indonesian, Italian, Japanese, Korean, Brazilian
-Portuguese, Russian and Simplified Chinese. The app updates itself on Windows and macOS.
+and European Portuguese, Russian and Simplified Chinese. The app updates itself on Windows and macOS.
 
 Everything it does: [docs/FEATURES.md](docs/FEATURES.md). The game shows a change once you
 press **Continue** in FM.
@@ -112,6 +112,15 @@ much of FM27's data was worked out.
 FMLibreEditor is not affiliated with or endorsed by Sports Interactive or SEGA. Memory-layout
 leads come from GPL-3.0 project:
 [fm-editor](https://github.com/barak14/fm-editor) by barak14
+
+## Community projects
+
+Projects other people have built on FMLibreEditor. They are unofficial and I don't maintain
+them, so please report problems to their authors.
+
+- [fmlibre-mcp](https://github.com/nintenxu/fmlibre-mcp) by nintenxu, an MCP server that lets
+  an AI assistant search, read and edit a running FM27 through FMLibreEditor's core. It is
+  read-only unless you turn writes on.
 
 ## Code signing policy
 

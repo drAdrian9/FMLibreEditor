@@ -111,6 +111,9 @@ const STAFF_DEPARTMENTS: Partial<Record<string, string>> = {
 };
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "交代ルールを読み込めません。",
+  "subs.notOffered": () => "この交代ルールは選択できません。",
+  "subs.noSettings": () => "この大会には交代設定のある開始済みステージがありません。",
   "team.nobodyInjured": () => "このチームに負傷者はいません。",
   "team.noCohesion": () => "エディターはこのチームの連携を読み取れません：このバージョンのゲームで未確認か、どの選手にもクラブとの連携の記録がありません。",
   "boost.noDate": () =>
@@ -172,6 +175,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "新しい契約の開始日となるゲーム内の日付を、エディターが読み取れませんでした。",
   "loan.end": (p) => `レンタルは加入後、契約満了までに終了する必要があります：${dayText(p.earliest)}〜${dayText(p.latest)}。`,
   "loan.noModel": () => "ゲームには、これの手本にできる進行中の自前のレンタルがありません。ゲーム内で1日進めてからもう一度お試しください。",
+  "move.sellOn": () => "1〜50のパーセントを入力してください。",
+  "move.sellOnLayout": () => "このバージョンでは次回移籍金の配分に対応していません。",
+  "move.profitShare": () => "売却益の配分は1〜50%で入力してください。",
+  "move.profitShareLayout": () => "このバージョンでは次回売却益の配分に対応していません。",
+  "move.bothShares": () => "ゲームが支払う次回売却時の配分は1つだけです。次回移籍金の配分か次回売却益の配分のどちらか一方を入力してください。",
   "move.outOfRange": (p) => `${p.value} は${field(p.field)}として無効な値です。${p.min}〜${p.max} の範囲で入力してください。`,
   "move.changed": () => `その後、ゲームが該当するメモリを変更しました。${reload}。`,
   "move.notApplied": () => "メモリに書き込みましたが、読み戻すと別の値が入っていました。",
@@ -220,8 +228,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `このクラブにはすでにフットボールディレクターがいます：${p.name ?? "他の人"}。このスタッフには別の職を与えるか、` +
     `先に${p.name ?? "その人"}を異動させてください。`,
+  "staff.team": () => "このクラブに所属するチームを選んでください。",
+  "staff.teamJob": () => "この職はトップチームでのみ選べます。",
   "staff.managerTaken": (p) =>
-    `このクラブにはすでに監督がいます：${p.name ?? "他の人"}。このスタッフには別の職を与えるか、` +
+    `このチームにはすでに監督がいます：${p.name ?? "他の人"}。このスタッフには別の職を与えるか、` +
     `先に${p.name ?? "その人"}を異動させてください。`,
   "staff.yourClub": () =>
     "あなたが率いるクラブです。このスタッフには別の職を与えてください：FMLibreEditor があなたの座を奪うことはありません。",
@@ -514,6 +524,49 @@ export const ja: Strings = withEnglish({
     controversy: "物議を醸す傾向",
   },
 
+  personalityTypes: {
+    modelCitizen: "模範的",
+    perfectionist: "完璧主義者",
+    temperamental: "気まぐれ",
+    bornLeader: "生粋のリーダー",
+    charismaticLeader: "カリスマ的リーダー",
+    leader: "リーダー",
+    modelProfessional: "模範的プロフェッショナル",
+    professional: "プロフェッショナル",
+    slack: "怠慢",
+    casual: "無頓着",
+    driven: "熱心",
+    mercenary: "貪欲",
+    fickle: "移り気",
+    veryAmbitious: "とても野心的",
+    ambitious: "野心的",
+    determined: "意欲的",
+    unambitious: "野心がない",
+    unsporting: "潔くない",
+    realist: "現実的",
+    honest: "率直",
+    sporting: "潔い",
+    easilyDiscouraged: "打たれ弱い",
+    lowDetermination: "意志が弱い",
+    devoted: "献身的",
+    veryLoyal: "とても忠実",
+    loyal: "忠実",
+    spineless: "意気地がない",
+    lowSelfBelief: "自信がない",
+    ironWilled: "意志が固い",
+    resilient: "立ち直りが早い",
+    lightHearted: "気楽",
+    spirited: "活発",
+    resolute: "頑固",
+    jovial: "陽気",
+    fairlyDetermined: "やや意欲的",
+    fairlyProfessional: "ややプロ意識が高い",
+    fairlyAmbitious: "やや野心的",
+    fairlyLoyal: "やや忠実",
+    fairlySporting: "やや潔い",
+    balanced: "バランス重視",
+  },
+
   /** The abbreviations of the positions: the same in every language. */
   positions: {
     gk: "GK",
@@ -657,7 +710,7 @@ export const ja: Strings = withEnglish({
     state_of_development: "発展状況",
     "finance.balance": "残高",
     "finance.transfer_budget": "移籍予算",
-    "finance.wage_budget": "給与予算",
+    "finance.wage_budget": "給与予算（支出）",
     "finance.total_wage_budget": "給与予算の総額",
     "stadium.capacity": "スタジアム収容人数",
     "stadium.name": "スタジアム名",
@@ -705,6 +758,7 @@ export const ja: Strings = withEnglish({
     hidden: "隠し能力",
     feet: "利き足",
     personality: "性格",
+    personalityType: "この数値でゲームが付ける性格",
     raw: (raw: number, scale = 100) => `内部値 ${raw} / ${scale}`,
     lowerIsBetter: "低いほど良い",
     age: (age: number) => `${age}歳`,
@@ -760,6 +814,7 @@ export const ja: Strings = withEnglish({
     noRetirement: "ゲームはこの選手の引退を予定していません",
     keepPlaying: "引退を阻止",
     keepingPlaying: "阻止中…",
+    keepWorkingTitle: "引退予定を取り消します。後でゲームが再び予定することがあります。",
     keepPlayingTitle: "引退予定を取り消し、特性「できる限り長く現役を続ける」を与えます",
 
     // Medical
@@ -847,6 +902,7 @@ export const ja: Strings = withEnglish({
     clauseExpiresAfter: (days: number) => `契約から${format(days)}日後に失効`,
     clauseProfitShare: (percent: string, amount: string) => `${amount}を超える利益の${percent}`,
     clauseWage: (amount: string) => `週${amount}`,
+    saleShareTitle: (club: string) => `次回の移籍時に${club}が受け取る`,
     moraleTitle: "ゲームでの総合的な満足度：10で「満足」、11で「やや幸せ」、15と20で「非常に幸せ」",
     jadednessTitle: "試合出場による疲労の蓄積：-500で完全に休養済み、高いほど休養が必要です",
     noInjuries: "負傷なし",
@@ -890,6 +946,7 @@ export const ja: Strings = withEnglish({
     job: "職",
     changeJob: "職を変更",
     changeJobTitle: "ゲーム内で、このスタッフにクラブでの別の職を与えます",
+    staffTeam: "チーム",
     newJob: "新しい職",
     applyJob: "適用",
     cancelJob: "キャンセル",
@@ -932,6 +989,7 @@ export const ja: Strings = withEnglish({
       born: "生年月日",
       currentAbility: "CA",
       potentialAbility: "PA",
+      value: "市場価値",
       uid: "UID",
     },
     sortBy: (by: string) => `${by}で並べ替え`,
@@ -943,10 +1001,14 @@ export const ja: Strings = withEnglish({
       nation: "国籍",
       club: "クラブ",
       contractExpires: "契約満了日",
+      value: "市場価値",
     },
+    notForSale: "非売品",
     filters: {
       toggle: "フィルター",
       toggleActive: (count: number) => `フィルター（${count}件有効）`,
+      nationSecondary: "第2国籍も一致させる",
+      nationSecondaryActive: "第2国籍を含んでいます",
       clear: "クリア",
       any: "すべて",
       position: "ポジション",
@@ -962,6 +1024,8 @@ export const ja: Strings = withEnglish({
       minCurrentAbilityTitle: "現在能力の最低値",
       minPotentialAbility: "最低PA",
       minPotentialAbilityTitle: "潜在能力の最低値",
+      minValue: "最低市場価値",
+      maxValue: "最高市場価値",
       abilityPlaceholder: "1–200",
       nation: "国籍",
       club: "クラブ",
@@ -969,6 +1033,10 @@ export const ja: Strings = withEnglish({
       contractEndsBy: "契約満了がこの日まで",
       transferListedOnly: "移籍リスト入りのみ",
       loanListedOnly: "ローンリスト入りのみ",
+      newgens: "生成された選手",
+      newgensTitle: "ゲーム自身が生み出した選手",
+      newgensOnly: "これらのみ",
+      newgensExcluded: "除外",
       attributes: {
         heading: "能力値",
         attribute: "能力値",
@@ -992,6 +1060,11 @@ export const ja: Strings = withEnglish({
         replace: "置き換える",
         full: (max: number) =>
           `保存できるフィルターは${max}件までです。先に1つ削除するか、保存済みのフィルター名を使って置き換えてください。`,
+        readyGroup: "プリセット",
+        savedGroup: "保存済み",
+      },
+      ready: {
+        wonderkids: "ワンダーキッド",
       },
     },
   },
@@ -1075,6 +1148,9 @@ export const ja: Strings = withEnglish({
     noFinances: "FM はプレー中のリーグに所属するクラブの財務しか保持していません。",
     freeze: "資金を固定",
     freezeNote: "アプリを開いて接続している間、残高は減りません。収入は加算されます",
+    sellOnClauses: "再売却条項",
+    sellOnOwed: "このクラブが受け取る分",
+    sellOnCarried: "他クラブが受け取る分",
 
     // Stadium
     stadium: "スタジアム",
@@ -1108,6 +1184,59 @@ export const ja: Strings = withEnglish({
     info: "クラブ情報",
     seasonTickets: "シーズンチケット",
     socialMedia: "SNSフォロワー",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "試合の観客数。ゲームは最少と最多の間に収めます。",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "ライバル",
+    rivalFierce: "犬猿の仲",
+    rivalOther: "その他",
+    rivalsTitle: "ライバル関係の強さ（1〜100）。ゲームは50以上を表示します。",
+    rivalHiddenTitle: "ゲームはこのライバル関係を表示しません。",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "収入と支出",
+    periodsLabel: "期間",
+    periods: { thisMonth: "今月", lastMonth: "先月", thisSeason: "今シーズン", lastSeason: "昨シーズン" },
+    income: "収入",
+    expenditure: "支出",
+    total: "合計",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "その他の項目",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "入場料収入",
+      season_tickets: "シーズンチケット収入",
+      tv_revenue: "TV放映権収入",
+      merchandising: "グッズ収入",
+      players_sold: "移籍収入",
+      prize_money: "賞金",
+      interest: "利息",
+      sponsorship: "スポンサー収入",
+      match_day_income: "試合開催日収入",
+      corporate_facilities: "クラブ施設による収入",
+      grants: "助成金",
+      solidarity_payments: "連帯支払金",
+      loan_income: "期限付移籍収入",
+      other_income: "その他",
+      player_wages: "選手の給与",
+      staff_wages: "スタッフの給与",
+      bonuses: "ボーナス",
+      loyalty_bonuses: "ロイヤリティボーナス",
+      transfer_expenditure: "移籍による支出",
+      tax: "税金",
+      ground_maintenance: "グラウンド整備費用",
+      match_day_expenses: "試合開催日支出",
+      director_emoluments: "ディレクター報酬",
+      non_football_costs: "一般諸経費",
+      agent_fees: "代理人および仲介人の手数料",
+      youth_setup: "ユース組織",
+      scouting_costs: "スカウト費用",
+      travel_costs: "移動費",
+      insurance: "保険金",
+      loan_fees: "期限付移籍費用",
+      other_expenditure: "その他",
+    },
   },
 
   clubStaff: {
@@ -1117,6 +1246,7 @@ export const ja: Strings = withEnglish({
       staying === 0 ? `スタッフ${format(total)}人` : `スタッフ${format(total)}人・ほかを解除しても${format(staying)}人は残ります`,
 
     actionsLabel: "スタッフ全体への操作",
+    massEditTitle: "スタッフ全員の値を変更します（先にプレビューを表示）",
     releaseAll: (count: number) => (count === 0 ? "全スタッフの契約解除" : `全スタッフの契約解除（${format(count)}人）`),
     releaseAllTitle: "あなたと役員会を除く、クラブの全スタッフの契約を解除します。先に確認します",
     releaseNone: "このクラブには契約解除できるスタッフがいません",
@@ -1127,6 +1257,7 @@ export const ja: Strings = withEnglish({
     undoTitle: "契約解除したスタッフを、同じ契約のままクラブに戻します",
 
     tableLabel: "クラブのスタッフ",
+    openProfile: "プロフィールを開く",
     staysColumn: "残留",
     stays: {
       you: "あなた",
@@ -1287,6 +1418,8 @@ export const ja: Strings = withEnglish({
       nation: "国",
       founded: "協会の設立",
       continent: "大陸",
+      ranking: "世界ランキング",
+      rankingValue: (rank: number, points: string) => `${rank}位 · ${points}ポイント`,
       staff: (count) => `協会のスタッフ (${format(count)})`,
       noStaff: "協会のスタッフは見つかりません。",
       job: "代表チームでの職務",
@@ -1359,6 +1492,13 @@ export const ja: Strings = withEnglish({
   },
 
   competitions: {
+    substitutes: "控え選手",
+    substitutesNote: "今後のリーグ戦に適用され、来季のステージはゲームファイルに基づいて設定されます。",
+    substitutesUnavailable: "交代ルールを読み込めません。",
+    substitutesMixed: "ステージごとに交代ルールが異なります。",
+    substitutesCounts: (n: string, u: string) => `ベンチ入り${n}人、交代${u}人`,
+    substitutesWindows: (w: string) => `、交代機会${w}回`,
+    substitutesExtraTime: (e: string) => `、延長戦で${e}人追加`,
     nav: "大会",
     search: "名前、国、UIDで大会を検索",
     summary: (total: number, shown: number) =>
@@ -1535,6 +1675,7 @@ export const ja: Strings = withEnglish({
       stadiums: (names: string) => `スタジアム名：${names}`,
       boosted: (names: string) => `試合用の強化：${names}`,
       putBack: (names: string) => `強化終了：${names}`,
+      development: (names: string) => `成長速度：${names}`,
       putBackTitle: "能力値を元に戻しました",
       more: (count: number) => `ほか${format(count)}件`,
       waiting: (count: number) =>
@@ -1885,6 +2026,7 @@ export const ja: Strings = withEnglish({
     // What it applies to
     scope: (entity: Entity, total: number) => `一覧に現在表示されている${entityCount(entity, total)}（検索とフィルター）`,
     scopeAll: (shown: number) => `画面上の先頭${format(shown)}行だけでなく、一致するものすべてが対象です。`,
+    scopeClub: (entity, total, club) => `${club}の${entityCount(entity, total)}`,
     scopeNone: (entity: Entity) => `検索とフィルターに一致する${nouns[entity]}がないため、変更するものはありません。`,
     scopeTooMany: (entity: Entity, total: number, limit: number) =>
       `一覧に表示されている${entityCount(entity, total)}は、1回の一括編集の上限（${format(limit)}）を超えています。` +
@@ -2027,6 +2169,15 @@ export const ja: Strings = withEnglish({
       "「今すぐ移動」ならその場で移動します。",
     arrangeChecking: "移籍を確認しています…初回はゲームの移籍処理を見つけるのに数秒かかります。",
     movesOn: (date: string) => `ゲームは${date}に移動を行います`,
+    sellOn: "次回移籍金の配分",
+    sellOnTip: "選手が再び移籍したとき、放出元のクラブが移籍金のこの割合を受け取ります。",
+    sellOnSummary: (percent: number) => `${percent}%を次回移籍金から配分`,
+    sellOnInvalid: "1〜50のパーセントを入力してください。",
+    profitShare: "次回売却益の配分",
+    profitShareTip: "次の移籍金が今回の移籍金を上回った分から、元のクラブがこの割合を受け取ります。",
+    profitShareSummary: (percent: number) => `次回売却益の${percent}%`,
+    profitShareInvalid: "売却益の配分は1〜50%で入力してください。",
+    oneShare: "ゲームが支払う配分は2つのうち1つだけです。こちらを使うにはもう一方を空にしてください。",
     arrangeFee: (amount: string) => `移籍金 ${amount}、当日にゲームが支払います`,
     arrangeContract: (wage: string, expires: string) => `契約：週${wage}、${expires}まで`,
     arrangeDoes: [
@@ -2046,6 +2197,8 @@ export const ja: Strings = withEnglish({
     loanWage: (money: string, share: number) => `クラブは週${money}を支払います（給与の${format(share)}%）`,
     loanMonthlyFee: (money: string) => `月額レンタル料 ${money}`,
     loanOption: (money: string) => `買い取りオプション ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `${date}に${club}を離れています。今季そこで出場していれば、移籍期間中の3クラブ目へのレンタルはゲームが取り消すことがあります。${club}へ戻すレンタルは成立します。`,
     loanDoes: [
       "今すぐ合意：ゲームは次の日になるとレンタルを行います",
       "履歴にレンタルが載り、最終日の翌日に元のクラブへ戻ります",
@@ -3145,6 +3298,20 @@ export const ja: Strings = withEnglish({
       ocf: "センターアウトレットセンターフォワード",
       gk: "ゴールキーパー",
       wm: "サイドハーフ",
+      tf: "ターゲットFW",
+      fn: "フォルスナイン",
+      ss: "セカンドストライカー",
+      fr: "フリーロール",
+      mp: "ミッドフィールドプレイメーカー",
+      twm: "トラッキングサイドハーフ",
+      wowm: "ワイドアウトレットサイドハーフ",
+      wccm: "ワイドカバーリングセンターミッドフィルダー",
+      sdm: "スクリーニング守備的ミッドフィルダー",
+      socf: "スプリッティングアウトレットセンターフォワード",
+      tam: "トラッキング攻撃的ミッドフィルダー",
+      prwb: "プレッシングウィングバック",
+      swcb: "ストッピングワイドセンターバック",
+      cwcb: "カバーリングワイドセンターバック",
     } as Record<string, string>,
     reasons: {
       listed: () => "移籍リスト入り",
@@ -3236,6 +3403,25 @@ export const ja: Strings = withEnglish({
       "アプリが記録を残すのは、あなたが操作する監督がいるセーブで、データがアプリのチェックに通るゲームバージョンの場合です。",
   },
 
+  /** Development speed (see en.ts). */
+  development: {
+    label: "成長速度",
+    normal: "通常",
+    times: (speed: number) => `×${speed}`,
+    mixed: "混在",
+    title: "ゲームが上げる現在能力の上昇分をPAまで何倍かにします（アプリ起動中のみ）",
+    info: {
+      label: "成長速度はどのように働きますか？",
+      note:
+        "ゲームが選手の現在能力を上げると、アプリはその上昇分を速度倍にし、潜在能力まで反映します。ゲームは次の成長ステップ（月に1回ほど）で能力値に振り分けます。アプリが起動して接続されている間だけ働き、このセーブについて記憶されます。",
+    },
+    set: (count: number, speed: number) => `${playerCount(count)}の成長速度を×${speed}にしました`,
+    normalAgain: (count: number) => `${playerCount(count)}の成長を通常に戻しました`,
+    tagTitle: (speed: number) => `アプリ起動中は${speed}倍の速さで成長します`,
+    nationLabel: "所属選手の成長速度",
+    nationTitle: (count: number) => `ゲーム内のこの国の${playerCount(count)}が対象（所属先は問いません）`,
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "検索",
@@ -3303,6 +3489,40 @@ export const ja: Strings = withEnglish({
     link: "新機能",
     command: "このバージョンの新機能",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0：",
+          text: "12 月 9 日のアップデートに Game Pass、Steam、Mac で対応し、すべてこれまでどおり動作します。",
+        },
+        {
+          title: "成長速度：",
+          text: "選手は「成長」タブ、チームは「スカッド」タブ、国の選手はその代表チームのプロフィールで ×2、×3、×5、×10 を選べます。アプリを開いている間、能力の上昇がその倍数で数えられます。",
+        },
+        {
+          title: "再売却条項：",
+          text: "選手の契約に、次回売却時に他クラブが受け取る取り分が表示され、クラブの財務には受け取る取り分と所属選手が負う取り分が表示されます。移籍を手配するとき、売却元クラブに次回移籍金の配分か次回売却益の配分を設定できます。",
+        },
+        {
+          title: "クラブの詳細：",
+          text: "クラブのプロフィールに観客数（変更可）、ライバル、項目ごとの収入と支出が表示されます。",
+        },
+        {
+          title: "スタッフ：",
+          text: "ゲームが予定しているスタッフの引退を阻止したり、クラブのユースチームの役職を与えたり、生年月日を変更したりできます。クラブの「スタッフ」タブの名前からプロフィールを開け、そこの一括編集はスタッフ全員が対象です。",
+        },
+        {
+          title: "選手リスト：",
+          text: "「ワンダーキッド」の既製フィルター、生成された選手のフィルター、並べ替えと絞り込みができる市場価値の列、第2国籍にも一致する国籍フィルターを追加しました。選手のプロフィールにゲームが与える性格が表示されます。",
+        },
+        {
+          title: "そのほかの新機能：",
+          text: "「大会」タブでリーグの交代ルールを変更でき、代表チームの世界ランキングとキャプテンを確認でき、ポルトガル語（ポルトガル）でも表示できます。スカウトは戦術画面のすべての役割を認識します。",
+        },
+        {
+          title: "修正：",
+          text: "スカウトの給与の余裕はゲームに残っている給与予算になり、評価は言語の小数点記号を使い、移籍ダイアログはレンタルで選手がシーズン 3 クラブ目に移る場合（ゲームが取り消します）に知らせます。",
+        },
+      ],
       "0.5.6": [
         {
           title: "解任されない：",

@@ -167,6 +167,48 @@ running contract, its start rewritten from the day of the offer to the day of th
 offer stays in memory in state 20; a bid from Brighton that was turned down keeps state 2. His transfer value
 (`player +0x234`) was set on acceptance to 66,906,004: the fee and the instalments (66,905,972), within 32.
 
+## Sell-on clauses
+
+#310 asks for a sell-on percentage (and a percentage of the profit) in the Transfer dialog. A player's contract can hold
+both as clauses (kinds 8 and 9, `fm27-contracts.md`): 2,655 contracts had a kind 8 on the Game Pass save of June 2032
+(0.9.2562.0), Erling Haaland's at Barcelona among them, 15 % (condition 15). The club that sold him last, which such a
+clause would pay, is not in the clause: the player keeps his last club at `+0x390` (Haaland's: Hull City, left on 1
+July 2029).
+
+Tried on that save: Haaland's move from Barcelona to Bayern München for £40,000,000, arranged by the editor (`arrange
+29179241 915 --fee 40000000`), made by the game on 18 June 2032. Barcelona's Players Sold for the month rose by the whole
+£40,000,000 and Bayern's Transfer Expenditure by as much; Hull City was paid nothing. So the clause in the contract does
+not by itself make the game pay a share: a sale the editor arranges pays none (as a move the editor makes at once pays
+no fee at all), and a clause written into a contract would not either.
+
+The game keeps what it owes on a later sale in the offer that made the move, not in the contract. Its rule
+`IS_SELL_ON_CLAUSE_PRESENT_IN_TRANSFER_OFFER` (its test at `game_plugin+0x3a0e0a0`) asks the offer for two numbers by
+its virtual functions at `+0x280` and `+0x288`, which read the `u8` at `+0xC4` and the one at `+0xC5` of the offer's
+payment record (`+0xA8`, through its function at `+0x238`): the percentage of the next sale, and the percentage of the
+profit on it. On the save of June 2032, 433 of the game's 3,236 offers had a payment record (0xD0 bytes of the heap) and
+140 of those a share, 5 to 30 %; the record of a free move with a 30 % share is all zeros but that byte.
+
+Tried on 14 June 2032: Elliot Anderson arranged by the editor from Manchester City to Real Madrid for £30,000,000, with
+the offer's payment record a zeroed block of the game's heap whose `+0xC4` was 25. The game made the move on its day
+and kept the record on the made offer (state 20); his new contract got no clause. Then Anderson arranged from Real
+Madrid to Bayern for £40,000,000, an ordinary arranged sale: Manchester City's Players Sold rose by £10,000,000, 25 %,
+Real Madrid's Transfer Expenditure by £12,000,000 (that share and £2,000,000, 5 % for solidarity) beside the fee it got,
+and Bayern paid £40,000,000. So a share given to an arranged transfer is paid by the game itself on the next sale, which
+is how the Transfer dialog sets one (#310). Haaland's 15 % clause paid nothing because his move to Barcelona came with
+the database, through no offer the game keeps.
+
+The percentage of the profit (`+0xC5`), tried on 25 June: Rayan Cherki arranged from Manchester City to Real Madrid
+for £10,000,000 with a record whose `+0xC5` was 50, then sold on to Bayern for £30,000,000. Manchester City received
+£10,000,000, half of the £20,000,000 over the fee Real Madrid had paid (and £450,000 of solidarity).
+
+`db::EXTRA_TRANSFER_PAYMENT_INFO` was read later on the same build (a save of 5 June 2032): each object's list points at
+16-byte entries, a pointer to a club, a `u32` player UID and a `u32` amount in pounds; 4,407 entries in the 1,073 lists,
+for 3,692 players. The club is the one the player plays for now (Aarón Anselmino's entry names Atlético de Madrid with
+£17,000,000, Alan Taratufolo's Aston Villa with £36,933,898, both in one list with a player of Brentford), the amounts
+run up to £185M (three of 0, four of -1), and the objects sit in a hash table rather than in a club. Erling Haaland, whose contract
+holds the 15% clause, has no entry: these are not the sell-on clauses, and look more like what clubs still owe for
+players they bought (instalments or add-ons). What they are was not settled.
+
 ## Not known yet
 
 - What holds the run of entries. They were found from the one pointer to a contract known to be an offer, then

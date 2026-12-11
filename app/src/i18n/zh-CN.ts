@@ -136,6 +136,9 @@ const STAFF_DEPARTMENTS: Partial<Record<string, string>> = {
 
 /** 按错误代码显示中文提示；参数由命令返回。 */
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "无法读取换人规则。",
+  "subs.notOffered": () => "无法选择此换人规则。",
+  "subs.noSettings": () => "该赛事没有已开始且设有换人规则的阶段。",
   "team.nobodyInjured": () => "这支球队没有受伤球员。",
   "team.noCohesion": () => "无法读取这支球队的凝聚力：此游戏版本尚未验证该功能，或球员都没有与俱乐部的凝聚力记录。",
   "boost.noDate": () =>
@@ -161,6 +164,11 @@ const errors: ErrorTexts = {
   "edit.conflict": (p) => `${field(p.field)}当前为 ${p.found}，预期为 ${p.expected}；游戏已在此期间修改了它。`,
   "loan.end": (p) => `租借必须在球员加入之后结束，且不晚于其合同到期日：${dayText(p.earliest)} 至 ${dayText(p.latest)}。`,
   "loan.noModel": () => "游戏当前没有进行中的自有租借可供参照。请在游戏中过一天后再试。",
+  "move.sellOn": () => "请输入 1 到 50 之间的百分比。",
+  "move.sellOnLayout": () => "此游戏版本不支持下次出售分成。",
+  "move.profitShare": () => "请输入 1 到 50 之间的利润分成百分比。",
+  "move.profitShareLayout": () => "此游戏版本不支持下次出售的利润分成。",
+  "move.bothShares": () => "游戏只会支付一种下次出售分成：请填写下次出售的百分比或利润百分比，不要两者都填。",
   "move.outOfRange": (p) => `${p.value} 不是有效的${field(p.field)}；取值范围为 ${p.min}–${p.max}。`,
   "export.failed": (p) => `无法写入文件：${p.reason}`,
   "export.notAllowed": (p) =>
@@ -176,8 +184,10 @@ const errors: ErrorTexts = {
     "macOS 不允许 FMLibreEditor 访问游戏：启动游戏时未加载 FMLibreEditor bridge。请先设置 bridge，然后从 Steam 重新启动游戏。",
   "staff.directorTaken": (p) =>
     `${p.name ?? "其他职员"}已担任该俱乐部的足球总监。请为这名职员改派其他职位，或先将${p.name ?? "其本人"}转出。`,
+  "staff.team": () => "请选择该俱乐部旗下的球队。",
+  "staff.teamJob": () => "此职位仅限一线队。",
   "staff.managerTaken": (p) =>
-    `${p.name ?? "其他职员"}已担任该俱乐部的主教练。请为这名职员改派其他职位，或先将${p.name ?? "其本人"}转出。`,
+    `${p.name ?? "其他职员"}已担任该球队的主教练。请为这名职员改派其他职位，或先将${p.name ?? "其本人"}转出。`,
   "staff.yourClub": () =>
     "你正在执教这家俱乐部。请为这名职员改派其他职位；FMLibreEditor 不会取代你。",
   "staff.noJob": () => "请选择该职员在俱乐部担任的职位。",
@@ -525,6 +535,49 @@ export const zhCN: Strings = withEnglish({
     controversy: "争议性",
   },
 
+  personalityTypes: {
+    modelCitizen: "球队的表率",
+    perfectionist: "完美主义者",
+    temperamental: "喜怒无常",
+    bornLeader: "天生领袖",
+    charismaticLeader: "极富魅力的领袖",
+    leader: "领导型",
+    modelProfessional: "职业楷模",
+    professional: "兢兢业业",
+    slack: "懒散的",
+    casual: "随便的",
+    driven: "自我鞭策型",
+    mercenary: "惟利是图的",
+    fickle: "浮躁的",
+    veryAmbitious: "雄心大志型",
+    ambitious: "雄心勃勃",
+    determined: "坚决",
+    unambitious: "缺乏野心的",
+    unsporting: "没有体育道德的",
+    realist: "现实的",
+    honest: "正直的",
+    sporting: "有体育道德的",
+    easilyDiscouraged: "容易气馁的",
+    lowDetermination: "不够坚决",
+    devoted: "信徒",
+    veryLoyal: "忠心耿耿",
+    loyal: "忠诚",
+    spineless: "没勇气的",
+    lowSelfBelief: "缺乏自信的",
+    ironWilled: "钢铁般意志的",
+    resilient: "韧劲十足型",
+    lightHearted: "无忧无虑",
+    spirited: "精力十足",
+    resolute: "坚决果敢",
+    jovial: "乐天派",
+    fairlyDetermined: "相当坚决",
+    fairlyProfessional: "相当专业",
+    fairlyAmbitious: "雄心壮志",
+    fairlyLoyal: "尽忠竭力",
+    fairlySporting: "相当有体育道德",
+    balanced: "平衡",
+  },
+
   /** The abbreviations of the positions: the same in every language. */
   positions: {
     gk: "GK",
@@ -682,7 +735,7 @@ export const zhCN: Strings = withEnglish({
     state_of_development: "发展状况",
     "finance.balance": "余额",
     "finance.transfer_budget": "转会预算",
-    "finance.wage_budget": "工资预算",
+    "finance.wage_budget": "工资预算（支出）",
     "finance.total_wage_budget": "总工资预算",
     "stadium.capacity": "球场容量",
     "stadium.name": "球场名称",
@@ -734,6 +787,7 @@ export const zhCN: Strings = withEnglish({
     hidden: "隐藏",
     feet: "惯用脚",
     personality: "性格",
+    personalityType: "游戏根据这些数值给出的性格",
     /** Hover text of an attribute: the value as stored, 0–100 unless the game stores it on another scale. */
     raw: (raw: number, scale = 100) => `原始值 ${raw} / ${scale}`,
     lowerIsBetter: "数值越低越好",
@@ -793,6 +847,7 @@ export const zhCN: Strings = withEnglish({
     noRetirement: "游戏尚未安排其退役",
     keepPlaying: "阻止退役",
     keepingPlaying: "正在阻止…",
+    keepWorkingTitle: "取消其退休计划。游戏之后可能会再次安排。",
     keepPlayingTitle: "取消此球员的退役计划，并将其习惯改为“尽可能延长职业生涯”",
 
     // Medical (the group's heading is `medical`, below; the names of its values are in `fields`)
@@ -893,6 +948,8 @@ export const zhCN: Strings = withEnglish({
     clauseProfitShare: (percent: string, amount: string) => `超过 ${amount} 的利润部分中，${percent}`,
     /** The wage a clause gives from then on. */
     clauseWage: (amount: string) => `每周 ${amount}`,
+    /** Hover text of a share of his next sale that a club is owed, listed with his clauses. */
+    saleShareTitle: (club: string) => `下次转会时归${club}所有`,
     moraleTitle: "游戏中的整体满意度：10 为满意，11 为略感开心，15 和 20 为非常开心",
     /** Hover text of jadedness, which the profile shows as stored. */
     jadednessTitle: "球员因比赛累积的疲劳；-500 表示完全恢复，数值越高越需要休息",
@@ -949,6 +1006,7 @@ export const zhCN: Strings = withEnglish({
     /** Giving a member of staff another job at their club, under the job in the contract. */
     changeJob: "更换职位",
     changeJobTitle: "在游戏中为这名职员改派该俱乐部的其他职位。",
+    staffTeam: "球队",
     newJob: "新职位",
     applyJob: "应用",
     cancelJob: "取消",
@@ -998,6 +1056,7 @@ export const zhCN: Strings = withEnglish({
       born: "出生日期",
       currentAbility: "CA",
       potentialAbility: "PA",
+      value: "身价",
       uid: "UID",
     } satisfies Record<PlayerSort | "positions" | "born" | "uid", string>,
     /** Hover text of a column header that sorts the list; `by` is a name from `sortNames`. */
@@ -1011,13 +1070,17 @@ export const zhCN: Strings = withEnglish({
       nation: "国家/地区",
       club: "俱乐部",
       contractExpires: "合同到期日",
+      value: "身价",
     } satisfies Record<PlayerSort, string>,
+    notForSale: "非卖品",
     /** The filters; the staff list has those that are not about players too (see FilterBar.tsx). */
     filters: {
       /** The button that shows or hides the filters. */
       toggle: "筛选",
       /** Its name for assistive technology while `count` of the filters are in effect. */
       toggleActive: (count: number) => `筛选，已启用 ${count} 项`,
+      nationSecondary: "同时匹配第二国籍",
+      nationSecondaryActive: "已包含第二国籍",
       clear: "清除",
       /** The entry of the position select that is no filter. */
       any: "不限",
@@ -1036,6 +1099,8 @@ export const zhCN: Strings = withEnglish({
       minCurrentAbilityTitle: "最低当前能力",
       minPotentialAbility: "最低 PA",
       minPotentialAbilityTitle: "最低潜力",
+      minValue: "最低身价",
+      maxValue: "最高身价",
       /** The hint in an empty ability input: what it accepts. */
       abilityPlaceholder: "1–200",
       nation: "国家/地区",
@@ -1044,6 +1109,10 @@ export const zhCN: Strings = withEnglish({
       contractEndsBy: "合同到期不晚于",
       transferListedOnly: "仅显示已列入转会名单的球员",
       loanListedOnly: "仅显示已列入外租名单的球员",
+      newgens: "新生成球员",
+      newgensTitle: "由游戏自己生成的球员",
+      newgensOnly: "仅显示",
+      newgensExcluded: "排除",
       /** Bounds on attributes, a row each, under the other filters; the staff list has them too. */
       attributes: {
         heading: "属性",
@@ -1078,6 +1147,11 @@ export const zhCN: Strings = withEnglish({
         /** When the name is a new one and `max` filters are saved already. */
         full: (max: number) =>
           `最多可保存 ${max} 个筛选条件。请先删除一个，或使用已有名称进行替换。`,
+        readyGroup: "预设",
+        savedGroup: "已保存",
+      },
+      ready: {
+        wonderkids: "妖人",
       },
     },
   },
@@ -1182,6 +1256,13 @@ export const zhCN: Strings = withEnglish({
     /** Freezing the club's money, while the game can be written to, and what that does. */
     freeze: "锁定资金",
     freezeNote: "应用保持打开并连接时，俱乐部余额不会减少；收入仍会正常计入。",
+    /**
+     * The sell-on clauses in the club's finances, as the game's Finances > Clauses page lists them: the shares of
+     * players' next sales the club is owed, and those its own players carry, owed to other clubs.
+     */
+    sellOnClauses: "附属条款",
+    sellOnOwed: "本俱乐部应得",
+    sellOnCarried: "其他俱乐部应得",
 
     // Stadium
     stadium: "球场",
@@ -1222,6 +1303,59 @@ export const zhCN: Strings = withEnglish({
     info: "俱乐部信息",
     seasonTickets: "季票",
     socialMedia: "社交媒体关注者",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "前来观赛的人数；游戏会把它保持在最低和最高之间。",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "竞争对手",
+    rivalFierce: "势同水火",
+    rivalOther: "其他",
+    rivalsTitle: "对抗强度，1到100；游戏列出50及以上。",
+    rivalHiddenTitle: "游戏不会列出这条对抗关系。",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "收入与支出",
+    periodsLabel: "期间",
+    periods: { thisMonth: "本月", lastMonth: "上月", thisSeason: "本赛季", lastSeason: "上赛季" },
+    income: "收入",
+    expenditure: "支出",
+    total: "总计",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "其他项目",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "门票收入",
+      season_tickets: "季票",
+      tv_revenue: "电视转播收入",
+      merchandising: "商品收入",
+      players_sold: "卖出球员",
+      prize_money: "奖金",
+      interest: "利息",
+      sponsorship: "赞助",
+      match_day_income: "比赛日收入",
+      corporate_facilities: "公用设备收入",
+      grants: "补助",
+      solidarity_payments: "联合机制补偿",
+      loan_income: "租借收入",
+      other_income: "其他",
+      player_wages: "球员工资",
+      staff_wages: "员工工资",
+      bonuses: "奖金",
+      loyalty_bonuses: "忠诚奖金",
+      transfer_expenditure: "转会支出",
+      tax: "税费",
+      ground_maintenance: "场地维护",
+      match_day_expenses: "比赛日开支",
+      director_emoluments: "总监酬金",
+      non_football_costs: "非足球成本",
+      agent_fees: "经纪人和中介费用",
+      youth_setup: "青训体系",
+      scouting_costs: "球探费用",
+      travel_costs: "差旅费",
+      insurance: "保险",
+      loan_fees: "租借费用",
+      other_expenditure: "其他",
+    },
   },
 
   clubStaff: {
@@ -1231,6 +1365,7 @@ export const zhCN: Strings = withEnglish({
       staying === 0 ? `${format(total)} 名职员` : `${format(total)} 名职员 · 其余全部解约后仍有 ${format(staying)} 人留下`,
 
     actionsLabel: "全体职员操作",
+    massEditTitle: "先预览，再批量修改全体职员",
     releaseAll: (count: number) => (count === 0 ? "解约全部职员" : `解约全部职员（${format(count)}）`),
     releaseAllTitle: "解约俱乐部除你和董事会以外的全部职员；执行前会先确认",
     releaseNone: "这家俱乐部没有可以解约的职员",
@@ -1241,6 +1376,7 @@ export const zhCN: Strings = withEnglish({
     undoTitle: "让已解约的职员以原合同回到俱乐部",
 
     tableLabel: "俱乐部职员",
+    openProfile: "打开档案",
     staysColumn: "留下",
     stays: {
       you: "你",
@@ -1406,6 +1542,8 @@ export const zhCN: Strings = withEnglish({
       nation: "国家",
       founded: "足协成立于",
       continent: "大洲",
+      ranking: "世界排名",
+      rankingValue: (rank: number, points: string) => `第 ${rank} 名 · ${points} 分`,
       staff: (count) => `足协职员 (${format(count)})`,
       noStaff: "未找到足协职员。",
       job: "国家队职务",
@@ -1479,6 +1617,13 @@ export const zhCN: Strings = withEnglish({
   },
 
   competitions: {
+    substitutes: "替补",
+    substitutesNote: "此规则立即适用于联赛比赛，下赛季的阶段将根据游戏文件重新设置。",
+    substitutesUnavailable: "无法读取换人规则。",
+    substitutesMixed: "各阶段的换人规则不同。",
+    substitutesCounts: (n: string, u: string) => `替补名单${n}人，可换${u}人`,
+    substitutesWindows: (w: string) => `，限${w}次换人机会`,
+    substitutesExtraTime: (e: string) => `，加时赛可多换${e}人`,
     nav: "赛事",
     search: "按名称、国家/地区或 UID 搜索赛事",
     summary: (total: number, shown: number) =>
@@ -1673,6 +1818,7 @@ export const zhCN: Strings = withEnglish({
       stadiums: (names: string) => `球场名称：${names}`,
       boosted: (names: string) => `为比赛强化：${names}`,
       putBack: (names: string) => `强化结束：${names}`,
+      development: (names: string) => `成长速度：${names}`,
       putBackTitle: "属性已恢复原样",
       /** After the first few names. */
       more: (count: number) => `以及另外 ${format(count)} 项`,
@@ -2103,6 +2249,7 @@ export const zhCN: Strings = withEnglish({
       `当前列表中的${entityCount[entity](total)}（按搜索和筛选结果）`,
     /** After the scope, when the list shows only the first `shown` rows of its `total`. */
     scopeAll: (shown: number) => `这是全部匹配结果，不只是屏幕上显示的前 ${format(shown)} 行。`,
+    scopeClub: (entity, total, club) => `${club} 的 ${entityCount[entity](total)}`,
     scopeNone: (entity: Entity) =>
       `没有符合搜索和筛选条件的${entityNouns[entity]}，无需修改。`,
     /** `limit` is the most one mass edit takes. */
@@ -2289,6 +2436,15 @@ export const zhCN: Strings = withEnglish({
       "这个版本的游戏或这个系统不允许编辑器安排由游戏办理的转会：“立即调动”会立刻调动球员。",
     arrangeChecking: "正在检查转会…首次需要几秒钟来找到游戏的转会数据。",
     movesOn: (date: string) => `游戏会在 ${date} 办理调动`,
+    sellOn: "下次出售的百分比",
+    sellOnTip: "球员再次出售时，原俱乐部将获得转会费的这一比例。",
+    sellOnSummary: (percent: number) => `下次转会费的 ${percent}%`,
+    sellOnInvalid: "请输入 1 到 50 之间的百分比。",
+    profitShare: "下次出售利润百分比",
+    profitShareTip: "如果下次转会费高于本次，原俱乐部将按这一比例分得差额。",
+    profitShareSummary: (percent: number) => `下次出售利润的 ${percent}%`,
+    profitShareInvalid: "请输入 1 到 50 之间的利润分成百分比。",
+    oneShare: "游戏只会支付两种分成中的一种：清空另一项后才能填写此项。",
     arrangeFee: (amount: string) => `转会费 ${amount}，当天由游戏支付`,
     arrangeContract: (wage: string, expires: string) => `合同：周薪 ${wage}，到期日 ${expires}`,
     arrangeDoes: [
@@ -2308,6 +2464,8 @@ export const zhCN: Strings = withEnglish({
     loanWage: (money: string, share: number) => `俱乐部每周支付 ${money}（其周薪的 ${format(share)}%）`,
     loanMonthlyFee: (money: string) => `月租借费 ${money}`,
     loanOption: (money: string) => `买断选项 ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `他于${date}离开${club}。若本赛季曾为其出场，转会窗口内去第三家俱乐部的租借可能被游戏取消；租回${club}则可以完成。`,
     loanDoes: [
       "现已约定：游戏到下一天时办理租借",
       "球员履历会记录这次租借，最后一天的次日回到原俱乐部",
@@ -3536,6 +3694,20 @@ export const zhCN: Strings = withEnglish({
       ocf: "中路支点中锋",
       gk: "门将",
       wm: "边前卫",
+      tf: "站桩中锋",
+      fn: "伪九号",
+      ss: "二前锋",
+      fr: "前场自由人",
+      mp: "中场组织核心",
+      twm: "回追型边前卫",
+      wowm: "边路支点边前卫",
+      wccm: "边路补位型中前卫",
+      sdm: "屏障型后腰",
+      socf: "游走支点中锋",
+      tam: "回追型前腰",
+      prwb: "压迫型边翼卫",
+      swcb: "阻截型边中后卫",
+      cwcb: "补位型边中后卫",
     } as Record<string, string>,
     reasons: {
       listed: () => "已列入转会名单",
@@ -3628,6 +3800,25 @@ export const zhCN: Strings = withEnglish({
       "只有存档里有你操控的主教练，并且游戏版本的数据通过了应用的检查时，应用才会保存记录。",
   },
 
+  /** Development speed (see en.ts). */
+  development: {
+    label: "成长速度",
+    normal: "正常",
+    times: (speed: number) => `×${speed}`,
+    mixed: "不一致",
+    title: "游戏给予的每次当前能力提升按此倍数计算，上限为PA，仅在应用打开时有效",
+    info: {
+      label: "成长速度如何运作？",
+      note:
+        "游戏提升球员的当前能力时，应用会把提升幅度乘以该速度，上限为其潜力。游戏会在其下一次成长结算时（约每月一次）分配到各项属性。仅在应用打开并连接时有效，并记录在当前存档中。",
+    },
+    set: (count: number, speed: number) => `已将${playerCount(count)}的成长速度设为 ×${speed}`,
+    normalAgain: (count: number) => `${playerCount(count)}已恢复正常成长`,
+    tagTitle: (speed: number) => `应用打开期间成长速度为 ${speed} 倍`,
+    nationLabel: "其球员的成长速度",
+    nationTitle: (count: number) => `涵盖游戏中该国的${playerCount(count)}，无论效力何处`,
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "搜索",
@@ -3694,6 +3885,40 @@ export const zhCN: Strings = withEnglish({
     link: "新功能",
     command: "此版本的新功能",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0：",
+          text: "已支持 Game Pass、Steam 和 Mac 上的 12 月 9 日更新，一切功能照常可用。",
+        },
+        {
+          title: "成长速度：",
+          text: "可在球员的“成长”标签、球队的“阵容”标签或国家队资料中为球员、球队或一国球员选择 ×2、×3、×5 或 ×10：应用打开期间，他们能力的每次提升都会按该倍数计算。",
+        },
+        {
+          title: "附属条款：",
+          text: "球员合同会显示其下次出售时应付给其他俱乐部的分成，俱乐部财务会显示它应得的分成和其球员背负的分成。安排转会时，可以给卖方俱乐部设定下次出售的百分比或利润百分比。",
+        },
+        {
+          title: "俱乐部详情：",
+          text: "俱乐部资料会显示上座人数（可修改）、竞争对手，以及逐项的收入和支出。",
+        },
+        {
+          title: "职员：",
+          text: "可以阻止游戏为职员安排的退役，为其安排所在俱乐部青年队的职务，或修改其出生日期。俱乐部“职员”标签中的名字可打开其资料，那里的批量编辑覆盖全部职员。",
+        },
+        {
+          title: "球员列表：",
+          text: "新增现成的“妖人”筛选、新生成球员筛选、可排序和筛选的身价列，以及可匹配第二国籍的国籍筛选。球员资料会显示游戏赋予他的性格。",
+        },
+        {
+          title: "其他新功能：",
+          text: "可在“赛事”标签中修改联赛的替补规则，查看国家队的世界排名和队长，并可使用葡萄牙语（葡萄牙）界面。球探现已识别战术界面中的所有角色。",
+        },
+        {
+          title: "修正：",
+          text: "球探中的工资空间改为游戏中剩余的工资预算，评分使用所选语言的小数点符号；转会对话框会在租借将让球员在一个赛季内去到第三家俱乐部（游戏会取消）时给出提示。",
+        },
+      ],
       "0.5.6": [
         {
           title: "不可解雇：",

@@ -1103,6 +1103,22 @@ impl Session {
     }
 }
 
+impl Session {
+    /// The day of the year (month, day) the seasons of the nation the club at `club` is from turn on, as its rules say
+    /// (`season_update_day`: England's 25 June, Spain's 10 July); `None` where the layout or the records do not tell.
+    pub(crate) fn season_turn_of_club(&self, club: u64) -> Option<(u8, u8)> {
+        let layout = self.layout.rules.as_ref()?;
+        let national = self.layout.national.as_ref()?;
+        let nation = self.process.read_u64(club + self.layout.club.nation?).ok().filter(|&n| is_user_pointer(n))?;
+        let container = self.process.read_u64(nation + national.nation_men).ok().filter(|&c| is_user_pointer(c))?;
+        let records = Records::of_game(&self.process, &self.plugin);
+        let day = records.record(container + layout.container_rules, UPDATE_DAY)?;
+        let part = |key: u32| records.number(day, key).and_then(|part| u8::try_from(part).ok());
+        let (month, day) = (part(MONTH)?, part(DAY)?);
+        ((1..=12).contains(&month) && (1..=31).contains(&day)).then_some((month, day))
+    }
+}
+
 /// What the container at `container` holds of its nation's fixture rules, provided its record is that of the nation
 /// with the UID `nation`.
 fn nation_records(records: &Records, layout: &RulesLayout, container: u64, nation: u32) -> Option<NationRecords> {

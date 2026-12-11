@@ -109,6 +109,9 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (id.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "Aturan pergantian tidak tersedia.",
+  "subs.notOffered": () => "Aturan pergantian ini tidak dapat dipilih.",
+  "subs.noSettings": () => "Belum ada fase yang dimulai dengan pengaturan pergantian untuk kompetisi ini.",
   "team.nobodyInjured": () => "Tidak ada yang cedera di tim ini.",
   "team.noCohesion": () =>
     "Editor tidak dapat membaca kekompakan tim ini: versi game ini belum diperiksa untuk itu, atau tidak ada " +
@@ -170,6 +173,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "Editor tidak bisa membaca tanggal dalam game; kontrak baru dimulai pada tanggal itu.",
   "loan.end": (p) => `Peminjaman harus berakhir setelah ia bergabung dan paling lambat saat kontraknya habis: antara ${dayText(p.earliest)} dan ${dayText(p.latest)}.`,
   "loan.noModel": () => "Game tidak punya peminjaman sendiri yang sedang berjalan untuk dijadikan contoh. Coba lagi setelah satu hari game berlalu.",
+  "move.sellOn": () => "Masukkan persentase dari 1 hingga 50.",
+  "move.sellOnLayout": () => "Versi game ini tidak mendukung bagian dari penjualan berikutnya.",
+  "move.profitShare": () => "Masukkan persentase keuntungan dari 1 hingga 50.",
+  "move.profitShareLayout": () => "Versi game ini tidak mendukung bagi hasil keuntungan penjualan berikutnya.",
+  "move.bothShares": () => "Game hanya membayar satu bagian dari penjualan berikutnya: isi persentase penjualan atau persentase keuntungan, bukan keduanya.",
   "move.outOfRange": (p) => `${p.value} bukan nilai ${field(p.field)} yang valid: harus dari ${p.min} sampai ${p.max}.`,
   "move.changed": () => `Game sudah mengubah memori ini sejak itu; ${reload}.`,
   "move.notApplied": () => "Sudah ditulis ke memori, tetapi yang terbaca kembali berbeda.",
@@ -209,8 +217,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `${p.name ?? "Orang lain"} sudah menjadi direktur sepak bola klub ini. Beri staf ini pekerjaan lain di sana, atau ` +
     `pindahkan ${p.name ?? "orang itu"} lebih dulu.`,
+  "staff.team": () => "Pilih salah satu tim milik klub ini.",
+  "staff.teamJob": () => "Pekerjaan ini hanya tersedia di tim utama.",
   "staff.managerTaken": (p) =>
-    `${p.name ?? "Orang lain"} sudah menjadi manajer klub ini. Beri staf ini pekerjaan lain di sana, atau ` +
+    `${p.name ?? "Orang lain"} sudah menjadi manajer tim ini. Beri staf ini pekerjaan lain di sana, atau ` +
     `pindahkan ${p.name ?? "orang itu"} lebih dulu.`,
   "staff.yourClub": () =>
     "Kamu mengelola klub ini. Beri staf ini pekerjaan lain di sana: FMLibreEditor tidak pernah mengambil posisimu.",
@@ -500,6 +510,49 @@ export const id: Strings = withEnglish({
     controversy: "Kontroversi",
   },
 
+  personalityTypes: {
+    modelCitizen: "Warga Teladan",
+    perfectionist: "Perfeksionis",
+    temperamental: "Temperamental",
+    bornLeader: "Pemimpin Alami",
+    charismaticLeader: "Pemimpin Karismatik",
+    leader: "Pemimpin",
+    modelProfessional: "Profesional Teladan",
+    professional: "Profesional",
+    slack: "Lalai",
+    casual: "Kasual",
+    driven: "Termotivasi",
+    mercenary: "Pemain Bayaran",
+    fickle: "Plin-Plan",
+    veryAmbitious: "Sangat Ambisius",
+    ambitious: "Ambisius",
+    determined: "Bertekad Kuat",
+    unambitious: "Tidak Ambisius",
+    unsporting: "Tidak Sportif",
+    realist: "Realis",
+    honest: "Jujur",
+    sporting: "Sportif",
+    easilyDiscouraged: "Mudah Patah Semangat",
+    lowDetermination: "Tekad Rendah",
+    devoted: "Berdedikasi",
+    veryLoyal: "Sangat Loyal",
+    loyal: "Loyal",
+    spineless: "Tidak Punya Prinsip",
+    lowSelfBelief: "Kepercayaan Diri Rendah",
+    ironWilled: "Bertekad Baja",
+    resilient: "Tangguh",
+    lightHearted: "Santai",
+    spirited: "Bersemangat",
+    resolute: "Teguh",
+    jovial: "Ceria",
+    fairlyDetermined: "Cukup Bertekad",
+    fairlyProfessional: "Cukup Profesional",
+    fairlyAmbitious: "Cukup Ambisius",
+    fairlyLoyal: "Cukup Loyal",
+    fairlySporting: "Cukup Sportif",
+    balanced: "Seimbang",
+  },
+
   positions: {
     gk: "GK",
     sw: "SW",
@@ -641,7 +694,7 @@ export const id: Strings = withEnglish({
     state_of_development: "Tingkat perkembangan",
     "finance.balance": "Saldo",
     "finance.transfer_budget": "Anggaran transfer",
-    "finance.wage_budget": "Anggaran gaji",
+    "finance.wage_budget": "Anggaran gaji (pengeluaran)",
     "finance.total_wage_budget": "Total anggaran gaji",
     "stadium.capacity": "Kapasitas stadion",
     "stadium.name": "Nama stadion",
@@ -687,6 +740,7 @@ export const id: Strings = withEnglish({
     hidden: "Tersembunyi",
     feet: "Kaki",
     personality: "Kepribadian",
+    personalityType: "Kepribadian yang diberikan game untuk nilai-nilai ini",
     raw: (raw: number, scale = 100) => `mentah ${raw} / ${scale}`,
     lowerIsBetter: "makin rendah makin baik",
     age: (age: number) => `usia ${age}`,
@@ -740,6 +794,7 @@ export const id: Strings = withEnglish({
     noRetirement: "Game belum merencanakan pensiunnya",
     keepPlaying: "Cegah pensiun",
     keepingPlaying: "Mencegah…",
+    keepWorkingTitle: "Batalkan rencana pensiunnya. Game bisa merencanakannya lagi nanti.",
     keepPlayingTitle: "Batalkan rencana pensiunnya dan beri dia sifat “Bermain sepak bola selama mungkin”",
 
     morale: (value: number) => `${value} / 20`,
@@ -828,6 +883,7 @@ export const id: Strings = withEnglish({
     clauseExpiresAfter: (days: number) => `berakhir ${format(days)} hari setelah tanda tangan`,
     clauseProfitShare: (percent: string, amount: string) => `${percent} dari laba di atas ${amount}`,
     clauseWage: (amount: string) => `${amount} per minggu`,
+    saleShareTitle: (club: string) => `Dibayarkan kepada ${club} pada transfer berikutnya`,
     moraleTitle: "Kebahagiaan keseluruhan di game: puas di 10, sedikit senang di 11, sangat senang di 15 dan 20",
     jadednessTitle:
       "Seberapa letih dia karena bermain: -500 berarti sepenuhnya segar, dan makin tinggi, makin dia butuh istirahat",
@@ -873,6 +929,7 @@ export const id: Strings = withEnglish({
     job: "Pekerjaan",
     changeJob: "Ganti pekerjaan",
     changeJobTitle: "Beri staf ini pekerjaan lain di klubnya di game",
+    staffTeam: "Tim",
     newJob: "Pekerjaan baru",
     applyJob: "Terapkan",
     cancelJob: "Batal",
@@ -915,6 +972,7 @@ export const id: Strings = withEnglish({
       born: "Lahir",
       currentAbility: "CA",
       potentialAbility: "PA",
+      value: "Nilai",
       uid: "UID",
     },
     sortBy: (by: string) => `Urutkan berdasarkan ${by}`,
@@ -926,10 +984,14 @@ export const id: Strings = withEnglish({
       nation: "negara",
       club: "klub",
       contractExpires: "akhir kontrak",
+      value: "nilai",
     },
+    notForSale: "Tidak dijual",
     filters: {
       toggle: "Filter",
       toggleActive: (count: number) => `Filter, ${count} aktif`,
+      nationSecondary: "Cocokkan juga kewarganegaraan kedua",
+      nationSecondaryActive: "Kewarganegaraan kedua disertakan",
       clear: "Hapus",
       any: "Apa pun",
       position: "Posisi",
@@ -945,6 +1007,8 @@ export const id: Strings = withEnglish({
       minCurrentAbilityTitle: "Kemampuan saat ini minimum",
       minPotentialAbility: "PA min",
       minPotentialAbilityTitle: "Kemampuan potensial minimum",
+      minValue: "Nilai minimum",
+      maxValue: "Nilai maksimum",
       abilityPlaceholder: "1–200",
       nation: "Negara",
       club: "Klub",
@@ -952,6 +1016,10 @@ export const id: Strings = withEnglish({
       contractEndsBy: "Kontrak berakhir sebelum",
       transferListedOnly: "Hanya yang masuk daftar transfer",
       loanListedOnly: "Hanya yang masuk daftar pinjaman",
+      newgens: "Newgen",
+      newgensTitle: "Pemain yang dibuat game sendiri",
+      newgensOnly: "Hanya newgen",
+      newgensExcluded: "Dikecualikan",
       attributes: {
         heading: "Atribut",
         attribute: "Atribut",
@@ -975,6 +1043,11 @@ export const id: Strings = withEnglish({
         replace: "Ganti",
         full: (max: number) =>
           `Paling banyak ${max} filter bisa disimpan. Hapus satu dulu, atau pakai nama filter tersimpan untuk menggantinya.`,
+        readyGroup: "Siap pakai",
+        savedGroup: "Tersimpan",
+      },
+      ready: {
+        wonderkids: "Wonderkid",
       },
     },
   },
@@ -1055,6 +1128,9 @@ export const id: Strings = withEnglish({
     noFinances: "FM hanya menyimpan keuangan klub di liga yang dimainkan.",
     freeze: "Bekukan uang",
     freezeNote: "Saldo tidak turun selama aplikasi terbuka dan terhubung; pemasukan tetap dihitung",
+    sellOnClauses: "Klausul jual kembali",
+    sellOnOwed: "Untuk klub ini",
+    sellOnCarried: "Untuk klub lain",
 
     stadium: "Stadion",
     capacity: "Kapasitas",
@@ -1087,6 +1163,59 @@ export const id: Strings = withEnglish({
     info: "Info klub",
     seasonTickets: "Tiket musiman",
     socialMedia: "Pengikut media sosial",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "Berapa banyak yang datang ke pertandingannya; game menjaganya di antara jumlah terendah dan tertinggi.",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "Rivalitas",
+    rivalFierce: "Sengit",
+    rivalOther: "Lainnya",
+    rivalsTitle: "Kekuatan rivalitas, 1 sampai 100; game mendaftar mulai dari 50.",
+    rivalHiddenTitle: "Game tidak mendaftar rivalitas ini.",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "Pemasukan dan pengeluaran",
+    periodsLabel: "Periode",
+    periods: { thisMonth: "Bulan Ini", lastMonth: "Bulan Lalu", thisSeason: "Musim Ini", lastSeason: "Musim Lalu" },
+    income: "Pemasukan",
+    expenditure: "Pengeluaran",
+    total: "Total",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "Item lainnya",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "Penerimaan Tiket",
+      season_tickets: "Tiket Musiman",
+      tv_revenue: "Pendapatan TV",
+      merchandising: "Cenderamata",
+      players_sold: "Pemain Dijual",
+      prize_money: "Hadiah Uang",
+      interest: "Bunga",
+      sponsorship: "Sponsor",
+      match_day_income: "Pendapatan Hari Pertandingan",
+      corporate_facilities: "Pendapatan Fasilitas Korporat",
+      grants: "Hibah",
+      solidarity_payments: "Pembayaran Solidaritas",
+      loan_income: "Pendapatan Pinjaman",
+      other_income: "Lainnya",
+      player_wages: "Gaji Pemain",
+      staff_wages: "Gaji Staf",
+      bonuses: "Bonus",
+      loyalty_bonuses: "Bonus Loyalitas",
+      transfer_expenditure: "Pengeluaran Transfer",
+      tax: "Pajak",
+      ground_maintenance: "Perawatan Lapangan",
+      match_day_expenses: "Pengeluaran Hari Pertandingan",
+      director_emoluments: "Honorarium Direktur",
+      non_football_costs: "Biaya Non-Sepak Bola",
+      agent_fees: "Biaya Agen dan Perantara",
+      youth_setup: "Pembinaan Pemain Muda",
+      scouting_costs: "Biaya Pemanduan Bakat",
+      travel_costs: "Biaya Perjalanan",
+      insurance: "Asuransi",
+      loan_fees: "Biaya Peminjaman",
+      other_expenditure: "Lainnya",
+    },
   },
 
   clubStaff: {
@@ -1096,6 +1225,7 @@ export const id: Strings = withEnglish({
       staying === 0 ? `${format(total)} staf` : `${format(total)} staf · ${format(staying)} tetap tinggal jika yang lain dilepas`,
 
     actionsLabel: "Tindakan untuk seluruh staf",
+    massEditTitle: "Ubah nilai seluruh staf, dengan pratinjau lebih dulu",
     releaseAll: (count: number) => (count === 0 ? "Lepas semua staf" : `Lepas semua staf (${format(count)})`),
     releaseAllTitle: "Lepas semua staf klub, kecuali kamu dan dewan; ditanyakan dulu",
     releaseNone: "Tidak ada staf klub ini yang bisa dilepas",
@@ -1106,6 +1236,7 @@ export const id: Strings = withEnglish({
     undoTitle: "Kembalikan staf yang dilepas ke klub, dengan kontrak mereka",
 
     tableLabel: "Staf klub",
+    openProfile: "Buka profil",
     staysColumn: "Tetap",
     stays: {
       you: "Kamu",
@@ -1268,6 +1399,8 @@ export const id: Strings = withEnglish({
       nation: "Negara",
       founded: "Federasi didirikan",
       continent: "Benua",
+      ranking: "Peringkat dunia",
+      rankingValue: (rank: number, points: string) => `Ke-${rank} · ${points} poin`,
       staff: (count) => `Staf federasi (${format(count)})`,
       noStaff: "Tidak ada staf federasi yang ditemukan.",
       job: "Jabatan di tim nasional",
@@ -1340,6 +1473,13 @@ export const id: Strings = withEnglish({
   },
 
   competitions: {
+    substitutes: "Pemain Pengganti",
+    substitutesNote: "Aturan ini langsung berlaku untuk laga liga. Fase musim depan disiapkan dari berkas gim.",
+    substitutesUnavailable: "Aturan pergantian tidak tersedia.",
+    substitutesMixed: "Setiap fase memakai aturan yang berbeda.",
+    substitutesCounts: (n: string, u: string) => `${n} di bangku cadangan, ${u} pergantian`,
+    substitutesWindows: (w: string) => `, dalam ${w} kesempatan`,
+    substitutesExtraTime: (e: string) => `, ${e} tambahan di perpanjangan waktu`,
     nav: "Kompetisi",
     search: "Cari kompetisi berdasarkan nama, negara, atau UID",
     summary: (total: number, shown: number) =>
@@ -1520,6 +1660,7 @@ export const id: Strings = withEnglish({
       stadiums: (names: string) => `Nama stadion: ${names}`,
       boosted: (names: string) => `Diperkuat untuk laga: ${names}`,
       putBack: (names: string) => `Penguatan selesai: ${names}`,
+      development: (names: string) => `Kecepatan perkembangan: ${names}`,
       putBackTitle: "Atribut kembali seperti semula",
       more: (count: number) => `dan ${format(count)} lainnya`,
       waiting: (count: number) =>
@@ -1877,6 +2018,7 @@ export const id: Strings = withEnglish({
     scope: (entity: Entity, total: number) =>
       `${entityCount(entity, total)} yang ditampilkan daftar sekarang (pencarian dan filter)`,
     scopeAll: (shown: number) => `Itu semua yang cocok, bukan hanya ${format(shown)} baris pertama di layar.`,
+    scopeClub: (entity, total, club) => `${entityCount(entity, total)} di ${club}`,
     scopeNone: (entity: Entity) =>
       `Tidak ada ${nouns[entity]} yang cocok dengan pencarian dan filter, jadi tidak ada yang bisa diubah.`,
     scopeTooMany: (entity: Entity, total: number, limit: number) =>
@@ -2016,6 +2158,15 @@ export const id: Strings = withEnglish({
       "sekarang memindahkannya seketika.",
     arrangeChecking: "Memeriksa transfer… untuk pertama kali, mencari transfer game butuh beberapa detik.",
     movesOn: (date: string) => `Game melakukan perpindahan pada ${date}`,
+    sellOn: "Persentase Penjualan Berikutnya",
+    sellOnTip: "Klub penjual menerima bagian ini dari biaya transfer saat pemain dijual lagi.",
+    sellOnSummary: (percent: number) => `${percent}% dari penjualan berikutnya`,
+    sellOnInvalid: "Masukkan persentase dari 1 hingga 50.",
+    profitShare: "Persentase Keuntungan dari Penjualan Berikutnya",
+    profitShareTip: "Klub penjual mendapat bagian ini dari kelebihan harga jual berikutnya atas harga sekarang.",
+    profitShareSummary: (percent: number) => `${percent}% dari keuntungan penjualan berikutnya`,
+    profitShareInvalid: "Masukkan persentase keuntungan dari 1 hingga 50.",
+    oneShare: "Game hanya membayar salah satu dari dua persentase: kosongkan yang lain untuk memakai yang ini.",
     arrangeFee: (amount: string) => `Biaya ${amount}, dibayar game pada hari itu`,
     arrangeContract: (wage: string, expires: string) => `Kontrak: ${wage} per minggu sampai ${expires}`,
     arrangeDoes: [
@@ -2035,6 +2186,8 @@ export const id: Strings = withEnglish({
     loanWage: (money: string, share: number) => `Klub membayar ${money} per minggu (${format(share)}% dari gajinya)`,
     loanMonthlyFee: (money: string) => `Biaya bulanan ${money}`,
     loanOption: (money: string) => `Opsi beli seharga ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `Ia meninggalkan ${club} pada ${date}. Jika ia bermain di sana musim ini, game bisa membatalkan pinjaman ke klub ketiga di jendela transfer; kembali ke ${club} tetap jalan.`,
     loanDoes: [
       "Disepakati sekarang: game melakukan peminjaman saat mencapai hari berikutnya",
       "Riwayatnya mencatat peminjaman, dan ia kembali ke klubnya sehari setelah hari terakhir",
@@ -3126,6 +3279,20 @@ export const id: Strings = withEnglish({
       ocf: "Central Outlet Centre Forward",
       gk: "Goalkeeper",
       wm: "Wide Midfielder",
+      tf: "Target Forward",
+      fn: "False Nine",
+      ss: "Second Striker",
+      fr: "Free Role",
+      mp: "Midfield Playmaker",
+      twm: "Tracking Wide Midfielder",
+      wowm: "Wide Outlet Wide Midfielder",
+      wccm: "Wide Covering Central Midfielder",
+      sdm: "Screening Defensive Midfielder",
+      socf: "Splitting Outlet Centre Forward",
+      tam: "Tracking Attacking Midfielder",
+      prwb: "Pressing Wing-Back",
+      swcb: "Stopping Wide Centre-Back",
+      cwcb: "Covering Wide Centre-Back",
     } as Record<string, string>,
     reasons: {
       listed: () => "Masuk daftar transfer",
@@ -3221,6 +3388,27 @@ export const id: Strings = withEnglish({
       "Aplikasi menyimpan catatan untuk simpanan yang memiliki manajer Anda, pada versi permainan yang datanya lolos pemeriksaan aplikasi.",
   },
 
+  /** Development speed (see en.ts). */
+  development: {
+    label: "Kecepatan perkembangan",
+    normal: "Normal",
+    times: (speed: number) => `×${speed}`,
+    mixed: "Campuran",
+    title: "Setiap kenaikan CA dari game dihitung sekian kali, hingga PA, selama aplikasi terbuka",
+    info: {
+      label: "Bagaimana kecepatan perkembangan bekerja?",
+      note:
+        "Saat game menaikkan kemampuan saat ini seorang pemain, aplikasi mengalikan kenaikan itu dengan kecepatan, " +
+        "hingga potensinya. Game membaginya ke atribut pada langkah perkembangan berikutnya, sekitar sebulan sekali. " +
+        "Ini bekerja selama aplikasi terbuka dan terhubung, dan diingat untuk save ini.",
+    },
+    set: (count: number, speed: number) => `Kecepatan perkembangan ×${speed} untuk ${playerCount(count)}`,
+    normalAgain: (count: number) => `Perkembangan normal untuk ${playerCount(count)}`,
+    tagTitle: (speed: number) => `Berkembang ${speed} kali lebih cepat selama aplikasi terbuka`,
+    nationLabel: "Kecepatan perkembangan pemainnya",
+    nationTitle: (count: number) => `Mencakup ${playerCount(count)} negara ini di game, di mana pun mereka bermain`,
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "Cari",
@@ -3288,6 +3476,40 @@ export const id: Strings = withEnglish({
     link: "Yang baru",
     command: "Yang baru di versi ini",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0.",
+          text: "Pembaruan 9 Desember dikenali di Game Pass, Steam, dan Mac, dan semuanya berjalan seperti sebelumnya.",
+        },
+        {
+          title: "Kecepatan perkembangan.",
+          text: "Pilih ×2, ×3, ×5, atau ×10 untuk pemain di tab Perkembangan, untuk tim di tab Skuad, atau untuk pemain suatu negara di profil tim nasionalnya: selama aplikasi terbuka, setiap kenaikan kemampuan mereka dihitung sebanyak itu.",
+        },
+        {
+          title: "Klausul jual kembali.",
+          text: "Kontrak pemain menunjukkan bagian dari penjualan berikutnya yang menjadi hak klub lain, dan keuangan klub menunjukkan bagian yang menjadi haknya serta yang dibawa pemainnya. Saat mengatur transfer, kamu bisa memberi klub penjual persentase penjualan berikutnya atau keuntungannya.",
+        },
+        {
+          title: "Detail klub.",
+          text: "Profil klub menunjukkan jumlah penonton (bisa kamu ubah), rivalitasnya, serta pemasukan dan pengeluarannya per pos.",
+        },
+        {
+          title: "Staf.",
+          text: "Cegah pensiun yang direncanakan game untuk anggota staf, beri dia tugas di salah satu tim muda klubnya, atau ubah tanggal lahirnya. Nama di tab Staf klub membuka profilnya, dan Edit massal di sana mencakup seluruh staf.",
+        },
+        {
+          title: "Daftar pemain.",
+          text: "Filter Wonderkid siap pakai, filter newgen, nilai sebagai kolom yang bisa diurutkan dan difilter, dan filter negara yang juga bisa mencocokkan kewarganegaraan kedua. Profil pemain menunjukkan kepribadian yang diberikan game kepadanya.",
+        },
+        {
+          title: "Hal baru lainnya.",
+          text: "Ubah aturan pemain pengganti sebuah liga di tab Kompetisi, lihat peringkat dunia dan kapten tim nasional, dan gunakan aplikasi dalam bahasa Portugis Eropa. Pemanduan Bakat mengenal semua peran di layar taktik.",
+        },
+        {
+          title: "Perbaikan.",
+          text: "Sisa ruang gaji di Pemanduan Bakat kini adalah anggaran gaji yang tersisa di game, penilaiannya memakai pemisah desimal bahasamu, dan dialog transfer memberi tahu jika peminjaman akan membawa pemain ke klub ketiganya dalam semusim, yang dibatalkan game.",
+        },
+      ],
       "0.5.6": [
         {
           title: "Tidak Bisa Dipecat.",

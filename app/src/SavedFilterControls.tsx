@@ -1,5 +1,6 @@
 // The saved filters, in the head of the player and the staff filter bar: Save, which asks for a name there and then (no
-// dialog), and the select that brings a saved filter back, with Delete for the one that is in effect.
+// dialog), and the select that brings a saved filter back, with Delete for the one that is in effect. In a list that
+// has ready-made filters (see `ReadyFilter`) the select offers those first, and is there before anything is saved.
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { playerListText } from "./labels";
@@ -14,6 +15,10 @@ import {
 import type { ColumnOrder } from "./SortHeader";
 
 const text = playerListText.filters.saved;
+
+/** The value of an entry of the select: a ready-made filter's by its key, a saved one's by its name, apart. */
+const readyValue = (key: string) => `ready:${key}`;
+const savedValue = (name: string) => `saved:${name}`;
 
 /**
  * What the name form asks, with the name as typed so far. "name": for a name. "replace": whether the saved filter that
@@ -45,8 +50,9 @@ export function SavedFilterControls<Fields extends object, Order extends ColumnO
   onApply,
 }: SavedFilterControlsProps<Fields, Order>) {
   const { saved, has, save, remove } = useSavedFilters(kind);
-  // The saved filter that was applied or saved last. It is the one in effect for as long as the bar and the sort are
-  // as it has them: the select shows it, and Delete is for it.
+  const ready = kind.ready;
+  // The entry of the select (its value) that was applied or saved last. It is the one in effect for as long as the bar
+  // and the sort are as it has them: the select shows it, and Delete is for it when it is a saved one.
   const [chosen, setChosen] = useState<string | null>(null);
   const [asked, setAsked] = useState<Form | null>(null);
   const questionId = useId();
@@ -58,7 +64,11 @@ export function SavedFilterControls<Fields extends object, Order extends ColumnO
 
   // The form goes with the filters: Save is gone while none is in effect, so is what it asked.
   const form = filtered ? asked : null;
-  const current = saved.find((entry) => entry.name === chosen && isInEffect(kind, entry, fields, order));
+  const chosenSaved = saved.find((entry) => savedValue(entry.name) === chosen);
+  const chosenEntry = chosenSaved ?? ready.find((entry) => readyValue(entry.key) === chosen);
+  const inEffect = chosenEntry !== undefined && isInEffect(kind, chosenEntry, fields, order);
+  // The saved filter in effect, which Delete is for.
+  const current = inEffect ? chosenSaved : undefined;
   const typing = form !== null && form.stage !== "replace";
   const replacing = form?.stage === "replace";
   const closed = form === null;
@@ -92,12 +102,14 @@ export function SavedFilterControls<Fields extends object, Order extends ColumnO
     wasAsking.current = !closed;
   }, [closed]);
 
-  const begin = () => setAsked({ name: chosen ?? "", stage: "name" });
+  // The name of the saved filter applied last is offered, to replace it with what the bar holds now; a ready-made
+  // filter's is not, as it cannot be replaced.
+  const begin = () => setAsked({ name: chosenSaved?.name ?? "", stage: "name" });
 
   /** Keeps the filters in effect under `name`; a new name when no more can be kept is told so. */
   const keep = (name: string) => {
     if (save(name, fields, order)) {
-      setChosen(name);
+      setChosen(savedValue(name));
       setAsked(null);
     } else {
       setAsked({ name, stage: "full" });
@@ -126,17 +138,19 @@ export function SavedFilterControls<Fields extends object, Order extends ColumnO
     setAsked(form?.stage === "replace" ? { name: form.name, stage: "name" } : null);
   };
 
-  const apply = (name: string) => {
-    const entry = saved.find((other) => other.name === name);
+  const apply = (value: string) => {
+    const entry =
+      ready.find((other) => readyValue(other.key) === value) ?? saved.find((other) => savedValue(other.name) === value);
     if (entry) {
-      setChosen(entry.name);
+      setChosen(value);
       onApply({ ...entry.fields }, entry.order && { ...entry.order });
     }
   };
 
   const del = (name: string) => {
-    // Focus goes first to what stays: the select, or with nothing saved any more the button that opens the filters.
-    if (saved.length > 1) {
+    // Focus goes first to what stays: the select, or once it goes (nothing saved any more, nothing ready-made) the
+    // button that opens the filters.
+    if (saved.length > 1 || ready.length > 0) {
       select.current?.focus();
     } else {
       select.current?.closest(".filter-head")?.querySelector<HTMLElement>(".filter-toggle")?.focus();
@@ -144,6 +158,12 @@ export function SavedFilterControls<Fields extends object, Order extends ColumnO
     remove(name);
     setChosen(null);
   };
+
+  const savedOptions = saved.map((entry) => (
+    <option key={entry.name} value={savedValue(entry.name)}>
+      {entry.name}
+    </option>
+  ));
 
   return (
     <>
@@ -194,23 +214,32 @@ export function SavedFilterControls<Fields extends object, Order extends ColumnO
         </form>
       )}
 
-      {saved.length > 0 && (
+      {(ready.length > 0 || saved.length > 0) && (
         <span className="saved-pick">
           <select
             ref={select}
             className="saved-select"
             aria-label={text.select}
-            value={current?.name ?? ""}
+            value={inEffect && chosen !== null ? chosen : ""}
             onChange={(e) => apply(e.currentTarget.value)}
           >
             <option value="" disabled>
               {text.select}
             </option>
-            {saved.map((entry) => (
-              <option key={entry.name} value={entry.name}>
-                {entry.name}
-              </option>
-            ))}
+            {ready.length > 0 ? (
+              <>
+                <optgroup label={text.readyGroup}>
+                  {ready.map((entry) => (
+                    <option key={entry.key} value={readyValue(entry.key)}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {saved.length > 0 && <optgroup label={text.savedGroup}>{savedOptions}</optgroup>}
+              </>
+            ) : (
+              savedOptions
+            )}
           </select>
           {current && (
             <button

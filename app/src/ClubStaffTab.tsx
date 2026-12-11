@@ -2,7 +2,9 @@
 // after a dialog that asks first. Release all releases every one of them the editor can release: each leaves the club
 // at once with no contract, as the game's own staff without a club. Move all moves every one it can to the club picked
 // in its dialog, in the same job and on the same contract. You and the board stay, as do those the club holds in
-// another way. Each is logged as one batch, which Undo here, or in the Changes view, takes back.
+// another way. Each is logged as one batch, which Undo here, or in the Changes view, takes back. Mass edit beside them
+// changes fields of the whole staff in the mass-edit dialog of the lists. A name opens that member of staff's profile
+// over the tab, which stays as it was behind it.
 
 import { useContext, useEffect, useId, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -12,13 +14,14 @@ import { changeLog, clubStaff, moveClubStaff, planClubStaffMove, releaseClubStaf
 import { describeError } from "./format";
 import { intlLocale } from "./i18n";
 import { clubStaffText as text, jobLabel, massEditText, moveText, profileText, staffListText } from "./labels";
+import { MassEditDialog, type MassScope } from "./MassEditDialog";
 import { undoFailureLines } from "./massDraft";
 import { ClubLine } from "./MoveDialog";
 import type { Loaded, PanelIds } from "./ProfileParts";
-import { HumanBadge } from "./StaffProfile";
+import { HumanBadge, StaffDialog } from "./StaffProfile";
 import type { BatchUndo, ClubStaffRow, ClubSummary, Failure, MassReport } from "./types";
 import { useModal } from "./useModal";
-import { EditorContext } from "./useProfileEditing";
+import { askToLeave, EditorContext } from "./useProfileEditing";
 
 /** The club whose staff the tab lists. */
 interface Club {
@@ -133,8 +136,8 @@ function refusalLines(failed: MassReport["failed"]): string[] {
   return failed.length > PROBLEMS_SHOWN ? [...lines, massEditText.more(failed.length - PROBLEMS_SHOWN)] : lines;
 }
 
-/** The dialog open over the tab, if any. */
-type Asking = "release" | "move" | null;
+/** The dialog open over the tab, if any, by the button that opened it. */
+type Asking = "release" | "move" | "mass" | null;
 
 interface ClubStaffTabProps {
   club: Club;
@@ -144,7 +147,7 @@ interface ClubStaffTabProps {
   panel: PanelIds;
 }
 
-/** The staff of the club, with Release all staff and Move all staff above them. */
+/** The staff of the club, with Release all staff, Move all staff and Mass edit above them. */
 export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   const { editable, onEdited, readOnlyNote } = useContext(EditorContext);
   const loaded = useClubStaff(club.uid, version);
@@ -152,10 +155,17 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
+  // What Mass edit applies to: the staff as the tab listed them when it was pressed.
+  const [massScope, setMassScope] = useState<MassScope | null>(null);
+  // The member of staff whose profile is up over the tab, and the name that opened it.
+  const [shown, setShown] = useState<ClubStaffRow | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const wasShown = useRef(false);
   const alive = useRef(true);
   const resultBox = useRef<HTMLDivElement>(null);
   const releaseButton = useRef<HTMLButtonElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
+  const massButton = useRef<HTMLButtonElement>(null);
   const wasAsking = useRef<Asking>(null);
   // Set while a write may take the button that has focus out of play.
   const refocus = useRef(false);
@@ -181,10 +191,19 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   // Once a dialog is gone, focus goes back to the button that opened it.
   useEffect(() => {
     if (wasAsking.current !== null && asking === null) {
-      (wasAsking.current === "move" ? moveButton : releaseButton).current?.focus();
+      ({ release: releaseButton, move: moveButton, mass: massButton })[wasAsking.current].current?.focus();
     }
     wasAsking.current = asking;
   }, [asking]);
+
+  // Once a profile is closed, focus goes back to the name that opened it, if the tab still lists them. Doing it earlier,
+  // with the dialog still up, would only make the dialog take focus back.
+  useEffect(() => {
+    if (wasShown.current && shown === null && opener.current?.isConnected) {
+      opener.current.focus();
+    }
+    wasShown.current = shown !== null;
+  }, [shown]);
 
   // A write can take the button that had focus out of play: Release all or Move all once nobody is left to release or
   // move, Undo once it is done. Focus then goes to the line under the buttons, so that someone using the keyboard
@@ -264,6 +283,28 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   // What the buttons' hover text says: why they wait, or else what they do.
   const releaseTitle = !editable ? readOnlyNote : leaving.length === 0 ? text.releaseNone : text.releaseAllTitle;
   const moveTitle = !editable ? readOnlyNote : leaving.length === 0 ? text.moveNone : text.moveAllTitle;
+  const massTitle = !editable ? readOnlyNote : rows?.length === 0 ? text.empty : text.massEditTitle;
+
+  /**
+   * Mass edit, for the whole staff as the tab lists them now, you and the board too, as the staff list's mass edit
+   * takes them. Edits pending in a profile that is open are asked about first (see `askToLeave`).
+   */
+  const openMassEdit = () => {
+    if (busy || rows === null) {
+      return;
+    }
+    const scope: MassScope = {
+      query: "",
+      filters: { staffFilter: { clubUid: club.uid } },
+      total: rows.length,
+      shown: rows.length,
+      club: club.name,
+    };
+    askToLeave(() => {
+      setMassScope(scope);
+      setAsking("mass");
+    });
+  };
 
   return (
     <div
@@ -319,6 +360,19 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
               >
                 {text.moveAll}
               </button>
+              <button
+                ref={massButton}
+                type="button"
+                className="squad-action"
+                disabled={!editable || rows.length === 0}
+                aria-disabled={busy || undefined}
+                aria-busy={busy || undefined}
+                aria-haspopup="dialog"
+                data-tip={massTitle}
+                onClick={openMassEdit}
+              >
+                {massEditText.button}
+              </button>
             </div>
             <p className="note squad-hint">{text.hint}</p>
           </div>
@@ -342,7 +396,14 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
                 </thead>
                 <tbody>
                   {rows.map((row) => (
-                    <StaffRow key={row.uid} row={row} />
+                    <StaffRow
+                      key={row.uid}
+                      row={row}
+                      onOpen={(from) => {
+                        opener.current = from;
+                        setShown(row);
+                      }}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -373,19 +434,40 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
           onClose={() => setAsking(null)}
         />
       )}
+      {asking === "mass" && massScope && (
+        <MassEditDialog entity="staff" scope={massScope} onClose={() => setAsking(null)} />
+      )}
+      {shown && <StaffDialog member={shown} version={version} onClose={() => setShown(null)} />}
     </div>
   );
 }
 
-/** One member of staff: name, job, age, abilities, and why they stay when the rest are released. */
-function StaffRow({ row }: { row: ClubStaffRow }) {
+interface StaffRowProps {
+  row: ClubStaffRow;
+  /** Opens their profile over the tab; `from` is the name, which takes focus back once it is closed. */
+  onOpen: (from: HTMLButtonElement) => void;
+}
+
+/**
+ * One member of staff: the name, which opens their profile over the tab, then job, age, abilities, and why they stay
+ * when the rest are released.
+ */
+function StaffRow({ row, onOpen }: StaffRowProps) {
   const fullName = row.fullName !== null && row.fullName !== row.name ? row.fullName : null;
   return (
     // One who stays is dimmed, as a player of another team is in the squad.
     <tr className={row.stays === null ? undefined : "away"}>
       <td className="col-name" title={fullName === null ? row.name : `${row.name}\n${fullName}`}>
         <div className="squad-name">
-          <span className="name">{row.name}</span>
+          <button
+            type="button"
+            className="name name-link"
+            aria-haspopup="dialog"
+            title={text.openProfile}
+            onClick={(event) => onOpen(event.currentTarget)}
+          >
+            {row.name}
+          </button>
           {row.isHuman && <HumanBadge />}
         </div>
       </td>

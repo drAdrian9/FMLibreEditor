@@ -239,6 +239,12 @@ pub struct Session {
     /// Where the game's pools of objects were found that the editor took a slot of, or looked for one in (see
     /// `object_pool.rs`).
     pub(crate) pools_found: Mutex<Vec<u64>>,
+    /// Where the game's pools were found whose objects the editor only reads, such as the shares of players' next sales
+    /// (see `next_sale.rs`): kept apart from `pools_found`, whose statics the editor may write.
+    pub(crate) pools_read: Mutex<Vec<u64>>,
+    /// The vtables of the shares of players' next sales, found by their class name the first time they are needed: none
+    /// when the layout does not place them or the game does not name that class.
+    pub(crate) next_sale_class: OnceLock<Vec<u64>>,
     /// The C runtime's functions that take and give back blocks of the game's heap (see `heap.rs`), found the first
     /// time they are needed: none where the game has no such runtime loaded.
     pub(crate) runtime: OnceLock<Option<crate::heap::Runtime>>,
@@ -311,6 +317,8 @@ impl Session {
             fixture_class: OnceLock::new(),
             own_memory: Mutex::new(None),
             pools_found: Mutex::new(Vec::new()),
+            pools_read: Mutex::new(Vec::new()),
+            next_sale_class: OnceLock::new(),
             runtime: OnceLock::new(),
             transfer_manager: Mutex::new(None),
             offer_classes: OnceLock::new(),
@@ -681,6 +689,7 @@ impl Session {
             && !self.finances_read(club)
         {
             details.finances = None;
+            details.finance_periods.clear();
             details.facilities.remove("corporate");
         }
         Ok(details)
@@ -696,7 +705,13 @@ impl Session {
 
     /// Reads the full profile of `member`; `None` when its object has changed. Only reads memory.
     pub fn staff_details(&self, member: &StaffSummary) -> Result<Option<StaffDetails>, SessionError> {
-        Ok(read_staff_details(&self.process, &self.layout, member)?)
+        let Some(mut details) = read_staff_details(&self.process, &self.layout, member)? else {
+            return Ok(None);
+        };
+        if let Ok(date) = self.planned_staff_retirement(member) {
+            (details.retirement_known, details.retires) = (true, date);
+        }
+        Ok(Some(details))
     }
 
     /// Reads the full profile of `player`; `None` when its object has changed since the
@@ -713,6 +728,8 @@ impl Session {
         details.ties_grow = self.relations_grow(player);
         details.clause_room = self.clause_room(player).unwrap_or(0);
         details.loan = self.loan(player).unwrap_or(None);
+        details.last_club = self.last_club(player);
+        details.sale_shares = self.player_sale_shares(player);
         if let Ok(date) = self.planned_retirement(player) {
             (details.retirement_known, details.retires) = (true, date);
         }
@@ -759,6 +776,8 @@ impl Session {
             fixture_class: OnceLock::new(),
             own_memory: Mutex::new(None),
             pools_found: Mutex::new(Vec::new()),
+            pools_read: Mutex::new(Vec::new()),
+            next_sale_class: OnceLock::new(),
             runtime: OnceLock::new(),
             transfer_manager: Mutex::new(None),
             offer_classes: OnceLock::new(),

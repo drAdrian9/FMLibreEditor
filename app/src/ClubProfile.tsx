@@ -10,6 +10,7 @@ import {
   appText,
   CLUB_FACILITY_LABELS,
   clubProfileText,
+  fieldLabel,
   profileText,
   SUPPORTER_MIX_LABELS,
   SUPPORTER_TRAIT_LABELS,
@@ -28,8 +29,22 @@ import {
   type RatingRow,
 } from "./ProfileParts";
 import { ClubStaffTab } from "./ClubStaffTab";
+import { SellOnClauses } from "./SellOnClauses";
 import { SquadTab } from "./SquadTab";
-import type { ClubDetails, ClubSummary, Finances, Stadium, StadiumName } from "./types";
+import {
+  FIERCE_RIVALRY,
+  SHOWN_RIVALRY,
+  type Attendance,
+  type ClubDetails,
+  type ClubSummary,
+  type FinanceItem,
+  type FinancePeriod,
+  type FinancePeriodKey,
+  type Finances,
+  type Rival,
+  type Stadium,
+  type StadiumName,
+} from "./types";
 import { EditorContext, useProfileEditing } from "./useProfileEditing";
 
 const text = clubProfileText;
@@ -111,7 +126,7 @@ export function ClubProfile({ club, version, tab, onTab, onClose }: ClubProfileP
         ) : shown === "staff" ? (
           <ClubStaffTab club={{ uid: club.uid, name: info.name, women: info.women }} version={version} panel={panel} />
         ) : shown === "stadium" ? (
-          <StadiumTab club={club.uid} stadium={details.stadium} panel={panel} />
+          <StadiumTab club={club.uid} stadium={details.stadium} attendance={details.attendance} panel={panel} />
         ) : (
           <ClubBody details={details} version={version} panel={panel} />
         ))}
@@ -192,13 +207,15 @@ function ClubBody({ details, version, panel }: { details: ClubDetails; version: 
     <div className="profile-split" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
       <div className="profile-stack">
         <Facilities facilities={details.facilities} />
-        <FinancesGroup club={details.uid} finances={details.finances} />
+        <FinancesGroup club={details.uid} finances={details.finances} version={version} />
+        <IncomeAndSpend periods={details.financePeriods} />
         <SponsorshipsGroup club={details.uid} version={version} />
         {details.leagueUid !== null && <LeaguePrizesGroup club={details.uid} version={version} />}
       </div>
       <div className="profile-stack">
         <Supporters traits={details.supporterTraits} mix={details.supporterMix} />
         <ClubInfo details={details} />
+        <Rivals rivals={details.rivals} />
       </div>
     </div>
   );
@@ -301,9 +318,9 @@ function SupporterMix({ segments }: { segments: MixSegment[] }) {
 
 /**
  * The club's money; the four amounts the editor can change are inputs while the club is edited, and the money can be
- * frozen.
+ * frozen. Under it, the sell-on clauses that concern the club, where there are any.
  */
-function FinancesGroup({ club, finances }: { club: number; finances: Finances | null }) {
+function FinancesGroup({ club, finances, version }: { club: number; finances: Finances | null; version: number }) {
   return (
     <section className="profile-group">
       <h3>{text.finances}</h3>
@@ -342,6 +359,7 @@ function FinancesGroup({ club, finances }: { club: number; finances: Finances | 
       ) : (
         <p className="note">{text.noFinances}</p>
       )}
+      <SellOnClauses club={club} version={version} />
     </section>
   );
 }
@@ -350,16 +368,37 @@ function FinancesGroup({ club, finances }: { club: number; finances: Finances | 
  * The Stadium tab: the stadium the senior team plays at, its name, which can be changed in place, and its capacities,
  * inputs while the club is edited.
  */
-function StadiumTab({ club, stadium, panel }: { club: number; stadium: Stadium | null; panel: PanelIds }) {
+function StadiumTab({
+  club,
+  stadium,
+  attendance,
+  panel,
+}: {
+  club: number;
+  stadium: Stadium | null;
+  attendance: Attendance | null;
+  panel: PanelIds;
+}) {
   return (
     <div className="profile-stack stadium-tab" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
-      <StadiumGroup club={club} stadium={stadium} />
+      <StadiumGroup club={club} stadium={stadium} attendance={attendance} />
     </div>
   );
 }
 
-/** The stadium the senior team plays at: its name, and its capacities, inputs while the club is edited. */
-function StadiumGroup({ club, stadium }: { club: number; stadium: Stadium | null }) {
+/**
+ * The stadium the senior team plays at: its name, its capacities and, where the editor reads them, how many come to its
+ * matches; inputs while the club is edited.
+ */
+function StadiumGroup({
+  club,
+  stadium,
+  attendance,
+}: {
+  club: number;
+  stadium: Stadium | null;
+  attendance: Attendance | null;
+}) {
   return (
     <section className="profile-group">
       <h3>{text.stadium}</h3>
@@ -378,11 +417,37 @@ function StadiumGroup({ club, stadium }: { club: number; stadium: Stadium | null
           <Fact label={text.expansion}>
             <EditableValue field="stadium.expansion">{formatNumber(stadium.expansion)}</EditableValue>
           </Fact>
+          {attendance && <AttendanceFacts attendance={attendance} />}
         </dl>
       ) : (
-        <p className="note">{text.noStadium}</p>
+        <>
+          <p className="note">{text.noStadium}</p>
+          {/* The club keeps its attendance apart from the stadium, so it shows even where the stadium is not read. */}
+          {attendance && (
+            <dl className="stats">
+              <AttendanceFacts attendance={attendance} />
+            </dl>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+/** The club's attendance and the least and most the game lets come, inputs while the club is edited. */
+function AttendanceFacts({ attendance }: { attendance: Attendance }) {
+  return (
+    <>
+      <Fact label={fieldLabel("club", "attendance")} title={text.attendanceTitle}>
+        <EditableValue field="attendance">{formatNumber(attendance.average)}</EditableValue>
+      </Fact>
+      <Fact label={fieldLabel("club", "min_attendance")}>
+        <EditableValue field="min_attendance">{formatNumber(attendance.minimum)}</EditableValue>
+      </Fact>
+      <Fact label={fieldLabel("club", "max_attendance")}>
+        <EditableValue field="max_attendance">{formatNumber(attendance.maximum)}</EditableValue>
+      </Fact>
+    </>
   );
 }
 
@@ -604,6 +669,106 @@ function ClubInfo({ details }: { details: ClubDetails }) {
       <dl className="stats">
         <Fact label={text.seasonTickets}>{count(details.seasonTickets)}</Fact>
         <Fact label={text.socialMedia}>{count(details.socialMedia)}</Fact>
+      </dl>
+    </section>
+  );
+}
+
+/** The periods of the income and expenditure, in the order of the switch. */
+const FINANCE_PERIODS: readonly FinancePeriodKey[] = ["thisMonth", "lastMonth", "thisSeason", "lastSeason"];
+
+/** The sum of the amounts of some items. */
+const sumOf = (items: FinanceItem[]) => items.reduce((total, item) => total + item.amount, 0);
+
+/**
+ * What the club took in and paid out, item by item, over the period picked (last season to start with): the game's
+ * Income and Expenditure rows, in its order, with a total each. Items of nothing are left out; nothing shows for a club
+ * without the full finances.
+ */
+function IncomeAndSpend({ periods }: { periods: FinancePeriod[] }) {
+  const [picked, setPicked] = useState<FinancePeriodKey>("lastSeason");
+  if (periods.length === 0) {
+    return null;
+  }
+  const period = periods.find((entry) => entry.period === picked) ?? periods[0];
+  return (
+    <section className="profile-group">
+      <h3>{text.incomeAndSpend}</h3>
+      {/* A select, not a row of buttons: four periods do not fit the profile's narrow column side by side. */}
+      <select
+        className="edit-input finance-period"
+        aria-label={text.periodsLabel}
+        value={period.period}
+        onChange={(event) => setPicked(event.target.value as FinancePeriodKey)}
+      >
+        {FINANCE_PERIODS.filter((key) => periods.some((entry) => entry.period === key)).map((key) => (
+          <option key={key} value={key}>
+            {text.periods[key]}
+          </option>
+        ))}
+      </select>
+      <div className="finance-sides">
+        <FinanceSide title={text.income} items={period.income} />
+        <FinanceSide title={text.expenditure} items={period.expenditure} />
+      </div>
+    </section>
+  );
+}
+
+/** One side of a period: its items that are not nothing, and their total. */
+function FinanceSide({ title, items }: { title: string; items: FinanceItem[] }) {
+  const names: Record<string, string> = text.financeItems;
+  const shown = items.filter((item) => item.amount !== 0);
+  return (
+    <div className="finance-side">
+      <h4>{title}</h4>
+      <dl className="stats">
+        {shown.map((item) => (
+          <Fact key={item.key} label={item.key === "unnamed" ? text.unnamedItems : (names[item.key] ?? item.key)}>
+            <span className={item.amount < 0 ? "negative" : undefined}>{formatMoney(item.amount)}</span>
+          </Fact>
+        ))}
+        <Fact label={<strong>{text.total}</strong>}>
+          <strong>{formatMoney(sumOf(items))}</strong>
+        </Fact>
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * The club's rivals, the strongest first, with the strength of each rivalry. A rivalry of `FIERCE_RIVALRY` and up is
+ * tagged as the game does ("Fierce"), one of `SHOWN_RIVALRY` and up "Other"; a weaker one, which the game does not list,
+ * is shown muted. Nothing shows for a club with no rivals.
+ */
+function Rivals({ rivals }: { rivals: Rival[] }) {
+  if (rivals.length === 0) {
+    return null;
+  }
+  return (
+    <section className="profile-group">
+      <h3 data-tip={text.rivalsTitle}>{text.rivals}</h3>
+      <dl className="stats">
+        {rivals.map((rival) => {
+          const listed = rival.strength >= SHOWN_RIVALRY;
+          return (
+            <div
+              key={rival.uid}
+              className={listed ? "stat" : "stat rival-unlisted"}
+              data-tip={listed ? undefined : text.rivalHiddenTitle}
+            >
+              <dt>{rival.name ?? profileText.none}</dt>
+              <dd>
+                {listed && (
+                  <span className={rival.strength >= FIERCE_RIVALRY ? "tag rival-fierce" : "tag"}>
+                    {rival.strength >= FIERCE_RIVALRY ? text.rivalFierce : text.rivalOther}
+                  </span>
+                )}{" "}
+                {rival.strength}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
     </section>
   );

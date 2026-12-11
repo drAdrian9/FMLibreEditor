@@ -34,8 +34,8 @@ export async function showTeams(app, teams) {
 
 /**
  * What `fmlibre-probe national-teams UID --squad --kind KIND` reads of one team: its row, and the UIDs of the squad of
- * its team of that kind (0, the senior team, by default) in their order. A row ends with the reputation (5 wide, blank
- * for none) and the players (7 wide), two spaces apart.
+ * its team of that kind (0, the senior team, by default) in their order, with its captain and vice-captain (null for
+ * none). A row ends with the reputation (5 wide, blank for none) and the players (7 wide), two spaces apart.
  */
 function probeTeam(probe, uid, kind = 0) {
   const lines = probe.run(["national-teams", uid, "--squad", "--kind", kind, "--limit", "1"]).split(/\r?\n/);
@@ -43,12 +43,16 @@ function probeTeam(probe, uid, kind = 0) {
   const row = lines.find((line) => Number(line.trim().split(/\s+/)[0]) === uid && !line.startsWith("Read"));
   const start = lines.findIndex((line) => line.startsWith(`Team of kind ${kind} of `));
   const squad = start < 0 ? [] : lines.slice(start + 1).map((line) => line.match(/^\s+(\d+)\s{2}/)).filter(Boolean);
+  const roles = start < 0 ? null : lines[start].match(/; captain (\d+|none), vice-captain (\d+|none)$/);
+  const role = (text) => (text === undefined || text === "none" ? null : Number(text));
   const reputation = row?.slice(-14, -9).trim();
   return {
     teams: read ? Number(read[1]) : null,
     reputation: reputation ? Number(reputation) : null,
     players: row ? Number(row.slice(-7).trim()) : null,
     squad: squad.map((m) => Number(m[1])),
+    captain: role(roles?.[1]),
+    viceCaptain: role(roles?.[2]),
   };
 }
 
@@ -72,9 +76,9 @@ const teamKey = (side) => `${side.index}:${side.kind}:${side.ageLimit ?? "none"}
 
 /**
  * What `fmlibre-probe national-teams UID --details` reads of one team's nation and federation (#210): the year its
- * federation was founded and the continent (null for none), and its staff in their order, each with his job in English
- * and the kind of his team (null for none found); null where the build's layout does not place them. A member's line
- * is his name, his job and his team, two spaces or more apart.
+ * federation was founded and the continent (null for none), its world ranking (null for none), and its staff in their
+ * order, each with his job in English and the kind of his team (null for none found); null where the build's layout
+ * does not place them. A member's line is his name, his job and his team, two spaces or more apart.
  */
 function probeDetails(probe, uid) {
   let out;
@@ -86,20 +90,27 @@ function probeDetails(probe, uid) {
   }
   const lines = out.split(/\r?\n/);
   const at = lines.findIndex((line) => line.endsWith(` (${uid}):`));
+  // The team's lines: its facts, then its staff, a member a line, indented further.
+  const block = [];
+  for (const line of at < 0 ? [] : lines.slice(at + 1)) {
+    if (!line.startsWith("  ")) break;
+    block.push(line);
+  }
   const value = (label) => {
-    const line = lines.slice(at + 1, at + 4).find((l) => l.startsWith(`  ${label} `));
+    const line = block.find((l) => l.startsWith(`  ${label} `));
     const text = line?.slice(`  ${label} `.length).trim();
     return text === undefined || text === "none" ? null : text;
   };
   const staff = [];
-  for (const line of at < 0 ? [] : lines.slice(at + 4)) {
-    if (!line.startsWith("    ")) break;
+  for (const line of block.filter((l) => l.startsWith("    "))) {
     const [name, job, side] = line.trim().split(/\s{2,}/);
     const kind = side?.match(/^team of kind (\d+)$/)?.[1];
     staff.push({ name, job: job === "no job found" ? null : job, teamKind: kind === undefined ? null : Number(kind) });
   }
   const founded = value("founded");
-  return { founded: founded === null ? null : Number(founded), continent: value("continent"), staff };
+  const ranked = value("ranking")?.match(/^(\d+) with ([\d.]+) points$/);
+  const ranking = ranked ? { rank: Number(ranked[1]), points: Number(ranked[2]) } : null;
+  return { founded: founded === null ? null : Number(founded), continent: value("continent"), ranking, staff };
 }
 
 export async function run({ app, report, probe }) {
@@ -156,6 +167,11 @@ export async function run({ app, report, probe }) {
   report.check("its squad is the players the probe reads, in the game's order",
     profile.squad.kind === 0 && squad.length === team.players && JSON.stringify(squad) === JSON.stringify(seen.squad),
     `${squad.length} players: ${profile.squad.players.slice(0, 4).map((p) => p.name).join(", ")}`);
+  const named = (uid) => profile.squad.players.find((p) => p.uid === uid)?.name ?? (uid === null ? "none" : `${uid}`);
+  report.check("its captain and vice-captain are the probe's, players of its squad where it has them",
+    profile.squad.captain === seen.captain && profile.squad.viceCaptain === seen.viceCaptain &&
+      [seen.captain, seen.viceCaptain].every((uid) => uid === null || squad.includes(uid)),
+    `${named(profile.squad.captain)}, ${named(profile.squad.viceCaptain)}`);
 
   // What its profile shows of the nation and its federation (#210) as the probe's `--details` reads it, and nothing
   // where the build's layout does not place it.
@@ -168,6 +184,12 @@ export async function run({ app, report, probe }) {
     report.check("its nation's details are the probe's: the year its federation was founded and the continent",
       nation !== null && nation.founded === details.founded && nation.continent === details.continent,
       `founded ${nation?.founded ?? "none"}, ${nation?.continent ?? "no continent"}`);
+    const ranking = nation?.ranking ?? null;
+    report.check("and its world ranking, the place and the points, or none where the layout places none",
+      details.ranking === null ? ranking === null
+        : ranking !== null && ranking.rank === details.ranking.rank &&
+          Math.abs(ranking.points - details.ranking.points) < 0.01,
+      ranking === null ? "none" : `${ranking.rank}, ${ranking.points} points`);
     const key = (name, job, kind) => `${name}|${job !== null}|${kind ?? "none"}`;
     const staff = (nation?.staff ?? []).map((m) => key(m.member.name, m.job, m.teamKind));
     const placed = (nation?.staff ?? []).filter((m) => m.job !== null && m.teamKind !== null).length;
@@ -237,6 +259,13 @@ export async function run({ app, report, probe }) {
   const shownNames = await app.js(`${names}.map((b) => b.textContent)`);
   report.check("the profile lists the squad in the game's order",
     JSON.stringify(shownNames) === JSON.stringify(profile.squad.players.map((p) => p.name)), shownNames.slice(0, 4).join(", "));
+  const badges = await app.js(
+    `[...${PROFILE}.querySelectorAll("table.squad-grid tbody .role-badge")].map((b) => b.className)`);
+  const marked = (role) => badges.filter((name) => name.split(" ").includes(role)).length;
+  report.check("it marks its captain and vice-captain, where it has them",
+    marked("captain") === (profile.squad.captain === null ? 0 : 1) &&
+      marked("viceCaptain") === (profile.squad.viceCaptain === null ? 0 : 1),
+    badges.join(", ") || "none");
   const heading = await app.js(`${PROFILE}.querySelector(".squad-count")?.textContent`);
   report.check("the heading counts them", heading?.includes(String(squad.length)), heading);
   // Above its teams, the nation's details and its federation's staff, each with his job as the probe names it. Where

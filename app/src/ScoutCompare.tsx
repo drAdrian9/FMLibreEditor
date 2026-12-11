@@ -6,7 +6,7 @@ import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, 
 import { createPortal } from "react-dom";
 import { Ability } from "./Ability";
 import { bestColumns, type Column, ComparisonTable } from "./ComparisonDialog";
-import { describeError, formatDate, formatMoney, formatPercent } from "./format";
+import { describeError, formatDate, formatMoney, formatNumber, formatPercent } from "./format";
 import { ATTRIBUTE_LABELS, type AttributeKey, positionLabel, scoutingText } from "./labels";
 import { ClubLogo, PersonFace, PICTURE_SIZE, WithPicture } from "./Picture";
 import { tierClass, type Loaded } from "./ProfileParts";
@@ -266,7 +266,11 @@ export function ScoutCompare({ position, starter, picks, pool, roles, positions,
                     <Row key={phase} label={text.rows.roleRating(roleName(role.key))}>
                       {ratings.map((rating, i) => (
                         <Cell key={columns[i].player.uid} best={best.has(i)}>
-                          {rating === null ? missing : <span className="compare-figure">{rating.toFixed(1)}</span>}
+                          {rating === null ? missing : (
+                            <span className="compare-figure">
+                              {formatNumber(rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                            </span>
+                          )}
                         </Cell>
                       ))}
                     </Row>

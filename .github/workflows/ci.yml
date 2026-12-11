@@ -46,6 +46,10 @@ jobs:
         working-directory: app
         run: npm run build
 
+      # The personality rules against the game's own answers; needs the interface's packages, no game.
+      - name: Personality rules
+        run: node tools/personality/check.mjs
+
       - name: Formatting
         run: cargo fmt --all -- --check
 

@@ -34,6 +34,7 @@ mod mass;
 mod medical;
 mod names;
 mod national;
+mod next_sale;
 mod object_pool;
 mod own_memory;
 mod players;
@@ -57,6 +58,7 @@ mod squad_report;
 mod stadium_name;
 mod staff;
 mod staff_move;
+mod substitutes;
 mod tactical_areas;
 mod text;
 mod timeline;
@@ -71,15 +73,16 @@ pub use advice::{
     XiPick, advise, best_eleven, home_nation, judge, refine, tactic_eleven,
 };
 
-pub use arranged::{Arranged, ArrangedPlan, LoanDeal, season_loan_end};
+pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferShares, season_loan_end};
 pub use calibrate::{ArrayRef, EntityArrays, calibrate};
 pub use clauses::{
     ClausePlan, ClauseSet, MOST_CLAUSE_AMOUNT, MOST_CLAUSE_CONDITION, RELEASE_CLAUSE, RELEASE_CLAUSES,
     release_clause_expiry, release_clause_never_expires,
 };
 pub use clubs::{
-    ClubDetails, ClubIndex, ClubSummary, Finances, League, SUPPORTER_MIX, SUPPORTER_TRAITS, leagues, read_club_details,
-    read_clubs,
+    Attendance, ClubDetails, ClubIndex, ClubSummary, FIERCE_RIVALRY, FINANCE_ITEMS, FINANCE_PERIODS, FinanceItem,
+    FinancePeriod, Finances, League, RIVAL, Rival, SHOWN_RIVALRY, SUPPORTER_MIX, SUPPORTER_TRAITS, finance_period,
+    leagues, read_club_details, read_clubs,
 };
 pub use coded::Coded;
 pub use cohesion::{COHESION_RANGE, CohesionPlan, CohesionSet};
@@ -99,8 +102,8 @@ pub use edit::{
 pub use export::{ChangeRow, ExportFormat, ExportHeader, Exported, export_changes};
 pub use familiarity::{Familiarity, TacticsPlan, TacticsSet, TrainingHistory};
 pub use filter::{
-    AttributeBound, ClubFilter, PlayerFilter, PlayerOrder, PlayerSort, StaffFilter, StaffOrder, StaffSort,
-    sort_players, sort_staff,
+    AttributeBound, ClubFilter, PlayerFilter, PlayerListFilter, PlayerOrder, PlayerSort, StaffFilter, StaffOrder,
+    StaffSort, sort_players, sort_staff,
 };
 pub use fixtures::{FixtureError, Fixtures, Match};
 pub use game::{GAME_EXE, GAME_PLUGIN, GameInfo, Storefront};
@@ -108,7 +111,7 @@ pub use game_pictures::GamePictures;
 pub use graphics::{GraphicsCounts, GraphicsIndex, Picture};
 pub use health::{Check, CheckResult, DateEvidence, DateFit, Health, Lock, STRUCTURE};
 pub use index::{Listed, SearchIndex};
-pub use loans::{LoanDetails, LoanEnd, LoanTerms};
+pub use loans::{LastClub, LoanDetails, LoanEnd, LoanTerms};
 pub use locate::{
     DatePlace, Found, Manager, NEAR_GUESS, Place, date_candidates, date_guesses, game_ui_guesses, holds_game_ui,
     holds_manager, holds_retirement_manager, manager_guesses, retirement_guesses, search_game_ui, search_manager,
@@ -119,10 +122,13 @@ pub use medical::{Ban, HealPlan, Healed, Injury, LiftPlan, Lifted};
 pub use names::{LONGEST_PERSON_NAME, NameChange, NameKind, PersonNames};
 pub use national::{
     FederationMember, NationDetails, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable,
-    OTHER_KINDS, SENIOR_KIND,
+    OTHER_KINDS, SENIOR_KIND, WorldRanking,
 };
+pub use next_sale::{ClubSaleShares, NextSale, NextSaleError, OWED, OwedClubs, PAID, SaleShare};
 pub use object_pool::ObjectPool;
-pub use players::{Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, is_woman, nations, read_players};
+pub use players::{
+    Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, fill_secondary_nations, is_woman, nations, read_players,
+};
 pub use prize_money::{
     Competition, CompetitionPrizes, MOST_PRIZE, PrizeAmount, PrizeChange, PrizeEdit, PrizeError, PrizeMoney,
     PrizeReadError, PrizeStage, PrizeUnavailable, StagePrizes, competition_prizes,
@@ -133,7 +139,7 @@ pub use profile::{
     layout_for, layout_lender, layout_of, profile_for, profile_text,
 };
 pub use recipes::{Kept, LeftOut, RECIPES, Recipe, RecipeError, RecipePlan, Subject, recipe};
-pub use relations::{HOMEGROWN_RULES, Relation, RelationPlan, RelationSet, Tie, TieTarget};
+pub use relations::{HOMEGROWN_RULES, Relation, RelationPlan, RelationSet, Tie, TieTarget, secondary_nation_names};
 pub use retirement::{PlannedRetirement, RetirementPlan, RetirementSet};
 pub use rules::{
     CompetitionRules, MOST_RULE_VALUE, RecordedRule, Registration, RuleChange, RuleEdit, RuleError, RulePlaces,
@@ -163,12 +169,16 @@ pub use squad::{CaptainPlan, CaptainRole, CaptainSet, ClubTeam, LinkedTeam, Loan
 pub use squad_report::{Departure, DepartureAction, DepartureReason, DepthLine, DepthPlayer, DepthStatus, SquadReport};
 pub use stadium_name::{StadiumName, StadiumRename};
 pub use staff::{
-    NO_SACKING_BIT, STAFF_ATTRIBUTE_GROUPS, StaffContract, StaffDetails, StaffIndex, StaffSummary, job_name,
+    NO_SACKING_BIT, STAFF_ATTRIBUTE_GROUPS, StaffContract, StaffDetails, StaffIndex, StaffSummary, StaffTeam, job_name,
     read_staff, read_staff_details,
 };
 pub use staff_move::{
     DIRECTOR_OF_FOOTBALL, Department, MANAGER, NewStaffContract, Post, STAFF_JOBS, Severance, StaffChange, StaffPlan,
     post_of,
+};
+pub use substitutes::{
+    CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
+    substitution_rule,
 };
 pub use tactical_areas::area_options;
 pub use text::{fold, is_name_like, read_fm_string, read_name_entry};

@@ -1,12 +1,21 @@
 import { Fragment, useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { AttributeActions } from "./AttributeActions";
 import { createPortal } from "react-dom";
+import { AttributeActions } from "./AttributeActions";
 import { EditableValue } from "./EditControls";
-import { changeStaffJob, offeredStaffJobs } from "./editing";
+import { changeStaffJob, offeredStaffJobs, youthStaffJob } from "./editing";
 import { describeError } from "./format";
-import { editText, fieldLabel, jobLabel, profileText, STAFF_ATTRIBUTE_LABELS, type StaffAttributeKey } from "./labels";
+import {
+  editText,
+  fieldLabel,
+  jobLabel,
+  profileText,
+  STAFF_ATTRIBUTE_LABELS,
+  teamLabel,
+  type StaffAttributeKey,
+} from "./labels";
 import { MoveButton } from "./MoveDialog";
 import { StaffReleaseButton } from "./StaffReleaseDialog";
+import { RetirementPlan } from "./PlayerProfile";
 import { RenameButton } from "./NamesDialog";
 import { ClubLogo, NationFlag, PersonFace, PICTURE_SIZE, WithPicture } from "./Picture";
 import {
@@ -22,7 +31,7 @@ import {
   WageFact,
   type RatingRow,
 } from "./ProfileParts";
-import type { StaffContract, StaffDetails, StaffSummary } from "./types";
+import type { FmDate, StaffContract, StaffDetails, StaffSummary, StaffTeam } from "./types";
 import { EditorContext, useProfileEditing } from "./useProfileEditing";
 
 // Attributes in the order FM lists them, by group.
@@ -93,9 +102,13 @@ interface StaffProfileProps {
   modal?: boolean;
 }
 
-/** The profile of a member of staff named in the advice, as a dialog over the window, like `PlayerDialog`. */
+/**
+ * The profile of a member of staff named in a club's Staff tab, as a dialog over the window: the tab stays as it was
+ * behind it, and closing it goes back there. It offers what the profile in the staff list does, Edit included.
+ */
 export function StaffDialog({ member, version, onClose }: Omit<StaffProfileProps, "modal">) {
   return createPortal(
+    // A click beside the dialog does nothing, and keeps focus where it is, as for the other dialogs.
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
@@ -223,8 +236,10 @@ function StaffBody({ details, canChangeJob }: { details: StaffDetails; canChange
               <ContractGroup
                 uid={details.uid}
                 contract={details.contract}
+                clubTeams={details.clubTeams}
                 canChangeJob={canChangeJob}
                 unsackable={details.unsackable}
+                retires={details.retirementKnown ? details.retires : undefined}
               />
             )}
             <section className="profile-group">
@@ -249,18 +264,24 @@ function attributeRows(details: StaffDetails, keys: StaffAttributeKey[]): Rating
 interface ContractGroupProps {
   uid: number;
   contract: StaffContract;
+  clubTeams: StaffTeam[];
   /** Whether the job may be changed now: the profile is read, not edited, and it is not yours. */
   canChangeJob: boolean;
   /** Your manager's No Sacking, which the board never sacks him with; null for anyone else. */
   unsackable: boolean | null;
+  /** The day the game plans him to retire on, null for none; left out where the editor cannot read the plans. */
+  retires?: FmDate | null;
 }
 
-function ContractGroup({ uid, contract, canChangeJob, unsackable }: ContractGroupProps) {
+function ContractGroup({ uid, contract, clubTeams, canChangeJob, unsackable, retires }: ContractGroupProps) {
   return (
     <section className="profile-group">
       <h3>{profileText.contract}</h3>
       <dl className="stats">
         <Fact label={profileText.job}>{jobLabel(contract.job)}</Fact>
+        {contract.team && contract.team.index > 0 && (
+          <Fact label={profileText.staffTeam}>{teamLabel(contract.team)}</Fact>
+        )}
         {unsackable !== null && (
           <Fact label={fieldLabel("staff", "unsackable")} title={profileText.unsackableTitle}>
             <EditableValue field="unsackable" inFact>
@@ -269,9 +290,12 @@ function ContractGroup({ uid, contract, canChangeJob, unsackable }: ContractGrou
           </Fact>
         )}
       </dl>
-      {canChangeJob && <JobChange uid={uid} job={contract.job} />}
+      {canChangeJob && (
+        <JobChange uid={uid} job={contract.job} currentTeam={contract.team?.index ?? 0} teams={clubTeams} />
+      )}
       <WageFact wage={contract.wage} />
       <ContractDates entity="staff" uid={uid} contract={contract} />
+      {retires !== undefined && <RetirementPlan entity="staff" uid={uid} retires={retires} />}
     </section>
   );
 }
@@ -281,12 +305,25 @@ function ContractGroup({ uid, contract, canChangeJob, unsackable }: ContractGrou
  * Apply. Offered while the game can be written to, for a job the editor can take away; the game moves them between
  * the club's departments as the job needs, and the change log can undo it.
  */
-function JobChange({ uid, job }: { uid: number; job: number }) {
+function JobChange({
+  uid,
+  job,
+  currentTeam,
+  teams,
+}: {
+  uid: number;
+  job: number;
+  /** The team of the club his contract is with, by its place in the club's list (0 the senior team). */
+  currentTeam: number;
+  /** The club's own teams, offered for a job its youth and reserve teams have. */
+  teams: StaffTeam[];
+}) {
   const { editable, onEdited } = useContext(EditorContext);
   const selectId = useId();
   const [jobs, setJobs] = useState<number[] | null>(null);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(job);
+  const [pickedTeam, setPickedTeam] = useState(currentTeam);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -312,6 +349,7 @@ function JobChange({ uid, job }: { uid: number; job: number }) {
         data-tip={profileText.changeJobTitle}
         onClick={() => {
           setPicked(job);
+          setPickedTeam(currentTeam);
           setError(null);
           setOpen(true);
         }}
@@ -321,11 +359,13 @@ function JobChange({ uid, job }: { uid: number; job: number }) {
     );
   }
   const byName = [...jobs].sort((a, b) => jobLabel(a).localeCompare(jobLabel(b)));
+  const showTeam = teams.length > 1 && youthStaffJob(picked);
+  const team = showTeam ? pickedTeam : currentTeam > 0 && !youthStaffJob(picked) ? 0 : undefined;
   const apply = async () => {
     setBusy(true);
     setError(null);
     try {
-      await changeStaffJob(uid, picked);
+      await changeStaffJob(uid, picked, team);
       setOpen(false);
       // The game has changed: the lists, the profile and the change log read it again.
       onEdited();
@@ -345,7 +385,29 @@ function JobChange({ uid, job }: { uid: number; job: number }) {
           </option>
         ))}
       </select>
-      <button type="button" className="primary" disabled={busy || picked === job} onClick={() => void apply()}>
+      {showTeam && (
+        <>
+          <label htmlFor={selectId + "-team"}>{profileText.staffTeam}</label>
+          <select
+            id={selectId + "-team"}
+            value={pickedTeam}
+            disabled={busy}
+            onChange={(e) => setPickedTeam(Number(e.currentTarget.value))}
+          >
+            {teams.map((team) => (
+              <option key={team.index} value={team.index}>
+                {teamLabel(team)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <button
+        type="button"
+        className="primary"
+        disabled={busy || (picked === job && (team ?? currentTeam) === currentTeam)}
+        onClick={() => void apply()}
+      >
         {profileText.applyJob}
       </button>
       <button type="button" disabled={busy} onClick={() => setOpen(false)}>

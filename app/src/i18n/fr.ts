@@ -278,6 +278,9 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (fr.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "Les règles de remplacement sont indisponibles.",
+  "subs.notOffered": () => "Cette règle de remplacement ne peut pas être sélectionnée.",
+  "subs.noSettings": () => "Aucune phase commencée de cette compétition ne définit de règle de remplacement.",
   "team.nobodyInjured": () => "Personne n'est blessé dans cette équipe.",
   "team.noCohesion": () =>
     "L'éditeur ne peut pas lire la cohésion de cette équipe\u00a0: cette version du jeu n'a pas été vérifiée pour " +
@@ -360,6 +363,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "L'éditeur ne parvient pas à lire la date du jeu, à laquelle commence le nouveau contrat.",
   "loan.end": (p) => `Le prêt doit se terminer après son arrivée et au plus tard avec son contrat\u00a0: entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}.`,
   "loan.noModel": () => "Le jeu n'a pas de prêt à lui en cours sur lequel modeler celui-ci. Réessayez après un jour de jeu.",
+  "move.sellOn": () => "Saisissez un pourcentage de 1 à 50.",
+  "move.sellOnLayout": () => "Cette version du jeu ne gère pas la clause de revente.",
+  "move.profitShare": () => "Saisissez une part du profit de 1 à 50 %.",
+  "move.profitShareLayout": () => "Cette version du jeu ne gère pas le partage du profit de la revente.",
+  "move.bothShares": () => "Le jeu ne verse qu'un seul pourcentage sur la prochaine vente. Indiquez celui de la vente ou celui du profit, pas les deux.",
   "move.outOfRange": (p) =>
     `${p.value} n'est pas une valeur valide pour ${quoted(p.field)}\u00a0: ce champ accepte de ${p.min} à ${p.max}.`,
   "move.changed": () => `Le jeu a modifié cette mémoire entre-temps\u00a0; ${reload}.`,
@@ -419,8 +427,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `Le club a déjà un directeur sportif\u00a0: ${p.name ?? "une autre personne"}. Donnez une autre fonction à ce ` +
     `membre du staff dans ce club, ou déplacez d'abord ${p.name ?? "cette personne"}.`,
+  "staff.team": () => "Choisissez une équipe de ce club.",
+  "staff.teamJob": () => "Cette fonction est réservée à l’équipe première.",
   "staff.managerTaken": (p) =>
-    `Le club a déjà un entraîneur\u00a0: ${p.name ?? "une autre personne"}. Donnez une autre fonction à ce membre du ` +
+    `L’équipe a déjà un entraîneur\u00a0: ${p.name ?? "une autre personne"}. Donnez une autre fonction à ce membre du ` +
     `staff dans ce club, ou déplacez d'abord ${p.name ?? "cette personne"}.`,
   "staff.yourClub": () =>
     "Vous dirigez ce club. Donnez une autre fonction à ce membre du staff dans ce club\u00a0: FMLibreEditor ne prend " +
@@ -608,6 +618,49 @@ export const fr: Strings = withEnglish({
     controversy: "Polémique",
   },
 
+  personalityTypes: {
+    modelCitizen: "Citoyen modèle",
+    perfectionist: "Perfectionniste",
+    temperamental: "Forte personnalité",
+    bornLeader: "Leader né",
+    charismaticLeader: "Leader charismatique",
+    leader: "Leader",
+    modelProfessional: "Modèle de professionnalisme",
+    professional: "Professionnel",
+    slack: "Indolent",
+    casual: "Désinvolte",
+    driven: "Motivé",
+    mercenary: "Mercenaire",
+    fickle: "Versatile",
+    veryAmbitious: "Très ambitieux",
+    ambitious: "Ambitieux",
+    determined: "Déterminé",
+    unambitious: "Sans ambition",
+    unsporting: "Déloyal",
+    realist: "Réaliste",
+    honest: "Honnête",
+    sporting: "Fair play",
+    easilyDiscouraged: "Facilement découragé",
+    lowDetermination: "Faible détermination",
+    devoted: "Dévoué",
+    veryLoyal: "Très loyal",
+    loyal: "Loyal",
+    spineless: "Sans caractère",
+    lowSelfBelief: "Faible confiance en soi",
+    ironWilled: "Volonté de fer",
+    resilient: "Résistant",
+    lightHearted: "Enjoué",
+    spirited: "Enthousiaste",
+    resolute: "Résolu",
+    jovial: "Jovial",
+    fairlyDetermined: "Assez déterminé",
+    fairlyProfessional: "Assez professionnel",
+    fairlyAmbitious: "Assez ambitieux",
+    fairlyLoyal: "Assez loyal",
+    fairlySporting: "Assez fair-play",
+    balanced: "Équilibré",
+  },
+
   // The game's French abbreviations, from the table its position screens use. That table gives the defensive and the
   // right midfielder the same "MD", so the defensive midfielder is "MDC" here; it has none for the sweeper ("LIB").
   positions: {
@@ -751,7 +804,7 @@ export const fr: Strings = withEnglish({
     state_of_development: "État de développement",
     "finance.balance": "Solde",
     "finance.transfer_budget": "Budget transferts",
-    "finance.wage_budget": "Budget salarial",
+    "finance.wage_budget": "Budget salarial (dépenses)",
     "finance.total_wage_budget": "Budget salarial total",
     "stadium.capacity": "Capacité du stade",
     "stadium.name": "Nom du stade",
@@ -799,6 +852,7 @@ export const fr: Strings = withEnglish({
     hidden: "Cachés",
     feet: "Pieds",
     personality: "Personnalité",
+    personalityType: "La personnalité que le jeu donne à ces valeurs",
     raw: (raw, scale = 100) => `valeur brute ${raw} / ${scale}`,
     lowerIsBetter: "plus c'est bas, mieux c'est",
     age: (age) => `${age}\u00a0${plural(age) ? "ans" : "an"}`,
@@ -855,6 +909,7 @@ export const fr: Strings = withEnglish({
     noRetirement: "Le jeu n'a pas prévu son départ à la retraite",
     keepPlaying: "Empêcher la retraite",
     keepingPlaying: "En cours…",
+    keepWorkingTitle: "Annule sa retraite prévue. Le jeu peut en prévoir une autre plus tard.",
     keepPlayingTitle:
       "Annuler sa retraite prévue et lui donner la caractéristique «\u00a0Jouera au football le plus longtemps possible\u00a0»",
 
@@ -949,6 +1004,7 @@ export const fr: Strings = withEnglish({
     clauseExpiresAfter: (count) => `expire ${counted(count, "jour", "jours")} après la signature`,
     clauseProfitShare: (percent, amount) => `${percent} du bénéfice au-delà de ${amount}`,
     clauseWage: (amount) => `${amount} par semaine`,
+    saleShareTitle: (club) => `Dû à ${club} lors de son prochain transfert`,
     moraleTitle:
       "L'état d'esprit général dans le jeu\u00a0: satisfait à 10, plutôt heureux à 11, extrêmement heureux à 15 et 20",
     jadednessTitle:
@@ -999,6 +1055,7 @@ export const fr: Strings = withEnglish({
     job: "Fonction",
     changeJob: "Changer de fonction",
     changeJobTitle: "Donner à ce membre du staff une autre fonction dans son club, dans le jeu",
+    staffTeam: "Équipe",
     newJob: "Nouvelle fonction",
     applyJob: "Appliquer",
     cancelJob: "Annuler",
@@ -1041,6 +1098,7 @@ export const fr: Strings = withEnglish({
       born: "Né le",
       currentAbility: "CA",
       potentialAbility: "PA",
+      value: "Valeur",
       uid: "UID",
     },
     sortBy: (by) => `Trier par ${by}`,
@@ -1052,10 +1110,14 @@ export const fr: Strings = withEnglish({
       nation: "pays",
       club: "club",
       contractExpires: "fin du contrat",
+      value: "valeur",
     },
+    notForSale: "Pas à vendre",
     filters: {
       toggle: "Filtres",
       toggleActive: (count) => `Filtres, ${count} actif${agree(count)}`,
+      nationSecondary: "Inclure aussi la nationalité secondaire",
+      nationSecondaryActive: "Nationalité secondaire incluse",
       clear: "Effacer",
       any: "Tous",
       position: "Poste",
@@ -1071,6 +1133,8 @@ export const fr: Strings = withEnglish({
       minCurrentAbilityTitle: "Niveau actuel minimum",
       minPotentialAbility: "PA min",
       minPotentialAbilityTitle: "Niveau potentiel minimum",
+      minValue: "Valeur minimale",
+      maxValue: "Valeur maximale",
       abilityPlaceholder: "1–200",
       nation: "Pays",
       club: "Club",
@@ -1078,6 +1142,10 @@ export const fr: Strings = withEnglish({
       contractEndsBy: "Fin de contrat au plus tard le",
       transferListedOnly: "Sur liste des transferts uniquement",
       loanListedOnly: "Disponibles en prêt uniquement",
+      newgens: "Joueurs générés",
+      newgensTitle: "Joueurs créés par le jeu lui-même",
+      newgensOnly: "Uniquement",
+      newgensExcluded: "Exclus",
       attributes: {
         heading: "Attributs",
         attribute: "Attribut",
@@ -1102,6 +1170,11 @@ export const fr: Strings = withEnglish({
         full: (max) =>
           `Vous pouvez enregistrer jusqu'à ${max} filtres. Supprimez-en d'abord un, ou utilisez le nom d'un filtre ` +
           "enregistré pour le remplacer.",
+        readyGroup: "Prédéfinis",
+        savedGroup: "Enregistrés",
+      },
+      ready: {
+        wonderkids: "Jeunes pépites",
       },
     },
   },
@@ -1186,6 +1259,9 @@ export const fr: Strings = withEnglish({
     freeze: "Bloquer l'argent",
     freezeNote:
       "Le solde ne baisse pas tant que l'application est ouverte et connectée\u00a0; les revenus comptent toujours",
+    sellOnClauses: "Clauses de revente",
+    sellOnOwed: "Dus au club",
+    sellOnCarried: "Dus à d'autres clubs",
 
     // Stade
     stadium: "Stade",
@@ -1222,6 +1298,59 @@ export const fr: Strings = withEnglish({
     info: "Infos club",
     seasonTickets: "Abonnements",
     socialMedia: "Followers sur les réseaux sociaux",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "Le nombre de spectateurs de ses matchs ; le jeu le garde entre le minimum et le maximum.",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "Rivalités",
+    rivalFierce: "Ennemis jurés",
+    rivalOther: "Autre",
+    rivalsTitle: "Intensité de la rivalité, de 1 à 100 ; le jeu liste à partir de 50.",
+    rivalHiddenTitle: "Le jeu ne liste pas cette rivalité.",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "Revenus et dépenses",
+    periodsLabel: "Période",
+    periods: { thisMonth: "Ce mois-ci", lastMonth: "Mois dern.", thisSeason: "Cette saison", lastSeason: "Saison précédente" },
+    income: "Revenus",
+    expenditure: "Dépenses",
+    total: "Total",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "Autres éléments",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "Recettes billetterie",
+      season_tickets: "Abonnements",
+      tv_revenue: "Revenus TV",
+      merchandising: "Merchandising",
+      players_sold: "Joueurs vendus",
+      prize_money: "Primes",
+      interest: "Intérêts",
+      sponsorship: "Sponsors",
+      match_day_income: "Recettes de match",
+      corporate_facilities: "Revenu loges VIP",
+      grants: "Subventions",
+      solidarity_payments: "Contributions de solidarité",
+      loan_income: "Revenus de prêts",
+      other_income: "Autres",
+      player_wages: "Salaires des joueurs",
+      staff_wages: "Salaires du staff",
+      bonuses: "Primes",
+      loyalty_bonuses: "Primes de fidélité",
+      transfer_expenditure: "Dépenses de transferts",
+      tax: "Impôts",
+      ground_maintenance: "Entretien du terrain",
+      match_day_expenses: "Dépenses les jours de match",
+      director_emoluments: "Rémunération des dirigeants",
+      non_football_costs: "Coûts non liés au football",
+      agent_fees: "Frais d'agents et d'intermédiaires",
+      youth_setup: "Équipe de jeunes",
+      scouting_costs: "Frais de recrutement",
+      travel_costs: "Frais de déplacement",
+      insurance: "Assurance",
+      loan_fees: "Frais de prêt",
+      other_expenditure: "Autres",
+    },
   },
 
   clubStaff: {
@@ -1233,6 +1362,7 @@ export const fr: Strings = withEnglish({
     },
 
     actionsLabel: "Actions sur tout le staff",
+    massEditTitle: "Modifier les valeurs de tout le staff, avec d'abord un aperçu",
     releaseAll: (count) => (count === 0 ? "Libérer tout le staff" : `Libérer tout le staff (${format(count)})`),
     releaseAllTitle: "Libérer tout le staff du club, sauf vous et les dirigeants\u00a0; demande confirmation avant",
     releaseNone: "Personne dans le staff de ce club ne peut être libéré",
@@ -1243,6 +1373,7 @@ export const fr: Strings = withEnglish({
     undoTitle: "Faire revenir au club le staff libéré, avec ses contrats",
 
     tableLabel: "Le staff du club",
+    openProfile: "Ouvrir le profil",
     staysColumn: "Reste",
     stays: {
       you: "Vous",
@@ -1408,6 +1539,8 @@ export const fr: Strings = withEnglish({
       nation: "Nation",
       founded: "Fédération fondée en",
       continent: "Continent",
+      ranking: "Classement mondial",
+      rankingValue: (rank: number, points: string) => `${rank === 1 ? "1er" : `${rank}e`} · ${points} pts`,
       staff: (count) => `Staff de la fédération (${format(count)})`,
       noStaff: "Aucun membre du staff de la fédération trouvé.",
       job: "Poste en sélection",
@@ -1480,6 +1613,13 @@ export const fr: Strings = withEnglish({
   },
 
   competitions: {
+    substitutes: "Remplaçants",
+    substitutesNote: "La règle s’applique dès maintenant aux matchs de championnat. La saison suivante est configurée à partir des fichiers du jeu.",
+    substitutesUnavailable: "Les règles de remplacement sont indisponibles.",
+    substitutesMixed: "Les phases ont des règles différentes.",
+    substitutesCounts: (n: string, u: string) => `${n} sur le banc, ${u} changements`,
+    substitutesWindows: (w: string) => `, en ${w} fenêtres`,
+    substitutesExtraTime: (e: string) => `, ${e} de plus en prolongation`,
     nav: "Compétitions",
     search: "Rechercher des compétitions par nom, pays ou UID",
     summary: (total, shown) =>
@@ -1666,6 +1806,7 @@ export const fr: Strings = withEnglish({
       stadiums: (names) => `Noms de stade\u00a0: ${names}`,
       boosted: (names) => `Boost pour le match\u00a0: ${names}`,
       putBack: (names) => `Boost terminé\u00a0: ${names}`,
+      development: (names) => `Rythme de progression\u00a0: ${names}`,
       putBackTitle: "Attributs remis comme avant",
       more: (count) => `et ${counted(count, "autre", "autres")}`,
       waiting: (count) =>
@@ -2048,6 +2189,10 @@ export const fr: Strings = withEnglish({
       `${entityCount(entity, total)} affiché${agree(total)} actuellement par la liste (recherche et filtres)`,
     scopeAll: (shown) =>
       `C'est-à-dire tous les résultats, pas seulement les ${format(shown)} premières lignes à l'écran.`,
+    scopeClub: (entity, total, club) =>
+      total === 1
+        ? `Le seul ${nouns[entity].one} du club ${club}`
+        : `Les ${entityCount(entity, total)} du club ${club}`,
     scopeNone: (entity) =>
       `Aucun ${nouns[entity].one} ne correspond à la recherche et aux filtres\u00a0: il n'y a rien à modifier.`,
     scopeTooMany: (entity, total, limit) =>
@@ -2201,6 +2346,15 @@ export const fr: Strings = withEnglish({
       "effectuera\u00a0: Déplacer maintenant le déplace aussitôt.",
     arrangeChecking: "Vérification du transfert… la première fois, retrouver les transferts du jeu prend quelques secondes.",
     movesOn: (date) => `Le jeu effectue le déplacement le ${date}`,
+    sellOn: "Pourcentage sur prochaine vente",
+    sellOnTip: "Le club vendeur reçoit cette part de l’indemnité à la prochaine vente.",
+    sellOnSummary: (percent: number) => `${percent} % de la prochaine vente`,
+    sellOnInvalid: "Saisissez un pourcentage de 1 à 50.",
+    profitShare: "Pourcentage du profit de la revente",
+    profitShareTip: "Le club vendeur reçoit cette part de la différence si le prix de revente dépasse le prix payé aujourd’hui.",
+    profitShareSummary: (percent: number) => `${percent} % du profit de la revente`,
+    profitShareInvalid: "Saisissez une part du profit de 1 à 50 %.",
+    oneShare: "Le jeu ne verse qu'un des deux pourcentages. Videz l'autre pour utiliser celui-ci.",
     arrangeFee: (amount) => `Montant\u00a0: ${amount}, payé par le jeu ce jour-là`,
     arrangeContract: (wage, expires) => `Contrat\u00a0: ${wage} par semaine jusqu'au ${expires}`,
     arrangeDoes: [
@@ -2220,6 +2374,8 @@ export const fr: Strings = withEnglish({
     loanWage: (money: string, share: number) => `Le club paie ${money} par semaine (${format(share)}\u00a0% de son salaire)`,
     loanMonthlyFee: (money: string) => `Frais mensuels ${money}`,
     loanOption: (money: string) => `Option d'achat à ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `Il a quitté ${club} le ${date}. S'il y a joué cette saison, le jeu peut annuler pendant un mercato un prêt vers un troisième club\u00a0; un retour à ${club} passe.`,
     loanDoes: [
       "Convenu maintenant\u00a0: le jeu effectue le prêt à son prochain jour",
       "Son historique indique le prêt, et il retourne à son club le lendemain du dernier jour",
@@ -3377,6 +3533,20 @@ export const fr: Strings = withEnglish({
       ocf: "Avant-centre point d'appui axial",
       gk: "Gardien de but",
       wm: "Milieu latéral",
+      tf: "Attaquant pivot",
+      fn: "Faux neuf",
+      ss: "Deuxième avant-centre",
+      fr: "Rôle libre",
+      mp: "Meneur de jeu du milieu",
+      twm: "Milieu latéral de couverture",
+      wowm: "Milieu latéral de contre-attaque",
+      wccm: "Milieu axial de couverture dans la largeur",
+      sdm: "Milieu défensif de couverture",
+      socf: "Attaquant central de contre-attaque de couloir",
+      tam: "Milieu offensif de couverture",
+      prwb: "Latéral offensif de pressing",
+      swcb: "Défenseur central excentré stoppeur",
+      cwcb: "Défenseur central excentré de couverture",
     },
     reasons: {
       listed: () => "Sur liste des transferts",
@@ -3430,7 +3600,7 @@ export const fr: Strings = withEnglish({
       longCareer:
         "Plus de retraite prévue, contrat de trois ans de plus au moins, qualités physiques naturelles à 20, " +
         "professionnalisme à 18 au moins.",
-      richClub: "Solde, budget transferts et budgets salariaux au niveau des clubs les plus riches.",
+      richClub: "Solde, budget transferts et budget salarial au niveau des clubs les plus riches.",
       topFacilities: "Les cinq infrastructures à 20.",
     },
     tooOld: (oldest: number) => `Pour les joueurs de ${oldest} ans ou moins`,
@@ -3480,6 +3650,27 @@ export const fr: Strings = withEnglish({
     offTitle: "Aucun relevé pour cette sauvegarde",
     offText:
       "L'application tient des relevés pour une sauvegarde où vous dirigez un entraîneur, sur une version du jeu dont les données passent ses contrôles.",
+  },
+
+  /** Development speed (see en.ts). */
+  development: {
+    label: "Rythme de progression",
+    normal: "Normal",
+    times: (speed) => `×${speed}`,
+    mixed: "Mixte",
+    title: "Chaque hausse de niveau actuel donnée par le jeu compte autant de fois, jusqu'à PA, appli ouverte",
+    info: {
+      label: "Comment fonctionne le rythme de progression\u00a0?",
+      note:
+        "Quand le jeu augmente le niveau actuel d'un joueur, l'application multiplie la hausse par le rythme, jusqu'à " +
+        "son potentiel. Le jeu la répartit sur ses attributs à sa prochaine étape de progression, environ une fois " +
+        "par mois. Cela agit tant que l'application est ouverte et connectée, et s'en souvient pour cette partie.",
+    },
+    set: (count, speed) => `Rythme de progression ×${speed} pour ${playerCount(count)}`,
+    normalAgain: (count) => `Progression normale pour ${playerCount(count)}`,
+    tagTitle: (speed) => `Progresse ${speed} fois plus vite, application ouverte`,
+    nationLabel: "Rythme de progression de ses joueurs",
+    nationTitle: (count) => `Couvre ${playerCount(count)} de la nation dans le jeu, où qu'ils jouent`,
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3550,6 +3741,40 @@ export const fr: Strings = withEnglish({
     link: "Nouveautés",
     command: "Nouveautés de cette version",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0.",
+          text: "La mise à jour du 9 décembre est reconnue sur Game Pass, Steam et Mac, et tout y fonctionne comme avant.",
+        },
+        {
+          title: "Rythme de progression.",
+          text: "Choisissez ×2, ×3, ×5 ou ×10 pour un joueur dans son onglet Progression, pour une équipe dans son onglet Effectif ou pour les joueurs d'une nation dans le profil de sa sélection. Tant que l'application est ouverte, chaque hausse de leur capacité compte autant de fois.",
+        },
+        {
+          title: "Clauses de revente.",
+          text: "Le contrat d'un joueur montre les parts de sa prochaine vente dues à des clubs, et les finances d'un club celles qui lui sont dues et celles que portent ses joueurs. En préparant un transfert, vous pouvez donner au club vendeur un pourcentage sur la prochaine vente ou sur son profit.",
+        },
+        {
+          title: "Détails du club.",
+          text: "Le profil d'un club montre son affluence, que vous pouvez modifier, ses rivalités, et ses revenus et dépenses poste par poste.",
+        },
+        {
+          title: "Staff.",
+          text: "Empêchez la retraite que le jeu prévoit pour un membre du staff, donnez-lui un poste dans l'une des équipes de jeunes de son club ou changez sa date de naissance. Les noms de l'onglet Staff d'un club ouvrent leur profil, et la modification groupée y couvre tout le staff.",
+        },
+        {
+          title: "Liste des joueurs.",
+          text: "Un filtre Jeunes pépites prêt à l'emploi, un filtre des joueurs générés, la valeur en colonne pour trier et filtrer, et un filtre de nation qui peut aussi chercher la deuxième nationalité. Le profil d'un joueur montre la personnalité que le jeu lui donne.",
+        },
+        {
+          title: "Autres nouveautés.",
+          text: "Changez la règle des remplaçants d'un championnat dans l'onglet Compétitions, voyez le classement mondial et les capitaines des sélections, et utilisez l'application en portugais européen. Le recrutement connaît tous les rôles de l'écran de tactique.",
+        },
+        {
+          title: "Corrections.",
+          text: "La marge salariale du recrutement est le budget salarial qu'il reste au club dans le jeu, ses notes suivent le séparateur décimal de votre langue, et la fenêtre de transfert prévient quand un prêt mènerait un joueur à son troisième club de la saison, ce que le jeu annule.",
+        },
+      ],
       "0.5.6": [
         {
           title: "Aucun licenciement.",

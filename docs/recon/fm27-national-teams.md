@@ -121,6 +121,13 @@ With the game open on the same day, on Italia (Maschile), and nothing written:
 
 The captain was not found on these screens: Donnarumma's profile does not say he is Italia's captain.
 
+Looked for again on Windows (Game Pass 0.9.2562.0, a save of 5 June 2032, during the European Championship): Italy's
+Overview, its **First Team › Italy Squad** with each of its views, its fixtures and the result of its friendly with
+Croatia (the formation of each side, with ratings) show no captain, and neither does a player's profile for his club.
+The senior team's `+0x88` and `+0x90` read Gianluigi Donnarumma and Nicolò Barella, the squad's two most capped players
+(137 and 113 caps). Alessandro Bastoni written into `+0x88` on 5 June was still there on 8 June, after Italy's friendly
+in Slovenia: the game neither moved it back nor complained. The editor shows the two in the squad, read only.
+
 ## In the editor
 
 The Clubs tab's National teams list (#169) reads the containers from the two arrays above, lists each nation's men's
@@ -340,6 +347,43 @@ Game importance is 0 at 23 men's containers, the defunct ones (USSR, Yugoslavia,
 82, 57, 42 and 47; state of development is 1 at 56, 2 at 118 and 3 at 77; `fa_patience` is 0 at 86 men's and 218 women's
 containers.
 
+## The world ranking (Windows)
+
+The ranking is not the nation's: each container keeps the ranking of its own teams, the men's or the women's. Read on
+Game Pass 0.9.2562.0 (FM 27.1.1), on a save of 5 June 2032 that began in July 2026, against the game's pages: Europe's
+**National Team Rankings** (England 1 with 2025.00 Pts, France 2 with 2020.00, Portugal 4 with 1936.00) and Italy's
+**World Ranking** 8 in its header, with its **World Ranking History** chart.
+
+| Container | What | England's men | France's | Portugal's | Italy's |
+|---|---|---|---|---|---|
+| `+0x274` | the points it has now, `f32` | 2025.00 | 2020.00 | 1936.00 | 1837.00 |
+| `+0x278` | how many monthly rankings follow, `u16` | 71 | 71 | 71 | 71 |
+| `+0x27A` | the monthly rankings, `u16` each, oldest first | 4, 4, 4 ... 1 | 1, 1 ... 2 | 7, 7 ... 4 | 15, 15, 14 ... 8 |
+| `+0x36C` | how many monthly points follow, `u32` | 71 | | | |
+| `+0x370` | the monthly points, `f32` each, oldest first | 1922.83 ... 2023.00 | | | |
+
+- The last monthly ranking is the one the game shows. The points move with every match: England's last monthly points
+  are 2023.00 and its points now 2025.00, after the friendlies of early June; Italy's went from 1837.00 to 1834.00 with
+  its friendly in Slovenia on 5 June, and its place stayed 8 until the next monthly ranking.
+- A ranking a month since July 2026 makes the 71. Each list has room for 121 before the next starts (the points'
+  list ends at `+0x554`); what the game does once one is full was not seen.
+- 422 of the 502 containers have one; the others (nations of the past such as the USSR, and others without a team in
+  the rankings) have a count of 0.
+- The nation's own numbers from `+0x180` hold no ranking: Italy's 8 is not among them.
+
+The editor reads the place and the points into the national team's profile (`ranking_points` and `rankings` in
+`[national.details]`).
+
+## The world ranking on the Mac
+
+On Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027, which began in July 2026), the ranking sits 8
+bytes later than on Windows, as the founding year does: the points at `+0x27C`, the count of monthly rankings at
+`+0x280` (12 on this save) and the places after it. Argentina's men read 1 with 1974.00 points, Spain 2, France 3,
+England 4 and Italy 18 with 1683.00; Spain's women 1 with 2128.00. Of the 502 containers 422 have a ranking: the men's
+211 hold places 1 to 211 and the women's 211 places 1 to 206, ties sharing a place, as on Windows. Mexico's men read
+place 8 with 1790.00 points and Portugal's 7 with 1778.00: the points have moved since the last monthly ranking, the
+places not.
+
 ## A nation's youth rating and settings on the Mac
 
 On Steam build 26797085 (Apple silicon, a save of 18 July 2027), the container's fields sit 8 bytes later than on
@@ -368,10 +412,10 @@ first copy's old value into both.
 
 ## Still to check
 
-- Where the game shows a national team's captain, and what it makes of a changed reputation over a game day; how it
+- What the game makes of a national team's captain (it shows it nowhere), and of a changed reputation over a game day; how it
   turns the reputation into words ("Mondiale").
-- The world ranking (15 for Italia), which none of the three objects holds as a byte. Where a manager keeps his
-  contract is now known (see [A nation's details](#a-nations-details-and-its-federations-staff)).
+- What the game makes of changed ranking points at its next monthly ranking. Where a manager keeps his contract is now
+  known (see [A nation's details](#a-nations-details-and-its-federations-staff)).
 - Whether the game's Italian names job 2 "Preparatore" anywhere.
 - The two arrays' places on the Mac's Steam build 26577676 and on the Intel Macs (Windows Game Pass 0.9.2435.0 and
   Steam build 26577676 are read: see [On Windows](#on-windows)).

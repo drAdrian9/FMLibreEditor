@@ -94,6 +94,43 @@ pub struct Layout {
     /// The game's matches (see `fixtures.rs`); only in the layouts they have been checked in.
     #[serde(default)]
     pub fixture: Option<FixtureLayout>,
+    /// The shares of players' next sales that clubs are owed (see `next_sale.rs`); only in the layouts they have been
+    /// placed in.
+    #[serde(default)]
+    pub next_sale: Option<NextSaleLayout>,
+}
+
+/// How the game keeps a share of a player's next sale that a club is owed, a sell-on clause: an object of one class
+/// (found by its name, see [`crate::rtti`]) in the slots of one of the game's pools (see `next_sale.rs` and
+/// docs/recon/fm27-transfers.md).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NextSaleLayout {
+    /// The class, as written in C++.
+    pub class: String,
+    /// Bytes per object: the slots of the pool that keeps them.
+    pub size: u64,
+    /// The player's UID, a `u32`, kept twice.
+    pub player: u64,
+    pub player_again: u64,
+    /// Pointer to the club owed (`db::CLUB`).
+    pub club: u64,
+    /// `u32` pounds: the fee a share of the profit is measured from; 0 or `0xFFFFFFFF` for a share of the whole fee.
+    pub fee: u64,
+    /// `u8`: `0xFF` while the share is owed.
+    pub state: u64,
+    /// `u8`: the share, in percent.
+    pub percentage: u64,
+}
+
+impl NextSaleLayout {
+    /// One past the last byte the editor reads of an object.
+    pub fn end(&self) -> u64 {
+        [self.player + 4, self.player_again + 4, self.club + 8, self.fee + 4, self.state + 1, self.percentage + 1]
+            .into_iter()
+            .max()
+            .unwrap_or(0)
+    }
 }
 
 /// A match the game has arranged, a friendly or a cup tie too: an object of one class (`class`, found by its name: see
@@ -109,6 +146,15 @@ pub struct FixtureLayout {
     pub away: u64,
     /// The day it is played on, as FM keeps a date: `[u16 day of the year][u16 year]`.
     pub day: u64,
+    /// The match's own substitution rule, a `u8` (see `substitutes.rs`), and the way to its competition: a pointer
+    /// to an entry of the game's whose `entry_competition` points at the competition (`db::COMP`). `None` where the
+    /// layout does not place them.
+    #[serde(default)]
+    pub subs_rule: Option<u64>,
+    #[serde(default)]
+    pub competition_entry: Option<u64>,
+    #[serde(default)]
+    pub entry_competition: Option<u64>,
 }
 
 /// Where the game keeps the rules a competition's squads are registered under (see `rules.rs` and
@@ -196,6 +242,13 @@ pub struct TransfersLayout {
     /// contract (entries of kind 7), 1 most loans.
     pub offer_kind: u64,
     pub offer_payment: u64,
+    /// Size of the payment record and offsets of its next-sale percentage bytes.
+    #[serde(default)]
+    pub payment_size: Option<u64>,
+    #[serde(default)]
+    pub payment_next_sale: Option<u64>,
+    #[serde(default)]
+    pub payment_profit: Option<u64>,
     /// An entry of a contract not yet in force: its size and fields.
     pub entry_size: u64,
     pub entry_one: u64,
@@ -350,6 +403,13 @@ pub struct NationDetailsLayout {
     /// contract with one of a federation's teams, laid out as his contract with a club (`ContractLayout`).
     pub staff_contracts: u64,
     pub national_contract: u64,
+    /// In a container: its world ranking. The `f32` points it has now, and its monthly rankings: a `u16` count, then that
+    /// many `u16` places, oldest first, so that the last is its ranking now. `None` where the layout has not placed
+    /// them; the profile then shows no ranking.
+    #[serde(default)]
+    pub ranking_points: Option<u64>,
+    #[serde(default)]
+    pub rankings: Option<u64>,
 }
 
 /// The game's tables of first, last and common names (see `names.rs`): where it keeps the list of each table's entries
@@ -541,6 +601,12 @@ pub struct PrizeMoneyLayout {
     /// In a stage played as a league, and in one that has not started yet: the pointer to its settings.
     pub stage_settings: u64,
     pub future_settings: u64,
+    /// In a started stage: its four-character id.
+    #[serde(default)]
+    pub stage_id: Option<u64>,
+    /// In the settings: the substitution rule number.
+    #[serde(default)]
+    pub subs_rule: Option<u64>,
     /// In the settings: a list `(begin, end, capacity)` of `u32` amounts in pounds by final position, the first
     /// place first.
     pub by_position: u64,
@@ -930,6 +996,16 @@ pub struct PlayerLayout {
     /// Pointer to the city he was born in (see [`CityLayout`]); unset where the layout has not placed it.
     #[serde(default)]
     pub city_of_birth: Option<u64>,
+    /// Pointer to the club he left when he last moved, and the day he left it, as the game sets them when it makes a
+    /// transfer or a loan; unset where the layout has not placed them.
+    #[serde(default)]
+    pub last_club: Option<u64>,
+    #[serde(default)]
+    pub left_last_club: Option<u64>,
+    /// `u32` pounds: what his last move cost, as the game keeps it; 0 once he moved for no fee. A loan leaves it as it
+    /// was. Unset where the layout has not placed it.
+    #[serde(default)]
+    pub last_fee: Option<u64>,
     pub height: u64,
     /// `i32` pounds: his transfer value, which the game shows in the player's currency as a range starting at it
     /// while his club's scouts do not know him well; 300,000,000 when he is not for sale. Unset where the layout has
@@ -1006,7 +1082,12 @@ impl PlayerLayout {
         ];
         let single_bytes =
             self.attributes.values().chain(&self.gender).chain(&self.made_by_game).map(|offset| offset + 1);
-        let value = self.transfer_value.map(|offset| offset + 4).into_iter().chain(self.city_of_birth.map(|o| o + 8));
+        let value = self
+            .transfer_value
+            .map(|offset| offset + 4)
+            .into_iter()
+            .chain(self.city_of_birth.map(|o| o + 8))
+            .chain(self.last_fee.map(|o| o + 4));
         fields.into_iter().chain(single_bytes).chain(value).max().unwrap_or(0)
     }
 
@@ -1244,6 +1325,21 @@ pub struct ClubLayout {
     /// here. Unset where the layout has not placed it: the club then shows its own teams only.
     #[serde(default)]
     pub linked_teams: Option<u64>,
+    /// The club's relations, a list `(begin, end, capacity)` of entries laid out as a person's (`[relation]`): its
+    /// rivals are those of a club (kind 1) under relation [`RIVAL`](crate::clubs::RIVAL), each with its strength.
+    /// Unset where the layout has not placed it.
+    #[serde(default)]
+    pub relations: Option<u64>,
+    /// The record the club points at as a team container, as a national team's container does, and in it the `u32`
+    /// attendance, least and most attendance. Unset where the layout has not placed them.
+    #[serde(default)]
+    pub attendance_record: Option<u64>,
+    #[serde(default)]
+    pub attendance: Option<u64>,
+    #[serde(default)]
+    pub min_attendance: Option<u64>,
+    #[serde(default)]
+    pub max_attendance: Option<u64>,
 }
 
 impl ClubLayout {
@@ -1319,6 +1415,11 @@ pub struct ClubFinanceLayout {
     /// a profile goes by the class nearly all records that look real share.
     #[serde(default)]
     pub class: Option<String>,
+    /// Where the record keeps what the club took in and paid out, item by item, for this month, last month, this
+    /// season and last season: each a block laid out as [`FINANCE_ITEMS`](crate::clubs::FINANCE_ITEMS) says. Unset
+    /// where the layout has not placed them.
+    #[serde(default)]
+    pub periods: Option<[u64; 4]>,
 }
 
 impl ClubFinanceLayout {
@@ -1569,12 +1670,14 @@ const BUILDS: &[&str] = &[
     include_str!("../../../profiles/fm27/gamepass-0.9.2435.0.toml"),
     include_str!("../../../profiles/fm27/gamepass-0.9.2524.0.toml"),
     include_str!("../../../profiles/fm27/gamepass-0.9.2562.0.toml"),
+    include_str!("../../../profiles/fm27/gamepass-0.9.2667.0.toml"),
     include_str!("../../../profiles/fm27/steam-26227640.toml"),
     include_str!("../../../profiles/fm27/steam-26340721.toml"),
     include_str!("../../../profiles/fm27/steam-26385295.toml"),
     include_str!("../../../profiles/fm27/steam-26577676.toml"),
     include_str!("../../../profiles/fm27/steam-26620374.toml"),
     include_str!("../../../profiles/fm27/steam-26797085.toml"),
+    include_str!("../../../profiles/fm27/steam-27154886.toml"),
     include_str!("../../../profiles/fm27/steam-26227640-macos-x86_64.toml"),
     include_str!("../../../profiles/fm27/steam-26227640-macos-arm64.toml"),
     include_str!("../../../profiles/fm27/steam-26340721-macos-x86_64.toml"),
@@ -1587,6 +1690,8 @@ const BUILDS: &[&str] = &[
     include_str!("../../../profiles/fm27/steam-26620374-macos-arm64.toml"),
     include_str!("../../../profiles/fm27/steam-26797085-macos-x86_64.toml"),
     include_str!("../../../profiles/fm27/steam-26797085-macos-arm64.toml"),
+    include_str!("../../../profiles/fm27/steam-27154886-macos-x86_64.toml"),
+    include_str!("../../../profiles/fm27/steam-27154886-macos-arm64.toml"),
     include_str!("../../../profiles/fm27/epic-27.1.0.toml"),
 ];
 
@@ -1779,6 +1884,11 @@ mod tests {
             assert_eq!(details.staff_contracts, layout.staff.contract + 8);
             assert_eq!(details.national_contract, 0x10);
         }
+        // The world ranking, its points before its monthly rankings; 8 bytes later on the Mac, like the founding year.
+        let windows = parse::<Layout>(WINDOWS).national.expect("national teams").details.expect("a nation's details");
+        assert_eq!((windows.ranking_points, windows.rankings), (Some(0x274), Some(0x278)));
+        let macos = parse::<Layout>(MACOS).national.expect("national teams").details.expect("a nation's details");
+        assert_eq!((macos.ranking_points, macos.rankings), (Some(0x27C), Some(0x280)));
     }
 
     /// A nation's youth rating and settings were read on Windows and on the Mac, where they sit 8 bytes later (see
@@ -1838,6 +1948,12 @@ mod tests {
         );
         assert_eq!(mac.player.date_of_birth, windows.player.date_of_birth - 0x40);
         assert_eq!(mac.player.traits, windows.player.traits - 0x40);
+        assert!(windows.player.last_club.is_some() && windows.player.left_last_club.is_some());
+        let earlier = |offset: Option<u64>| offset.map(|offset| offset - 0x40);
+        assert_eq!(
+            (mac.player.last_club, mac.player.left_last_club),
+            (earlier(windows.player.last_club), earlier(windows.player.left_last_club))
+        );
         assert_eq!(mac.player.relations, windows.player.relations - 0x40);
         assert_eq!(mac.player.international_caps, windows.player.international_caps - 0x40);
         assert_eq!(mac.player.identity(), windows.player.identity() + 0x100);
@@ -1896,8 +2012,11 @@ mod tests {
         assert_eq!(mac.names, windows.names);
 
         // The transfers are laid out alike, but for the player's records, which sit in the person, 0x40 earlier as
-        // his other fields there, and which take 24 bytes on the Mac.
+        // his other fields there, and which take 24 bytes on the Mac. The payment record keeps its shares at the same
+        // places; the game's own records sit 0xC8 bytes apart on the Mac.
         let (w, m) = (windows.transfers.as_ref().expect("transfers"), mac.transfers.as_ref().expect("transfers"));
+        assert_eq!((w.payment_size, w.payment_next_sale, w.payment_profit), (Some(0xD0), Some(0xC4), Some(0xC5)));
+        assert_eq!((m.payment_size, m.payment_next_sale, m.payment_profit), (Some(0xC8), Some(0xC4), Some(0xC5)));
         assert_eq!(
             (m.player_offer_numbers, m.player_entries),
             (w.player_offer_numbers - 0x40, w.player_entries - 0x40)
@@ -1908,6 +2027,9 @@ mod tests {
             player_offer_numbers: 0,
             player_entries: 0,
             record_size: 0,
+            payment_size: None,
+            payment_next_sale: None,
+            payment_profit: None,
             ..t.clone()
         };
         assert_eq!(shared(m), shared(w));
@@ -1929,6 +2051,13 @@ mod tests {
         assert_eq!(mac.club.nation, windows.club.nation);
         assert_eq!(mac.team.competition, windows.team.competition);
         assert_eq!(mac.club_finance.end(), windows.club_finance.end());
+        // So are a club's relations, its attendance and its income and expenditure by item.
+        let club_details = |l: &Layout| {
+            let c = &l.club;
+            (c.relations, c.attendance_record, c.attendance, c.min_attendance, c.max_attendance, l.club_finance.periods)
+        };
+        assert!(club_details(&windows).0.is_some() && club_details(&windows).5.is_some());
+        assert_eq!(club_details(&mac), club_details(&windows));
         assert_eq!(
             (mac.ban.list, mac.ban.started, mac.ban.marker, mac.ban.matches),
             (windows.ban.list, windows.ban.started, windows.ban.marker, windows.ban.matches)
@@ -2124,6 +2253,49 @@ mod tests {
         assert_eq!(update.tactics_manager, update.retirement_manager.map(|rva| rva + 0xD0));
         assert_eq!(update.training_manager, steam.training_manager.map(|rva| rva + 0x18));
         assert_eq!(update.layout, steam.layout);
+        // The update of 9 December 2026 on Game Pass (0.9.2667.0, FM 27.2.0): the arrays and every static elsewhere,
+        // the managers' statics not as far from the players pair as before (the probe found each by its pointer), the
+        // date and the national teams' arrays as far; the objects laid out as in 0.9.2524.0 and 0.9.2562.0 but for a
+        // human manager's club in the training manager's object, 0x20 further on.
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x1758_7000, link_timestamp: 0x6B13_23E5 };
+        let fm272 = profile_for(fingerprint).expect("Game Pass 0.9.2667.0 profile");
+        assert_eq!((fm272.storefront, fm272.package_version.as_deref()), (Storefront::GamePass, Some("0.9.2667.0")));
+        assert_eq!(fm272.arrays.players, 0x545_ECF8);
+        assert_eq!(
+            (fm272.arrays.staff, fm272.arrays.clubs),
+            (fm272.arrays.players + 0x48, fm272.arrays.players + 0x1B8)
+        );
+        assert_eq!(fm272.current_date, Some(0x540_19E0));
+        assert_eq!(fm272.retirement_manager, Some(fm272.arrays.players - 0xD148));
+        assert_eq!(fm272.game_ui, Some(fm272.arrays.players + 0xBC0));
+        assert_eq!(fm272.tactics_manager, fm272.retirement_manager.map(|rva| rva + 0xB0));
+        assert_eq!(fm272.training_manager, Some(0x544_E420));
+        let national = fm272.national_teams.expect("the national teams' arrays");
+        assert_eq!((national.men, national.women), (fm272.arrays.players + 0xA8, fm272.arrays.players + 0xC0));
+        assert_eq!((fm272.prize_money, fm272.sponsorships, fm272.squad_rules), (true, true, true));
+        let mut moved = fm272.layout.clone();
+        assert_eq!(moved.0.remove("familiarity").and_then(|fields| fields.get("club").copied()), Some(0x98));
+        assert_eq!(moved, profile.layout);
+        // The same update on Steam (build 27154886): every static elsewhere, the game's own object as far past the
+        // players pair and the tactics manager's static as far past the retirement manager's as on Game Pass; the
+        // objects laid out as there.
+        let fingerprint = PluginFingerprint::Pe { size_of_image: 0x17FC_C000, link_timestamp: 0x6B13_2166 };
+        let steam272 = profile_for(fingerprint).expect("Steam build 27154886 profile");
+        assert_eq!((steam272.storefront, steam272.package_version.as_deref()), (Storefront::Steam, None));
+        assert_eq!(steam272.arrays.players, 0x58D_86C8);
+        assert_eq!(
+            (steam272.arrays.staff, steam272.arrays.clubs),
+            (steam272.arrays.players + 0x48, steam272.arrays.players + 0x1B8)
+        );
+        assert_eq!(steam272.current_date, Some(0x588_3560));
+        assert_eq!(steam272.retirement_manager, Some(steam272.arrays.players - 0xBEA8));
+        assert_eq!(steam272.game_ui, Some(steam272.arrays.players + 0xBC0));
+        assert_eq!(steam272.tactics_manager, steam272.retirement_manager.map(|rva| rva + 0xB0));
+        assert_eq!(steam272.training_manager, Some(0x58C_9090));
+        let national = steam272.national_teams.expect("the national teams' arrays");
+        assert_eq!((national.men, national.women), (steam272.arrays.players + 0xA8, steam272.arrays.players + 0xC0));
+        assert_eq!((steam272.prize_money, steam272.sponsorships, steam272.squad_rules), (true, true, true));
+        assert_eq!(steam272.layout, fm272.layout);
         // The Windows layout walks MSVC's maps; the Mac's does not say, and walks libc++'s.
         let familiarity = layout.familiarity.as_ref().expect("the Windows layout places familiarity");
         assert_eq!((familiarity.tree, layout.tactics.as_ref().map(|t| t.tree)), (Tree::Msvc, Some(Tree::Msvc)));
@@ -2295,6 +2467,53 @@ mod tests {
         assert_eq!(new_intel.game_ui, Some(new_intel.arrays.players + 0x1AE8));
         assert_eq!(new_intel.layout, intel.layout);
 
+        // The update of 9 December 2026 (Steam build 27154886, 27.2.0.2531741): new UUIDs, and __DATA moved on again
+        // (0x5C000 in the arm64 half, 0x70000 in the Intel one). In the arm64 half the game's own object kept its place
+        // in __DATA; the date and the retirement and tactics managers' statics moved 0x78 more, the training manager's
+        // 0x20 and the arrays 0x100. In the Intel half the date moved 0xD0 more, the retirement manager's static 0xA0,
+        // the arrays 0x150 and the game's own object 0x178: the static is now 0x9840 before the date, and the game's
+        // own object 0x1B10 after the players pair. The objects are laid out as in build 26797085, but for the training
+        // manager's object for a human manager, which keeps his club 0x30 further on: two maps come before it now.
+        let uuid = [0xAC, 0xF6, 0xB3, 0x0F, 0x59, 0x92, 0x35, 0x77, 0xA1, 0x93, 0x25, 0x7A, 0x78, 0xA0, 0x17, 0x35];
+        let arm_2720 = profile_for(PluginFingerprint::MachO { uuid }).expect("the arm64 half of Steam build 27154886");
+        assert_eq!(
+            (arm_2720.arrays.players, arm_2720.arrays.staff, arm_2720.arrays.clubs),
+            (0x580_F0B8, 0x580_F100, 0x580_F270)
+        );
+        let shifted = |rva: Option<u64>, more: u64| rva.map(|rva| rva + 0x5_C000 + more);
+        assert_eq!(arm_2720.arrays.players, new_arm.arrays.players + 0x5_C000 + 0x100);
+        assert_eq!(arm_2720.game_ui, shifted(new_arm.game_ui, 0));
+        assert_eq!(arm_2720.current_date, shifted(new_arm.current_date, 0x78));
+        assert_eq!(arm_2720.retirement_manager, shifted(new_arm.retirement_manager, 0x78));
+        assert_eq!(arm_2720.tactics_manager, shifted(new_arm.tactics_manager, 0x78));
+        assert_eq!(arm_2720.training_manager, shifted(new_arm.training_manager, 0x20));
+        let national = arm_2720.national_teams.expect("the national teams' arrays");
+        assert_eq!((national.men, national.women), (arm_2720.arrays.players + 0xA8, arm_2720.arrays.players + 0xC0));
+        assert_eq!((arm_2720.prize_money, arm_2720.squad_rules, arm_2720.sponsorships), (true, true, true));
+        let mut laid = new_arm.layout.clone();
+        laid.0.entry("familiarity".to_owned()).or_default().insert("club".to_owned(), 0xC8);
+        assert_eq!(arm_2720.layout, laid);
+        // `layout_of` reads the Mac's layout only on a Mac (on Windows, Windows'): `builds_lay_out_what_their_profiles_say`
+        // checks both layouts' places on either system.
+        #[cfg(target_os = "macos")]
+        {
+            let club = |profile: &BuildProfile| {
+                layout_of(27, &profile.layout).and_then(|layout| layout.familiarity).map(|f| f.club)
+            };
+            assert_eq!((club(&new_arm), club(&arm_2720)), (Some(0x98), Some(0xC8)));
+        }
+        let uuid = [0x52, 0x3F, 0x31, 0x9A, 0xC8, 0xDA, 0x3E, 0xCC, 0xAD, 0x7F, 0xBC, 0xCF, 0xAA, 0x17, 0xFE, 0x67];
+        let intel_2720 =
+            profile_for(PluginFingerprint::MachO { uuid }).expect("the Intel half of Steam build 27154886");
+        assert_eq!(
+            (intel_2720.arrays.players, intel_2720.arrays.staff, intel_2720.arrays.clubs),
+            (0x5DB_D488, 0x5DB_D4D0, 0x5DB_D640)
+        );
+        assert_eq!(intel_2720.current_date, Some(0x5D9_D7C0));
+        assert_eq!(intel_2720.retirement_manager, intel_2720.current_date.map(|rva| rva - 0x9840));
+        assert_eq!(intel_2720.game_ui, Some(intel_2720.arrays.players + 0x1B10));
+        assert_eq!(intel_2720.layout, arm_2720.layout);
+
         // On Windows the Launch Preview's date sits with the arrays.
         let fingerprint = PluginFingerprint::Pe { size_of_image: 0x19E6_9000, link_timestamp: 0x6ADF_B11C };
         assert_eq!(profile_for(fingerprint).and_then(|profile| profile.current_date), None);
@@ -2310,11 +2529,13 @@ mod tests {
                 "FM27 0.9.2435.0 (Game Pass)",
                 "FM27 0.9.2524.0 (Game Pass)",
                 "FM27 0.9.2562.0 (Game Pass)",
+                "FM27 0.9.2667.0 (Game Pass)",
                 "FM27 Steam build 26340721 (27.0.0)",
                 "FM27 Steam build 26385295 (27.0.1)",
                 "FM27 Steam build 26577676",
                 "FM27 Steam build 26620374",
                 "FM27 Steam build 26797085",
+                "FM27 Steam build 27154886",
                 "FM27 Steam build 26385295 (27.0.1, macOS, Intel)",
                 "FM27 Steam build 26385295 (27.0.1, macOS, Apple silicon)",
                 "FM27 Steam build 26577676 (macOS, Intel)",
@@ -2323,6 +2544,8 @@ mod tests {
                 "FM27 Steam build 26620374 (macOS, Apple silicon)",
                 "FM27 Steam build 26797085 (macOS, Intel)",
                 "FM27 Steam build 26797085 (macOS, Apple silicon)",
+                "FM27 Steam build 27154886 (macOS, Intel)",
+                "FM27 Steam build 27154886 (macOS, Apple silicon)",
                 "FM27 (Epic Games Store)",
             ]
         );
@@ -2377,6 +2600,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn substitution_rule_offsets() {
+        let windows: Layout = parse(WINDOWS);
+        let mac: Layout = parse(MACOS);
+        let windows = windows.prize_money.unwrap();
+        let mac = mac.prize_money.unwrap();
+        assert_eq!((windows.stage_id, windows.subs_rule), (Some(0x48), Some(0x146)));
+        assert_eq!((mac.stage_id, mac.subs_rule), (windows.stage_id, windows.subs_rule));
+        // A match keeps its copy of the rule, and leads to its competition, at the same places on both systems.
+        let fixture = |l: &Layout| {
+            let f = l.fixture.as_ref().expect("fixtures");
+            (f.subs_rule, f.competition_entry, f.entry_competition)
+        };
+        assert_eq!(fixture(&parse(WINDOWS)), (Some(0x3E), Some(0x20), Some(0x18)));
+        assert_eq!(fixture(&parse(MACOS)), fixture(&parse(WINDOWS)));
+    }
+
+    #[test]
+    fn next_sale_offsets() {
+        let windows: Layout = parse(WINDOWS);
+        let windows = windows.next_sale.expect("the shares of next sales");
+        let places = (windows.size, windows.player, windows.club, windows.fee, windows.state, windows.percentage);
+        assert_eq!(places, (0x28, 0x08, 0x10, 0x18, 0x20, 0x22));
+        assert_eq!(windows.end(), 0x23);
+        // Laid out on the Mac as on Windows (Steam build 27154886, Apple silicon).
+        let mac: Layout = parse(MACOS);
+        assert_eq!(mac.next_sale, Some(windows));
+        // A player's last fee, which tells a share of one who has moved on for no fee: 8 bytes earlier on the Mac, as
+        // the asking price before it and the match sharpness after it.
+        let windows_player = parse::<Layout>(WINDOWS).player;
+        assert_eq!((windows_player.last_fee, mac.player.last_fee), (Some(0x244), Some(0x23C)));
+        assert_eq!(windows_player.asking_price - mac.player.asking_price, 8);
+    }
+
     /// The app shows the prize money only on the builds it was read and checked on (#123): no others until someone has.
     #[test]
     fn prize_money_is_shown_only_on_the_builds_it_was_checked_on() {
@@ -2391,6 +2648,7 @@ mod tests {
                 "FM27 0.9.2435.0 (Game Pass)",
                 "FM27 0.9.2524.0 (Game Pass)",
                 "FM27 0.9.2562.0 (Game Pass)",
+                "FM27 0.9.2667.0 (Game Pass)",
                 "FM27 Steam build 26340721 (27.0.0)",
                 "FM27 Steam build 26340721 (27.0.0, macOS, Apple silicon)",
                 "FM27 Steam build 26385295 (27.0.1, macOS, Apple silicon)",
@@ -2399,6 +2657,8 @@ mod tests {
                 "FM27 Steam build 26620374 (macOS, Apple silicon)",
                 "FM27 Steam build 26797085",
                 "FM27 Steam build 26797085 (macOS, Apple silicon)",
+                "FM27 Steam build 27154886",
+                "FM27 Steam build 27154886 (macOS, Apple silicon)",
             ]
         );
     }
@@ -2406,7 +2666,9 @@ mod tests {
     /// The app shows a club's sponsorship deals only on the builds they were read on (#114): the Windows build the
     /// issue's reports are from, the three Mac builds they were matched to the game's screen on, Game Pass 0.9.2524.0,
     /// where the deals of 90 clubs were read, 0.9.2562.0, which reads them as 0.9.2524.0 does, and Steam build
-    /// 26797085 on Windows, the same FM 27.1.1, matched to the game's screen.
+    /// 26797085 on Windows, the same FM 27.1.1, matched to the game's screen. Of FM 27.2.0, Game Pass 0.9.2667.0 was
+    /// matched to the game's screen, Steam build 27154886 on Windows read the same save's deals alike, and its Apple
+    /// silicon half read the same save's deals as build 26797085 did.
     #[test]
     fn sponsorships_are_shown_only_on_the_builds_they_were_checked_on() {
         let mut checked: Vec<String> =
@@ -2417,11 +2679,14 @@ mod tests {
             [
                 "FM27 0.9.2524.0 (Game Pass)",
                 "FM27 0.9.2562.0 (Game Pass)",
+                "FM27 0.9.2667.0 (Game Pass)",
                 "FM27 Steam build 26340721 (27.0.0)",
                 "FM27 Steam build 26385295 (27.0.1, macOS, Apple silicon)",
                 "FM27 Steam build 26620374 (macOS, Apple silicon)",
                 "FM27 Steam build 26797085",
-                "FM27 Steam build 26797085 (macOS, Apple silicon)"
+                "FM27 Steam build 26797085 (macOS, Apple silicon)",
+                "FM27 Steam build 27154886",
+                "FM27 Steam build 27154886 (macOS, Apple silicon)"
             ]
         );
         assert!(layout_for(27).is_some_and(|layout| layout.sponsorship.is_some()));
@@ -2429,9 +2694,11 @@ mod tests {
 
     /// The app shows the competitions' squad rules only on the builds they were read on and matched to the game's
     /// screens: Game Pass 0.9.2524.0, where the Süper Lig's were changed and seen in the game, and the Apple silicon
-    /// half of Steam build 26620374, where the Premier League's were, and of build 26797085, where they read the same
-    /// on the same save. The Intel halves were not run. Game Pass 0.9.2562.0 read the same save's rules as 0.9.2524.0
-    /// did, and Steam build 26797085 on Windows, the same FM 27.1.1, was matched to the game's screens.
+    /// half of Steam build 26620374, where the Premier League's were, and of builds 26797085 and 27154886, where they
+    /// read the same on the same save. The Intel halves were not run. Game Pass 0.9.2562.0 read the same save's rules
+    /// as 0.9.2524.0 did, and Steam build 26797085 on Windows, the same FM 27.1.1, was matched to the game's screens.
+    /// Of FM 27.2.0 on Windows, Game Pass 0.9.2667.0's Serie A rules were matched to its Competition Stages page, and
+    /// Steam build 27154886 read the same save's rules alike.
     #[test]
     fn squad_rules_are_shown_only_on_the_builds_they_were_checked_on() {
         let checked: Vec<String> =
@@ -2441,9 +2708,12 @@ mod tests {
             [
                 "FM27 0.9.2524.0 (Game Pass)",
                 "FM27 0.9.2562.0 (Game Pass)",
+                "FM27 0.9.2667.0 (Game Pass)",
                 "FM27 Steam build 26797085",
+                "FM27 Steam build 27154886",
                 "FM27 Steam build 26620374 (macOS, Apple silicon)",
-                "FM27 Steam build 26797085 (macOS, Apple silicon)"
+                "FM27 Steam build 26797085 (macOS, Apple silicon)",
+                "FM27 Steam build 27154886 (macOS, Apple silicon)"
             ]
         );
     }
@@ -2451,7 +2721,8 @@ mod tests {
     /// Since the update of 17 November 2026 the club finance record keeps corporate facilities 4 bytes further on, and a
     /// team's tactics their list and the index of the one in use 8 bytes further on: the profiles of its builds say
     /// so, and the layout of a session over one of them has them there; every other build keeps the layout's places,
-    /// and nothing else moves.
+    /// and nothing else moves. Since the update of 9 December 2026 the training manager's object for a human manager
+    /// keeps his club further on: 0x20 on Windows, 0x30 in the Mac halves.
     #[test]
     fn builds_lay_out_what_their_profiles_say() {
         let layout = layout_for(27).expect("FM27 layout");
@@ -2469,8 +2740,10 @@ mod tests {
             [
                 "FM27 0.9.2524.0 (Game Pass)",
                 "FM27 0.9.2562.0 (Game Pass)",
+                "FM27 0.9.2667.0 (Game Pass)",
                 "FM27 Steam build 26620374",
                 "FM27 Steam build 26797085",
+                "FM27 Steam build 27154886",
                 "FM27 (Epic Games Store)"
             ]
         );
@@ -2480,7 +2753,9 @@ mod tests {
                 "FM27 Steam build 26620374 (macOS, Intel)",
                 "FM27 Steam build 26620374 (macOS, Apple silicon)",
                 "FM27 Steam build 26797085 (macOS, Intel)",
-                "FM27 Steam build 26797085 (macOS, Apple silicon)"
+                "FM27 Steam build 26797085 (macOS, Apple silicon)",
+                "FM27 Steam build 27154886 (macOS, Intel)",
+                "FM27 Steam build 27154886 (macOS, Apple silicon)"
             ]
         );
         for profile in built_in_profiles() {
@@ -2511,6 +2786,39 @@ mod tests {
                 "{}",
                 profile.name
             );
+            let (f, g) = (
+                laid.familiarity.as_ref().expect("the layout places familiarity"),
+                layout.familiarity.as_ref().expect("the layout places familiarity"),
+            );
+            assert_eq!(
+                (f.club, f.managers, f.players, f.person, f.history),
+                (at("familiarity", "club", g.club), g.managers, g.players, g.person, g.history),
+                "{}",
+                profile.name
+            );
+        }
+        // The update of 9 December 2026 moved a human manager's club in the training manager's object past two more
+        // maps: 0x20 on Windows, whose maps (MSVC's) take 16 bytes, and 0x30 on the Mac, whose maps (libc++'s) take 24.
+        // Only its profiles say so.
+        let familiarity_moved = |on_windows: bool| -> Vec<String> {
+            built_in_profiles()
+                .filter(|profile| profile.layout.0.get("familiarity").is_some_and(|fields| fields.contains_key("club")))
+                .filter(|profile| windows(profile) == on_windows)
+                .map(|profile| profile.name)
+                .collect()
+        };
+        assert_eq!(familiarity_moved(true), ["FM27 0.9.2667.0 (Game Pass)", "FM27 Steam build 27154886"]);
+        assert_eq!(
+            familiarity_moved(false),
+            ["FM27 Steam build 27154886 (macOS, Intel)", "FM27 Steam build 27154886 (macOS, Apple silicon)"]
+        );
+        let club_of =
+            |profile: &BuildProfile| profile.layout.0.get("familiarity").and_then(|fields| fields.get("club")).copied();
+        let layout_club = |text: &str| parse::<Layout>(text).familiarity.map(|f| f.club);
+        assert_eq!((layout_club(WINDOWS), layout_club(MACOS)), (Some(0x78), Some(0x98)));
+        for profile in built_in_profiles().filter(|profile| club_of(profile).is_some()) {
+            let moved = if windows(&profile) { 0x78 + 0x20 } else { 0x98 + 0x30 };
+            assert_eq!(club_of(&profile), Some(moved), "{}", profile.name);
         }
         // On Windows: the new builds' places, 4 and 8 bytes past the old ones.
         #[cfg(windows)]
@@ -2591,6 +2899,7 @@ mod tests {
         let new_mac = PluginFingerprint::MachO { uuid: [0; 16] };
         let lent = layout_lender(27, new_mac, Storefront::Steam, built_in_profiles()).expect("a Mac profile");
         assert_eq!(places(&lent), (Some(0x8AD), Some(0x1008), Some(0x1020)), "{}", lent.name);
+        assert_eq!(moved(&lent, "familiarity", "club"), Some(0xC8), "{}", lent.name);
     }
 
     /// A Mach-O fingerprint holds no time, so [`layout_lender`] takes the Mac build listed last for the newest: BUILDS
@@ -2617,7 +2926,7 @@ mod tests {
     #[test]
     fn every_override_is_a_field_a_check_guards() {
         // The field, and what keeps it from being read from the wrong place.
-        const GUARDED: [(&str, &str, &str); 3] = [
+        const GUARDED: [(&str, &str, &str); 4] = [
             ("club_finance", "corporate", "finances_look_real: the whole record looks real, corporate facilities 1-20"),
             (
                 "tactics",
@@ -2625,6 +2934,7 @@ mod tests {
                 "Session::tactic_in_use: the list of a PREPARED_TACTICS_CREATOR_ARRAY, by its vtable",
             ),
             ("tactics", "current", "Session::tactic_in_use: within that list, as far after it as the class keeps it"),
+            ("familiarity", "club", "training_keeper: the word there has to be the club's own address"),
         ];
         for profile in built_in_profiles() {
             for (section, fields) in &profile.layout.0 {

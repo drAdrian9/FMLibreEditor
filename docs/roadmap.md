@@ -261,8 +261,8 @@ before trusting them.
     after the game's date at least (a new operation of the mass edit's kind, which keeps its day); natural fitness 20
     and professionalism at least 18. It does not freeze his attributes: a freeze is the app's, held only while it is
     open, and would not go back with the recipe's Undo.
-  - Make the club rich: balance at least £500,000,000, transfer budget at least £200,000,000, both wage budgets at
-    least £6,000,000 a week.
+  - Make the club rich: balance at least £500,000,000, transfer budget at least £200,000,000, wage budget at least
+    £6,000,000 a week (not the wage spending, which the game takes from it).
   - Top facilities: training, youth facilities, youth coaching, youth recruitment and corporate facilities at 20.
 
   In the interface they have no tab and no block of their own: a Recipes button at the end of the row of Max
@@ -526,7 +526,7 @@ changes many at once, and undo.
     squad size). The app has them in its Competitions tab, an area for each season, where a rule's count can be
     changed and undone, on the builds whose profile says `squad_rules = true`: those two, and the builds of the update
     of 24 November 2026 that read the same on the same save, Game Pass 0.9.2562.0 and Steam build 26797085 for Apple
-    silicon. Played over a turn
+    silicon, and Steam build 27154886 for Apple silicon (9 December 2026). Played over a turn
     of the season on Game Pass: a change of this season's rule lasts the season, a change of next season's becomes
     this season's at the turn and stays while the same rule file is in force (England has another from 2028). The
     rules of UEFA's Champions, Europa and Conference League are kept in no record (the game makes them itself

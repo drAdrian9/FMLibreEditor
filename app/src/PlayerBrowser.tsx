@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Ability } from "./Ability";
 import { ComparisonTray } from "./Comparison";
 import { ExportButton } from "./ExportDialog";
-import { formatDate } from "./format";
+import { formatDate, formatMoney } from "./format";
 import { playerListText, positionLabel, profileText } from "./labels";
 import { ListBrowser, type ListRequest } from "./ListBrowser";
 import { MassEditButton } from "./MassEditDialog";
@@ -33,6 +33,8 @@ interface PlayerBrowserProps {
   active: boolean;
   /** Whether the game's layout tells women from men, for the filter that keeps to one of them. */
   genderKnown: boolean;
+  /** Whether the game's layout places its mark of the players it made, for the filter that keeps to them (newgens). */
+  madeByGameKnown: boolean;
   /** The players picked for a comparison, which the tray under the table shows (see `useComparison`). */
   comparison: Comparison;
   /** What the command palette asks of the list (see `ListRequest`). */
@@ -40,7 +42,14 @@ interface PlayerBrowserProps {
 }
 
 /** The players table with the profile of the selected player beside it. */
-export function PlayerBrowser({ version, active, genderKnown, comparison, request }: PlayerBrowserProps) {
+export function PlayerBrowser({
+  version,
+  active,
+  genderKnown,
+  madeByGameKnown,
+  comparison,
+  request,
+}: PlayerBrowserProps) {
   // The filters and the sort start as they were before the language was switched, if it was (see `restore.ts`).
   const [fields, setFields] = useState<PlayerFilterFields>(() => restored("playerFields", readFields));
   // Null until a header is clicked: no order is asked for, and the search answers with the best current ability first.
@@ -48,9 +57,13 @@ export function PlayerBrowser({ version, active, genderKnown, comparison, reques
   useSnapshot("playerFields", () => fields);
   useSnapshot("playerOrder", () => order);
 
-  // Where the layout cannot tell women from men, the bar offers no such choice, and a saved filter that made one is
-  // taken without it.
-  const filter = toPlayerFilter(genderKnown ? fields : { ...fields, gender: "" });
+  // Where the layout cannot tell women from men, or the game's players from the database's, the bar offers no such
+  // choice, and a saved filter that made one is taken without it.
+  const filter = toPlayerFilter({
+    ...fields,
+    gender: genderKnown ? fields.gender : "",
+    newgens: madeByGameKnown ? fields.newgens : "",
+  });
   const filterCount = countFilters(filter);
   const sorted = order ?? DEFAULT_ORDER;
   const sortBy = (by: PlayerSort) =>
@@ -87,6 +100,7 @@ export function PlayerBrowser({ version, active, genderKnown, comparison, reques
           onChange={setFields}
           active={filterCount}
           genderKnown={genderKnown}
+          madeByGameKnown={madeByGameKnown}
           actions={
             <SavedFilterControls
               kind={PLAYER_FILTERS}
@@ -121,6 +135,7 @@ export function PlayerBrowser({ version, active, genderKnown, comparison, reques
           <th className="col-born">{text.columns.born}</th>
           {sortHeader("currentAbility", "num col-ca")}
           {sortHeader("potentialAbility", "num col-pa")}
+          {sortHeader("value", "num col-value")}
           <th className="num col-uid">{text.columns.uid}</th>
         </>
       }
@@ -148,6 +163,9 @@ export function PlayerBrowser({ version, active, genderKnown, comparison, reques
           </td>
           <td className="num col-pa">
             <Ability value={p.potentialAbility} />
+          </td>
+          <td className="num col-value">
+            {p.notForSale ? text.notForSale : p.value === null ? null : formatMoney(p.value)}
           </td>
           <td className="num uid col-uid">{p.uid}</td>
         </>

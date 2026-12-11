@@ -1,5 +1,6 @@
 // The notice under the masthead after connecting to a save in which players' attributes, energy and match sharpness or
-// positions, the attributes of staff or clubs' money were frozen before, stadiums renamed or a team boosted for a match:
+// positions, the attributes of staff or clubs' money were frozen before, stadiums renamed, a team boosted for a match or
+// players' development sped up:
 // what is frozen, renamed or boosted again, whose attributes went back as they were, and what waits until FMLibreEditor
 // can write to this version of the game. It also says whose boost the app put back while connected, as the game moved
 // on from its day.
@@ -27,6 +28,7 @@ export const NOTHING_REFROZEN: Refrozen = {
   stadiums: [],
   boosted: [],
   putBack: [],
+  development: [],
   waiting: 0,
 };
 
@@ -83,7 +85,8 @@ export function FrozenNotice({ refrozen, onDismiss }: { refrozen: Refrozen; onDi
       refrozen.positions.length +
       refrozen.clubs.length +
       refrozen.stadiums.length +
-      refrozen.boosted.length >
+      refrozen.boosted.length +
+      refrozen.development.length >
     0;
   const title = again ? text.title : refrozen.putBack.length > 0 ? text.putBackTitle : text.waitingTitle;
   return (
@@ -98,6 +101,7 @@ export function FrozenNotice({ refrozen, onDismiss }: { refrozen: Refrozen; onDi
         {refrozen.stadiums.length > 0 && <p>{text.stadiums(names(refrozen.stadiums))}</p>}
         {refrozen.boosted.length > 0 && <p>{text.boosted(names(refrozen.boosted))}</p>}
         {refrozen.putBack.length > 0 && <p>{text.putBack(names(refrozen.putBack))}</p>}
+        {refrozen.development.length > 0 && <p>{text.development(names(refrozen.development))}</p>}
         {refrozen.waiting > 0 && <p>{text.waiting(refrozen.waiting)}</p>}
       </div>
       <button type="button" className="icon-button" aria-label={text.dismiss} title={text.dismiss} onClick={onDismiss}>

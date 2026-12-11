@@ -1,7 +1,7 @@
 // Stand-ins for the Rust commands so the UI can be developed in a plain browser
 // (`npm run dev`) without the game or Tauri. Every player here is made up.
 
-import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue } from "../editing";
+import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue, youthStaffJob } from "../editing";
 import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
 import { scoutingOpportunities, scoutingOverview, scoutingSimilar, scoutingSuggest, youthIntakes } from "./mockScouting";
@@ -52,12 +52,16 @@ import type {
   CompetitionRules,
   CompetitionRulesRead,
   CompetitionRulesSet,
+  SubstitutionOption,
+  SubstitutesRead,
   HeldRule,
   RuleInput,
   SquadRule,
   League,
   LeaguePrizes,
   ClubSponsorships,
+  ClubSaleShares,
+  SaleShare,
   Sponsorship,
   LeaguePrizesSet,
   PrizeInput,
@@ -265,6 +269,7 @@ const { players, ratings, women } = (() => {
     const nation = pick(NATIONS);
     const club = next() < 0.9 ? pick(CLUBS) : null;
     const potentialAbility = Math.min(200, ca + Math.round(next() * 40));
+    const notForSale = club !== null && i % 40 === 0;
     // Positions and contract are drawn from a generator of their own, so the other fields of each player come out as before.
     const own = random(uid ^ 0x5a5a5a);
     ratings[uid] = positionRatings(own, isKeeper(uid));
@@ -279,6 +284,8 @@ const { players, ratings, women } = (() => {
       contractExpires: club === null ? null : contractEnd(own),
       currentAbility: ca,
       potentialAbility,
+      value: notForSale ? null : club === null ? 0 : ca ** 3 * 9,
+      notForSale,
     };
   });
   // The women are drawn from a generator of their own, so the men come out as before.
@@ -306,6 +313,8 @@ const { players, ratings, women } = (() => {
       contractExpires: club === null ? null : contractEnd(own),
       currentAbility: ca,
       potentialAbility: Math.min(200, ca + Math.round(nextWoman() * 40)),
+      value: club === null ? 0 : ca ** 3,
+      notForSale: false,
     };
   });
   const women = new Set(womenPlayers.map((p) => p.uid));
@@ -334,6 +343,8 @@ const { players, ratings, women } = (() => {
       contractExpires: { year: 2029, month: 6, day: 30 },
       currentAbility: ca,
       potentialAbility: Math.min(200, ca + 25 + Math.round(nextYouth() * 85)),
+      value: null,
+      notForSale: false,
     };
   });
   return { players: [...players, ...womenPlayers, ...academy], ratings, women };
@@ -467,8 +478,12 @@ function details(player: PlayerSummary): PlayerDetails {
     tiesGrow: true,
     clauseRoom: player.club ? clauseRoomOf(player.uid) : 0,
     retirementKnown: true,
+    // Every third player is one the game made.
+    madeByGame: player.uid % 3 === 0,
     retires: retiresOf(player.uid),
     loan: loanOf(player),
+    lastClub: null,
+    saleShares: mockSaleShares().filter((share) => share.playerUid === player.uid),
     // Drawn last, so that the values above come out as before.
     morale: Math.round(7 + next() * 10),
   });
@@ -1062,6 +1077,45 @@ function addReleaseClause(uid: number, amount: number): LoggedChange {
 
 /** The fixture players kept from retiring through the editor, by UID, while it is not undone. */
 const keptPlayers = new Set<number>();
+/** The fixture staff the editor kept from retiring. */
+const keptStaff = new Set<number>();
+
+/** The day the game plans a fixture member of staff to retire on: one in seven of them, at the end of next season. */
+function staffRetiresOf(uid: number): FmDate | null {
+  if (uid % 7 !== 3 || keptStaff.has(uid)) {
+    return null;
+  }
+  return { year: GAME_DATE.year + 1, month: 6, day: 30 };
+}
+
+/** `keep_working`: the fixture member of staff's retirement is taken out of the plans, logged as a change of his `retirement`. */
+function keepWorking(uid: number): LoggedChange {
+  const member = staff.find((s) => s.uid === uid);
+  if (!member) {
+    throw notFound("staff", uid);
+  }
+  const retires = staffRetiresOf(uid);
+  if (retires === null) {
+    throw failure("retirement.none", "the game has not planned the retirement");
+  }
+  keptStaff.add(uid);
+  const logged: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: member.name,
+    entity: "staff",
+    uid,
+    field: "retirement",
+    old: retires.year * 10000 + retires.month * 100 + retires.day,
+    new: 0,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+  };
+  changes.push(logged);
+  return { ...logged };
+}
 
 /** The retirement the game plans for a fixture player: every seventh one retires on 30 June next year, until kept. */
 function retiresOf(uid: number): FmDate | null {
@@ -1141,6 +1195,12 @@ const womenStaff = new Set(staff.filter((_, i) => isStaffWoman(i)).map((s) => s.
 const isWoman = (uid: number) => women.has(uid) || womenStaff.has(uid);
 
 /**
+ * Whether the game made the fixture player (a newgen), as the real rows know it from the game's mark: the game numbers
+ * the people it makes after its database's own, so here the youngsters of its youth intakes.
+ */
+const madeByGame = (uid: number) => uid >= 2_002_000_000;
+
+/**
  * The board of each fixture men's club, whom a release leaves at the club as the real commands do: a chairperson, and
  * at the first club an owner too. After the others, so that the generated staff come out as before.
  */
@@ -1189,8 +1249,12 @@ function staffDetails(member: StaffSummary): StaffDetails {
     }),
   ]);
   const personality = Object.fromEntries(PERSONALITY.map((key) => [key, Math.round(1 + next() * 19)]));
+  const clubTeams = member.clubUid === null ? [] : fixtureTeams(member.clubUid).map(
+    ({ kind, ageLimit }, index) => ({ index, kind, ageLimit }),
+  );
   return withWritten("staff", {
     ...member,
+    clubTeams,
     reputation: { home: Math.round(next() * 10000), current: Math.round(next() * 10000), world: Math.round(next() * 10000) },
     personality,
     attributes,
@@ -1203,9 +1267,12 @@ function staffDetails(member: StaffSummary): StaffDetails {
             expires: { year: 2027 + Math.floor(next() * 4), month: 6, day: 30 },
             joined: { year: 2021 + Math.floor(next() * 5), month: 7, day: 1 },
             job: member.job,
+            team: clubTeams[staffTeamIndex.get(member.uid) ?? 0] ?? null,
           },
     // Only the human manager has the game's No Sacking; the fixture's starts without it.
     unsackable: member.isHuman ? false : null,
+    retirementKnown: true,
+    retires: staffRetiresOf(member.uid),
   });
 }
 
@@ -1381,6 +1448,7 @@ function fieldTable(entity: EditEntity): EditField[] {
       field("finance.wage_budget", "i32", 0, 100_000_000),
       field("finance.total_wage_budget", "i32", 0, 100_000_000),
       ...["capacity", "seating", "used", "expansion"].map((key) => field(`stadium.${key}`, "u32", 0, 250_000)),
+      ...["attendance", "min_attendance", "max_attendance"].map((key) => field(key, "u32", 0, 1_000_000)),
     ];
   }
   if (entity === "player") {
@@ -1416,6 +1484,7 @@ function fieldTable(entity: EditEntity): EditField[] {
     ...common,
     ...reputation,
     { ...field("nation", "pointer", 0x1_0000, 0x7fff_ffff_ffff), mass: false },
+    field("date_of_birth", "date", 19400101, 20201231),
     ...STAFF_ATTRIBUTE_ORDER.map((key) =>
       STAFF_RATINGS.includes(key)
         ? field(`attribute.${key}`, "u8", 1, 20)
@@ -1716,6 +1785,9 @@ function withWritten<D extends PlayerDetails | StaffDetails>(entity: Entity, d: 
 }
 
 /** A generated club profile with the values written through the editor on top. */
+/** A club's attendance fields and where its profile shows them. */
+const ATTENDANCE = { attendance: "average", min_attendance: "minimum", max_attendance: "maximum" } as const;
+
 function withWrittenClub(d: ClubDetails): ClubDetails {
   for (const [key, value] of Object.entries(written.get(`club:${d.uid}`) ?? {})) {
     const [group, name = ""] = key.split(".");
@@ -1725,6 +1797,8 @@ function withWrittenClub(d: ClubDetails): ClubDetails {
       d.finances[FINANCE[name as keyof typeof FINANCE]] = value;
     } else if (group === "stadium" && d.stadium) {
       d.stadium[name as "capacity" | "seating" | "used" | "expansion"] = value;
+    } else if (d.attendance && key in ATTENDANCE) {
+      d.attendance[ATTENDANCE[key as keyof typeof ATTENDANCE]] = value;
     }
   }
   return d;
@@ -1808,6 +1882,10 @@ function currentValues(entity: EditEntity, uid: number): FieldValues {
         return (person as PlayerDetails).jadedness;
       case "morale":
         return person.morale;
+      case "attendance":
+      case "min_attendance":
+      case "max_attendance":
+        return club.attendance?.[ATTENDANCE[group as keyof typeof ATTENDANCE]];
       case "unsackable":
         // Like the real command: no record, and no value, for anyone but the human manager.
         return (person as StaffDetails).unsackable === null ? undefined : Number((person as StaffDetails).unsackable);
@@ -1919,11 +1997,10 @@ function writeValue(entity: EditEntity, uid: number, key: string, value: number)
       Object.assign(row, { nation, nationUid: 1000 + NATIONS.indexOf(nation) });
       return;
     }
-    if (entity === "player" && key === "date_of_birth") {
+    if (row && key === "date_of_birth") {
       // The list row has the birth date and the age, and the profile is built from the row.
-      const player = row as PlayerSummary;
-      player.dateOfBirth = dateFromNumber(value);
-      player.age = player.dateOfBirth && ageOn(player.dateOfBirth, GAME_DATE);
+      row.dateOfBirth = dateFromNumber(value);
+      row.age = row.dateOfBirth && ageOn(row.dateOfBirth, GAME_DATE);
       return;
     }
     if (entity === "player" && key === "contract.expires") {
@@ -2065,8 +2142,16 @@ const DIRECTOR_OF_FOOTBALL = 10;
 /** The job code of a manager, whom a club's senior team has one of at most. */
 const MANAGER = 16;
 
-/** What a member of staff's move, new job or signing changed, by the change's id: his list row as it was. */
-const staffUndo = new Map<number, Pick<StaffSummary, "club" | "clubUid" | "job">>();
+const staffTeamIndex = new Map<number, number>();
+
+/** The staff row and contract team before a change, by change id. */
+const staffUndo = new Map<number, Pick<StaffSummary, "club" | "clubUid" | "job"> & { team: number }>();
+
+function rememberStaff(member: StaffSummary) {
+  staffUndo.set(changes.length + 1, {
+    club: member.club, clubUid: member.clubUid, job: member.job, team: staffTeamIndex.get(member.uid) ?? 0,
+  });
+}
 
 /** The member of staff `uid`, checked as the real commands check him before a move, a new job or a signing. */
 function movableStaff(uid: number, signing = false): StaffSummary {
@@ -2098,18 +2183,20 @@ function givenJob(code: number | null): number {
  * Refuses a director of football or a manager for a club that has one, other than `member`, as the real commands do:
  * never the human manager's place.
  */
-function checkDirector(clubUid: number, job: number, member: StaffSummary) {
+function checkDirector(clubUid: number, job: number, member: StaffSummary, team = 0) {
   const director = staff.find((s) => s.clubUid === clubUid && s.job === DIRECTOR_OF_FOOTBALL && s.uid !== member.uid);
   if (job === DIRECTOR_OF_FOOTBALL && director) {
     const message = `the club has a director of football already (the member of staff with id ${director.uid})`;
     throw failure("staff.directorTaken", message, { uid: director.uid, name: director.name });
   }
-  const manager = staff.find((s) => s.clubUid === clubUid && s.job === MANAGER && s.uid !== member.uid);
+  const manager = staff.find(
+    (s) => s.clubUid === clubUid && s.job === MANAGER && s.uid !== member.uid && (staffTeamIndex.get(s.uid) ?? 0) === team,
+  );
   if (job === MANAGER && manager?.isHuman) {
     throw failure("staff.yourClub", "you manage this club; give this member of staff another job there");
   }
   if (job === MANAGER && manager) {
-    const message = `the club has a manager already (the member of staff with id ${manager.uid})`;
+    const message = `the team has a manager already (the member of staff with id ${manager.uid})`;
     throw failure("staff.managerTaken", message, { uid: manager.uid, name: manager.name });
   }
 }
@@ -2175,8 +2262,8 @@ function logStaff(member: StaffSummary, field: string, old: number, value: numbe
 function moveStaff(uid: number, clubUid: number, job?: number, terms: MoveTerms = {}): LoggedChange {
   const preview = planStaffMove(uid, clubUid, job, terms);
   const member = staff.find((s) => s.uid === uid)!;
-  const was = { club: member.club, clubUid: member.clubUid, job: member.job };
-  staffUndo.set(changes.length + 1, was);
+  rememberStaff(member);
+  staffTeamIndex.delete(uid);
   member.club = preview.to.name;
   member.clubUid = preview.to.uid;
   member.job = job ?? member.job;
@@ -2204,20 +2291,33 @@ function planStaffEnding(uid: number): StaffReleasePreview {
 function endStaffContract(uid: number, kind: StaffEndingKind, amount: number | undefined): LoggedChange {
   const preview = planStaffEnding(uid);
   const member = staff.find((s) => s.uid === uid)!;
-  staffUndo.set(changes.length + 1, { club: member.club, clubUid: member.clubUid, job: member.job });
+  staffUndo.set(changes.length + 1, { club: member.club, clubUid: member.clubUid, job: member.job, team: 0 });
   member.club = null;
   member.clubUid = null;
   const paid = kind === "terminate" ? preview.severance.remaining : (amount ?? 0);
   return logStaff(member, "club", preview.club.uid, 0, { from: preview.club.name, ending: { kind, paid } });
 }
 
-function changeStaffJob(uid: number, job: number): LoggedChange {
+function changeStaffJob(uid: number, job: number, team?: number): LoggedChange {
   const member = movableStaff(uid);
   givenJob(member.job);
   givenJob(job);
-  checkDirector(member.clubUid!, job, member);
-  const was = { club: member.club, clubUid: member.clubUid, job: member.job };
-  staffUndo.set(changes.length + 1, was);
+  const currentTeam = staffTeamIndex.get(uid) ?? 0;
+  if (team !== undefined) {
+    if (member.job === DIRECTOR_OF_FOOTBALL) {
+      throw failure("staff.role", "the game holds this member of staff in a role the editor does not change");
+    }
+    if (!fixtureTeams(member.clubUid!)[team]) {
+      throw failure("staff.team", "choose one of this club's own teams");
+    }
+    if (team !== 0 && !youthStaffJob(job)) {
+      throw failure("staff.teamJob", "this job is only available at the senior team");
+    }
+  }
+  const target = team ?? (job === MANAGER && member.job !== job ? 0 : currentTeam);
+  checkDirector(member.clubUid!, job, member, target);
+  rememberStaff(member);
+  staffTeamIndex.set(uid, target);
   const old = member.job!;
   member.job = job;
   return logStaff(member, "contract.job", old, job);
@@ -2246,7 +2346,8 @@ function planStaffRelease(uid: number): ClubName {
 function releaseStaff(uid: number, batch: number | null = null): LoggedChange {
   const from = planStaffRelease(uid);
   const member = staff.find((s) => s.uid === uid)!;
-  staffUndo.set(changes.length + 1, { club: member.club, clubUid: member.clubUid, job: member.job });
+  rememberStaff(member);
+  staffTeamIndex.delete(uid);
   Object.assign(member, { club: null, clubUid: null, job: null });
   const logged = logStaff(member, "club", from.uid, 0, { from: from.name });
   changes[changes.length - 1].batch = batch;
@@ -2360,6 +2461,15 @@ function undoChange(id: number): LoggedChange {
     entry.undoneAt = Date.now();
     return { ...entry };
   }
+  if (entry.field === "substitutes") {
+    const current = mockSubsRules.get(entry.uid);
+    if (current !== entry.new) {
+      throw failure("app.dataChanged", "This data has changed in the game; reload and try again.");
+    }
+    mockSubsRules.set(entry.uid, entry.old);
+    entry.undoneAt = Date.now();
+    return { ...entry };
+  }
   const prizeStage = prizeUndo.get(entry.id);
   if (prizeStage) {
     // The real Undo writes the stage's settings back as they were, for every club in the league.
@@ -2381,7 +2491,9 @@ function undoChange(id: number): LoggedChange {
   }
   const staffRow = entry.entity === "staff" ? staffUndo.get(entry.id) : undefined;
   if (staffRow) {
-    Object.assign(staff.find((s) => s.uid === entry.uid)!, staffRow);
+    const { team, ...row } = staffRow;
+    Object.assign(staff.find((s) => s.uid === entry.uid)!, row);
+    staffTeamIndex.set(entry.uid, team);
     entry.undoneAt = Date.now();
     return { ...entry };
   }
@@ -2411,7 +2523,7 @@ function undoChange(id: number): LoggedChange {
     return { ...entry };
   }
   if (entry.field === "retirement") {
-    keptPlayers.delete(entry.uid);
+    (entry.entity === "staff" ? keptStaff : keptPlayers).delete(entry.uid);
     entry.undoneAt = Date.now();
     return { ...entry };
   }
@@ -2762,7 +2874,23 @@ function movePlayer(uid: number, clubUid: number, terms: MoveTerms, fee?: number
  * `plan_arranged_transfer`: the checks of a move that the fixtures can have (the terms, the clubs' kinds), and what the
  * game would make on its next day: the contract is the terms given, or the player's own.
  */
-function planArranged(uid: number, clubUid: number, terms: MoveTerms, fee?: number): ArrangedPreview {
+function planArranged(
+  uid: number,
+  clubUid: number,
+  terms: MoveTerms,
+  fee?: number,
+  sellOn?: number,
+  profitShare?: number,
+): ArrangedPreview {
+  if (sellOn !== undefined && profitShare !== undefined) {
+    throw failure("move.bothShares", "The game pays one share of the next sale: give a share of the fee or of the profit, not both.");
+  }
+  if (sellOn !== undefined && (!Number.isInteger(sellOn) || sellOn < 1 || sellOn > 50)) {
+    throw failure("move.sellOn", "Enter a percentage from 1 to 50.");
+  }
+  if (profitShare !== undefined && (!Number.isInteger(profitShare) || profitShare < 1 || profitShare > 50)) {
+    throw failure("move.profitShare", "Enter a profit share from 1% to 50%.");
+  }
   const player = players.find((p) => p.uid === uid);
   if (!player) {
     throw notFound("player", uid);
@@ -2778,6 +2906,8 @@ function planArranged(uid: number, clubUid: number, terms: MoveTerms, fee?: numb
     from: moved.from!,
     to: moved.to,
     fee: fee ?? 0,
+    sellOn,
+    profitShare,
     moveDay: numberFromDate(addDays(GAME_DATE, 1)),
     contract: {
       wage: terms.wage ?? own["contract.wage"] ?? 0,
@@ -2791,8 +2921,15 @@ function planArranged(uid: number, clubUid: number, terms: MoveTerms, fee?: numb
  * `arrange_transfer`: logs the transfer as a change of the player's `club`, as a move is logged, but leaves him where
  * he is: the game moves him on its next day.
  */
-function arrangePlayer(uid: number, clubUid: number, terms: MoveTerms, fee?: number): LoggedChange {
-  const preview = planArranged(uid, clubUid, terms, fee);
+function arrangePlayer(
+  uid: number,
+  clubUid: number,
+  terms: MoveTerms,
+  fee?: number,
+  sellOn?: number,
+  profitShare?: number,
+): LoggedChange {
+  const preview = planArranged(uid, clubUid, terms, fee, sellOn, profitShare);
   const player = players.find((p) => p.uid === uid)!;
   const id = changes.length + 1;
   moveUndo.set(id, {
@@ -2818,6 +2955,8 @@ function arrangePlayer(uid: number, clubUid: number, terms: MoveTerms, fee?: num
       to: preview.to.name,
       ...(preview.fee > 0 && { fee: preview.fee }),
       arranged: preview.moveDay,
+      sellOn: preview.sellOn,
+      profitShare: preview.profitShare,
     },
   };
   changes.push(logged);
@@ -2896,6 +3035,13 @@ function planLoan(uid: number, clubUid: number, loan: LoanRequest): LoanPreview 
     monthlyFee: loan.monthlyFee,
     ...(loan.optionFee !== null && { optionFee: loan.optionFee }),
     squadStatus: own["contract.squad_status"] ?? 4,
+    // One fixture player in five moved this season, from the first club of the list that is not the one he joins.
+    ...(uid % 5 === 1 && {
+      movedFrom: (() => {
+        const from = clubs.find((c) => c.uid !== clubUid && !c.women)!;
+        return { uid: from.uid, name: from.name, left: GAME_DATE.year * 10000 + 101 };
+      })(),
+    }),
   };
 }
 
@@ -3245,6 +3391,7 @@ function ownSquads(clubUid: number): ClubTeam[] {
         fitnessFrozen: frozenFitness.has(uid),
         positionsFrozen: frozenPositions.has(uid),
         boosted: boostedPlayers.has(uid),
+        developmentSpeed: developmentSpeeds.get(uid) ?? null,
       };
     }),
   }));
@@ -3934,7 +4081,6 @@ const RECIPES: (RecipeInfo & {
     steps: () => [
       ["finance.balance", "atLeast", 500_000_000],
       ["finance.transfer_budget", "atLeast", 200_000_000],
-      ["finance.wage_budget", "atLeast", 6_000_000],
       ["finance.total_wage_budget", "atLeast", 6_000_000],
     ],
   },
@@ -4213,6 +4359,8 @@ function mockNationDetails(team: NationalTeamSummary): NationDetails {
   return {
     founded: team.nationUid % 2 === 1 ? null : 1880 + (team.nationUid % 90),
     continent: "Europe",
+    ranking:
+      team.nationUid % 2 === 1 ? null : { rank: 1 + (team.nationUid % 40), points: 2025 - (team.nationUid % 40) * 9.5 },
     staff: jobs.flatMap(([job, teamKind], at) => {
       const member = free[offset + at];
       return member ? [{ member, job, teamKind }] : [];
@@ -4256,6 +4404,7 @@ function nationalProfile(uid: number, kind: number | null): NationalProfile {
       fitnessFrozen: false,
       positionsFrozen: false,
       boosted: false,
+      developmentSpeed: developmentSpeeds.get(row.uid) ?? null,
     };
   });
   const teams: NationalSide[] = [
@@ -4280,8 +4429,8 @@ function nationalProfile(uid: number, kind: number | null): NationalProfile {
       index: shown.index,
       kind: shown.kind,
       ageLimit,
-      captain: null,
-      viceCaptain: null,
+      captain: shown.kind === 0 ? (squad[0]?.uid ?? null) : null,
+      viceCaptain: shown.kind === 0 ? (squad[1]?.uid ?? null) : null,
       humanClub: false,
       players: squad,
     },
@@ -4348,6 +4497,52 @@ function mockLeague(club: ClubSummary): CompetitionPrizes | null {
   };
   leaguePrizeSets.set(uid, league);
   return league;
+}
+
+/** The shares of next sales the fixture players carry, made the first time they are asked for (see `mockSaleShares`). */
+let saleShares: SaleShare[] | null = null;
+
+/**
+ * The shares of next sales the fixture players carry (#334): every seventh player with a club owes one to the next
+ * fixture club after his, a share of his whole next fee or, every other time, of the profit over the fee he was bought
+ * for. So each men's club is owed some and its players carry some.
+ */
+function mockSaleShares(): SaleShare[] {
+  saleShares ??= players
+    .filter((player, at) => player.clubUid !== null && at % 7 === 1)
+    .flatMap((player, at) => {
+      const index = clubs.findIndex((club) => club.uid === player.clubUid);
+      const owed = clubs[(index + 2) % clubs.length];
+      return owed.uid === player.clubUid
+        ? []
+        : [
+            {
+              playerUid: player.uid,
+              clubUid: owed.uid,
+              club: owed.name,
+              percentage: [20, 5, 30, 50, 15, 10, 40, 25][at % 8],
+              over: at % 2 === 0 ? null : 1_000_000 * (3 + (at % 9)) + 207_536,
+            },
+          ];
+    });
+  return saleShares;
+}
+
+/** `club_sale_shares`: the shares a fixture club is owed, and those its players carry, by the players' names. */
+function mockClubSaleShares(club: number): ClubSaleShares {
+  const row = (share: SaleShare) => {
+    const player = players.find((p) => p.uid === share.playerUid);
+    return player ? [{ player, share }] : [];
+  };
+  const byName = (a: { player: PlayerSummary }, b: { player: PlayerSummary }) => a.player.name.localeCompare(b.player.name);
+  const all = mockSaleShares();
+  return {
+    owed: all.filter((share) => share.clubUid === club).flatMap(row).sort(byName),
+    carried: all
+      .filter((share) => share.clubUid !== club && players.find((p) => p.uid === share.playerUid)?.clubUid === club)
+      .flatMap(row)
+      .sort(byName),
+  };
 }
 
 /** `club_sponsorships`: made-up deals, as the game's Sponsorship screen names them; the first club's list is empty. */
@@ -4573,6 +4768,57 @@ function holdRule(competition: CompetitionRules, season: RuleInput["season"], ru
   }
 }
 
+const mockSubsOptions: SubstitutionOption[] = [
+  { number: 36, named: 12, used: 8, windows: null, extraTime: null },
+  { number: 55, named: 9, used: 6, windows: null, extraTime: 3 },
+  { number: 58, named: 9, used: 5, windows: 3, extraTime: null },
+  { number: 61, named: 12, used: 5, windows: 3, extraTime: null },
+  { number: 73, named: 15, used: 5, windows: 3, extraTime: null },
+].sort((a, b) => a.named - b.named || a.used - b.used || (a.windows ?? 0) - (b.windows ?? 0));
+
+const mockSubsRules = new Map([[11, 58], [130286, 73], [463479, 61]]);
+const mockSubsRule = (number: number) => mockSubsOptions.find((option) => option.number === number);
+
+function mockCompetitionSubstitutes(): SubstitutesRead {
+  const competitions = Object.fromEntries([...mockSubsRules].map(([uid, number]) => [
+    uid, { rule: mockSubsRule(number) ?? null, unavailable: null },
+  ]));
+  return { unavailable: null, competitions, options: mockSubsOptions };
+}
+
+function setMockCompetitionSubstitutes(uid: number, number: number): LoggedChange | null {
+  const to = mockSubsRule(number);
+  if (!to) {
+    throw failure("subs.notOffered", "This substitution rule cannot be selected.");
+  }
+  const old = mockSubsRules.get(uid);
+  const competition = ruledCompetitions.find((c) => c.uid === uid);
+  if (old === undefined || !competition) {
+    throw failure("subs.noSettings", "This competition has no started stage with substitution settings.");
+  }
+  if (old === number) {
+    return null;
+  }
+  const change: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: competition.name,
+    entity: "competition",
+    uid,
+    field: "substitutes",
+    old,
+    new: number,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+    substitutes: { from: mockSubsRule(old) ?? null, to },
+  };
+  mockSubsRules.set(uid, number);
+  changes.push(change);
+  return change;
+}
+
 /** `competition_rules`: the fixtures' squad rules, after the time a read of the game's memory takes. */
 async function mockCompetitionRules(again: boolean): Promise<CompetitionRulesRead> {
   await new Promise((resolve) => setTimeout(resolve, again ? 600 : 300));
@@ -4698,6 +4944,43 @@ function clubDetails(club: ClubSummary): ClubDetails {
           ticketPrice: Math.round(20 + next() * 60),
         },
     stadium: stadiumOf(club, next),
+    attendance: club.women ? null : attendanceOf(next),
+    rivals: rivalsOf(club),
+    financePeriods: club.women ? [] : financePeriodsOf(next),
+  });
+}
+
+/** A made-up attendance, with the least and most the game lets come. */
+function attendanceOf(next: () => number): ClubDetails["attendance"] {
+  const average = Math.round(5000 + next() * 50000);
+  return { average, minimum: Math.round(average * 0.6), maximum: Math.round(average * 1.5) };
+}
+
+/** Made-up rivals for `club`: the fixture clubs of its nation and gender, one in each band the game shows. */
+function rivalsOf(club: ClubSummary): ClubDetails["rivals"] {
+  const strengths = [100, 85, 60, 45, 15];
+  return clubs
+    .filter((other) => other.uid !== club.uid && other.women === club.women && other.nation === club.nation)
+    .slice(0, strengths.length)
+    .map((other, n) => ({ uid: other.uid, name: other.name, strength: strengths[n] }));
+}
+
+/** The items of the mock finance periods, as the real command names them. */
+const MOCK_INCOME = ["gate_receipts", "season_tickets", "tv_revenue", "merchandising", "players_sold", "prize_money", "interest", "sponsorship", "match_day_income", "corporate_facilities", "grants", "solidarity_payments", "loan_income", "other_income"];
+const MOCK_EXPENDITURE = ["player_wages", "staff_wages", "bonuses", "loyalty_bonuses", "transfer_expenditure", "tax", "ground_maintenance", "match_day_expenses", "director_emoluments", "non_football_costs", "agent_fees", "youth_setup", "scouting_costs", "travel_costs", "insurance", "loan_fees", "other_expenditure"];
+
+/** Made-up income and expenditure for the four periods: a season about ten months, some items left at 0. */
+function financePeriodsOf(next: () => number): ClubDetails["financePeriods"] {
+  const periods = [
+    ["thisMonth", 0.3],
+    ["lastMonth", 1],
+    ["thisSeason", 2],
+    ["lastSeason", 10],
+  ] as const;
+  return periods.map(([period, months]) => {
+    const items = (keys: string[]) =>
+      keys.map((key) => ({ key, amount: next() < 0.25 ? 0 : Math.round(next() * 4_000_000 * months) }));
+    return { period, income: items(MOCK_INCOME), expenditure: items(MOCK_EXPENDITURE) };
   });
 }
 
@@ -4746,12 +5029,15 @@ function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
     (f.maxAge === undefined || (p.age !== null && p.age <= f.maxAge)) &&
     (f.minCurrentAbility === undefined || p.currentAbility >= f.minCurrentAbility) &&
     (f.minPotentialAbility === undefined || p.potentialAbility >= f.minPotentialAbility) &&
+    (f.minValue === undefined || (p.value !== null && p.value >= f.minValue)) &&
+    (f.maxValue === undefined || (p.value !== null && p.value <= f.maxValue)) &&
+    (contains(p.nation, f.nation) ||
+      (f.nationSecondary === true &&
+        details(p).ties.some((tie) => tie.tie === "nationality" && contains(tie.name, f.nation)))) &&
     (f.maxCurrentAbility === undefined || p.currentAbility <= f.maxCurrentAbility) &&
     (f.maxPotentialAbility === undefined || p.potentialAbility <= f.maxPotentialAbility) &&
     inBounds(d?.contract?.wage ?? null, f.minWage, f.maxWage) &&
     inBounds(d?.askingPrice ?? null, f.minAskingPrice, f.maxAskingPrice) &&
-    inBounds(d?.value ?? null, f.minValue, f.maxValue) &&
-    contains(p.nation, f.nation) &&
     !(f.excludeNation?.trim() && p.nation !== null && contains(p.nation, f.excludeNation)) &&
     contains(p.club, f.club) &&
     (f.clubUid === undefined || p.clubUid === f.clubUid) &&
@@ -4761,6 +5047,7 @@ function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
     (!f.transferListed || d?.contract?.transferListed === true) &&
     (!f.loanListed || d?.contract?.loanListed === true) &&
     (f.women === undefined || isWoman(p.uid) === f.women) &&
+    (f.madeByGame === undefined || madeByGame(p.uid) === f.madeByGame) &&
     (f.attributes ?? []).every((bound) => holds(bound, d?.attributes[bound.key]?.value))
   );
 }
@@ -4793,6 +5080,8 @@ function playerComparator({ by, ascending }: PlayerOrder): (a: PlayerSummary, b:
         return p.club && fold(p.club);
       case "contractExpires":
         return p.contractExpires && dayNumber(p.contractExpires);
+      case "value":
+        return p.value;
     }
   };
   return (a, b) => {
@@ -4846,6 +5135,7 @@ function matchesStaffFilter(s: StaffSummary, f: StaffFilter): boolean {
     (f.minPotentialAbility === undefined || s.potentialAbility >= f.minPotentialAbility) &&
     contains(s.nation, f.nation) &&
     contains(s.club, f.club) &&
+    (f.clubUid === undefined || s.clubUid === f.clubUid) &&
     (!f.unemployed || s.job === null) &&
     (f.contractExpiresBy === undefined || (expires !== null && dayNumber(expires) <= dayNumber(f.contractExpiresBy))) &&
     (f.women === undefined || isWoman(s.uid) === f.women) &&
@@ -4870,6 +5160,39 @@ const frozenPositions = new Set<number>();
 
 /** The players boosted for the match of the day in this page, likewise. */
 const boostedPlayers = new Set<number>();
+
+/** The development speed of each player the page speeds up, by UID; the fixtures have no game days to speed up. */
+const developmentSpeeds = new Map<number, number>();
+
+/**
+ * `set_development_speed`: each of `uids` (those the fixtures have) at `speed`, 1 taking it away. Under `?failedchecks`
+ * the abilities do not check out, so it is refused, as the real command refuses it.
+ */
+function setDevelopmentSpeeds(uids: number[], speed: number): number {
+  if (speed !== 1 && ![2, 3, 5, 10].includes(speed)) {
+    throw failure("development.speed", `No development speed ${speed}.`, { speed });
+  }
+  if (speed !== 1 && failedChecks) {
+    throw failure(
+      "guard.failed",
+      "current_ability is left unchanged: players did not check out in this version of the game",
+      { field: "current_ability", check: "players" },
+    );
+  }
+  const known = uids.filter((uid) => players.some((player) => player.uid === uid));
+  for (const uid of known) {
+    if (speed === 1) {
+      developmentSpeeds.delete(uid);
+    } else {
+      developmentSpeeds.set(uid, speed);
+    }
+  }
+  return known.length;
+}
+
+/** The fixture players of the nation `nation`, the women or the men. */
+const nationPlayers = (nation: number, inWomen: boolean) =>
+  players.filter((player) => player.nationUid === nation && (isWoman(player.uid) ?? false) === inWomen).map((player) => player.uid);
 
 /** The players whose boost went back since the window last asked (see `boosts_over`). */
 let boostsOverNames: string[] = [];
@@ -5400,10 +5723,13 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         editable: !unknownBuild,
         writable: true,
         knownBuild: !unknownBuild,
-        // The fixtures know who is a woman, as a layout that places the gender flags does.
+        // The fixtures know who is a woman, and whom the game made, as a layout that places those flags does.
         genderKnown: true,
+        madeByGameKnown: true,
         arrangesTransfers: true,
         arrangesLoans: true,
+        arrangesSellOn: true,
+        arrangesProfitShare: true,
         health: mockHealth(),
       };
       mockConnection = info;
@@ -5425,6 +5751,10 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       stadiumNames.set(clubs[0].uid, `${clubs[0].shortName} Arena`);
       // The game on the day of a boost: the third player's holds again; two others had theirs put back.
       boostedPlayers.add(players[2].uid);
+      // Two players developing five times as fast.
+      for (const player of players.slice(5, 7)) {
+        developmentSpeeds.set(player.uid, 5);
+      }
       const again: Refrozen = {
         players: players.slice(0, 2).map((p) => p.name),
         staff: staff.slice(0, 2).map((s) => s.name),
@@ -5434,6 +5764,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         stadiums: [stadiumNameOf(clubs[0])],
         boosted: [players[2].name],
         putBack: players.slice(3, 5).map((p) => p.name),
+        development: players.slice(5, 7).map((p) => p.name),
         waiting: 1,
       };
       return { ...info, refrozen: again } as T;
@@ -5524,10 +5855,16 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return mockLeagues((args?.filter ?? {}) as ClubFilter) as T;
     case "club_sponsorships":
       return mockSponsorships(Number(args?.club)) as T;
+    case "club_sale_shares":
+      return mockClubSaleShares(Number(args?.club)) as T;
     case "league_prizes":
       return mockLeaguePrizes(Number(args?.club)) as T;
     case "set_league_prizes":
       return setLeaguePrizes(Number(args?.club), Number(args?.stage), (args?.amounts ?? []) as PrizeInput[]) as T;
+    case "competition_substitutes":
+      return mockCompetitionSubstitutes() as T;
+    case "set_competition_substitutes":
+      return setMockCompetitionSubstitutes(Number(args?.uid), Number(args?.rule)) as T;
     case "competition_rules":
       return (await mockCompetitionRules(Boolean(args?.again))) as T;
     case "set_competition_rules":
@@ -5646,6 +5983,27 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return boostTeam(Number(args?.club), Number(args?.team), Boolean(args?.on)) as T;
     case "match_day":
       return matchDay(Number(args?.club), Number(args?.team)) as T;
+    case "development_speeds": {
+      const uids = (args?.uids as number[] | undefined) ?? [];
+      return Object.fromEntries(
+        uids.filter((uid) => developmentSpeeds.has(uid)).map((uid) => [uid, developmentSpeeds.get(uid)]),
+      ) as T;
+    }
+    case "set_development_speed":
+      return setDevelopmentSpeeds((args?.uids as number[] | undefined) ?? [], Number(args?.speed)) as T;
+    case "nation_development": {
+      const uids = nationPlayers(Number(args?.nation), Boolean(args?.women));
+      const speeds: Record<string, number> = {};
+      for (const uid of uids) {
+        const speed = developmentSpeeds.get(uid);
+        if (speed !== undefined) {
+          speeds[speed] = (speeds[speed] ?? 0) + 1;
+        }
+      }
+      return { players: uids.length, speeds } as T;
+    }
+    case "set_nation_development_speed":
+      return setDevelopmentSpeeds(nationPlayers(Number(args?.nation), Boolean(args?.women)), Number(args?.speed)) as T;
     case "boosts_over": {
       const over = boostsOverNames;
       boostsOverNames = [];
@@ -5762,11 +6120,25 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "plan_arranged_transfer": {
       const terms = (args?.terms ?? {}) as MoveTerms;
-      return planArranged(Number(args?.uid), Number(args?.club), terms, args?.fee as number) as T;
+      return planArranged(
+        Number(args?.uid),
+        Number(args?.club),
+        terms,
+        args?.fee as number,
+        args?.sellOn as number,
+        args?.profitShare as number,
+      ) as T;
     }
     case "arrange_transfer": {
       const terms = (args?.terms ?? {}) as MoveTerms;
-      return arrangePlayer(Number(args?.uid), Number(args?.club), terms, args?.fee as number) as T;
+      return arrangePlayer(
+        Number(args?.uid),
+        Number(args?.club),
+        terms,
+        args?.fee as number,
+        args?.sellOn as number,
+        args?.profitShare as number,
+      ) as T;
     }
     case "season_loan_end":
       return seasonLoanEnd(Number(args?.uid)) as T;
@@ -5813,7 +6185,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         args?.amount === undefined || args?.amount === null ? undefined : Number(args.amount),
       ) as T;
     case "change_staff_job":
-      return changeStaffJob(Number(args?.uid), Number(args?.job)) as T;
+      return changeStaffJob(Number(args?.uid), Number(args?.job), args?.team == null ? undefined : Number(args.team)) as T;
     case "plan_staff_release":
       return planStaffRelease(Number(args?.uid)) as T;
     case "release_staff":
@@ -5869,6 +6241,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return addReleaseClause(Number(args?.uid), Number(args?.amount)) as T;
     case "keep_playing":
       return keepPlaying(Number(args?.uid)) as T;
+    case "keep_working":
+      return keepWorking(Number(args?.uid)) as T;
     case "change_tie":
       return changeTie(
         Number(args?.uid),

@@ -1,5 +1,6 @@
 mod boost;
 mod bridge;
+mod development;
 mod self_update;
 
 use std::cell::OnceCell;
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use fmlibre_core::TransferShares;
 use fmlibre_core::{
     AdviceOptions, Arranged, ArrangedPlan, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change,
     ChangeRow, Check, Clause, ClauseSet, ClubAdvice, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded,
@@ -18,20 +20,27 @@ use fmlibre_core::{
     GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, INTEREST_POOL, Kind,
     LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER, MoveError, MovePlan, MoveTerms,
     NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, NewContract,
-    NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned, PlayerDetails, PlayerFilter, PlayerIndex,
-    PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable,
-    Progress, RECIPES, ROLES, Recipe, RecipeError, RecipePlan, RelationSet, RetirementSet, Role, RuleChange, RuleError,
-    RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted,
-    SearchIndex, Season, Session, SessionError, Severance, Skipped, Sponsorship, SponsorshipReadError,
-    SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails,
-    StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget,
-    Timeline, competition_prizes, diagnostics_report, find_game, nations, sort_players, sort_staff, timeline_values,
+    NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex,
+    PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError,
+    PrizeUnavailable, Progress, RECIPES, ROLES, Recipe, RecipeError, RecipePlan, RelationSet, RetirementSet, Role,
+    RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition,
+    ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError, Severance, Skipped, Sponsorship,
+    SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename,
+    StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, Subject, TacticsSet,
+    Target, Tie, TieTarget, Timeline, competition_prizes, diagnostics_report, fill_secondary_nations, find_game,
+    nations, secondary_nation_names, sort_players, sort_staff, timeline_values,
 };
+use fmlibre_core::{
+    CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
+    substitution_rule,
+};
+use fmlibre_core::{NextSaleError, SaleShare};
 use fmlibre_mem::{Process, find_processes, is_current_process_elevated, list_modules};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
 use crate::boost::{Boost, Seen, Settle};
+use crate::development::Sped;
 
 /// The environment variable that names the graphics folder to read packs from, instead of
 /// `Documents\Sports Interactive\Football Manager 27\graphics` on Windows and
@@ -67,6 +76,8 @@ struct Connection {
     /// build's cannot be read.
     season: Arc<OnceLock<Option<fmlibre_core::SeasonIndex>>>,
     players: PlayerIndex,
+    /// Whether the players' secondary nationalities have been read into their summaries (see `read_secondaries`).
+    secondaries_read: bool,
     staff: StaffIndex,
     clubs: ClubIndex,
     /// The nations' men's and women's national teams, or why there are none to show on this build of the game.
@@ -96,6 +107,7 @@ struct Connection {
     /// Every league's settings and what they pay, read the first time a club's finances show its league's prize
     /// money (see `league_prizes`), and kept up to date as the editor changes them.
     prizes: Option<Vec<PrizeMoney>>,
+    substitutes: Option<BTreeMap<u32, CompetitionSubstitutes>>,
     /// The squad rules of every competition the game is playing, read the first time the Competitions tab shows them
     /// (see `competition_rules`), and kept up to date as the editor changes them.
     rules: Option<Vec<CompetitionRules>>,
@@ -116,6 +128,10 @@ const FREEZE_EVERY: Duration = Duration::from_secs(2);
 const SAVE_SETTLES: Duration = Duration::from_secs(180);
 const SAVE_RECHECK: Duration = Duration::from_secs(5);
 const SAVE_RECHECK_LATER: Duration = Duration::from_secs(60);
+
+/// How often the hold reads the abilities of the players whose development the editor speeds up (see
+/// `Connection::hold_development`): the game raises a player's at some hour of its day, and a day can pass in a second.
+const DEVELOPMENT_EVERY: Duration = Duration::from_secs(10);
 
 /// How often the app looks whether a record of the players is due while it stays connected (see
 /// `Connection::record_as_game_moves_on`): a week of the game's time can pass in less than a minute.
@@ -162,6 +178,11 @@ fn best_value(field: &Field) -> i64 {
 /// The fields of a player that freezing his fitness holds: his energy and his match sharpness.
 const FITNESS: [&str; 2] = ["condition", "match_sharpness"];
 
+/// The fields of a player that speeding up his development reads: his current ability, which it writes, and his
+/// potential, which it stops at (see `Connection::hold_development`).
+const ABILITY: &str = "current_ability";
+const POTENTIAL: &str = "potential_ability";
+
 /// What the app keeps from getting worse while it is connected (see `Connection::hold_frozen`).
 #[derive(Default)]
 struct Frozen {
@@ -194,6 +215,10 @@ struct Frozen {
     /// Whether the boosts wait to be settled, as the lists were read while nothing could be written (see
     /// `Connection::settle_boosts`): the hold settles them first, once it can, and holds or puts back nothing before.
     boosts_unsettled: bool,
+    /// The players whose development the editor speeds up, by UID (see `Connection::hold_development`).
+    development: BTreeMap<u32, Sped>,
+    /// When the hold last read their abilities (see `DEVELOPMENT_EVERY`); none to read them at its next turn.
+    development_read: Option<Instant>,
 }
 
 /// Which squad rule: of which competition (the one of the lowest UID among those played under the same lists, as the
@@ -269,6 +294,16 @@ impl Frozen {
             && self.rules.is_empty()
             && !self.boosts.values().any(|boost| boost.active)
             && !self.boosts_changed
+            && self.development.is_empty()
+    }
+
+    /// Has each sped-up player count his next rise from the ability he has when the hold next reads him: after a save
+    /// was loaded, which may be of an earlier day than what the hold last read.
+    fn restart_development(&mut self) {
+        for sped in self.development.values_mut() {
+            sped.base = None;
+        }
+        self.development_read = None;
     }
 
     /// Whether the player `uid`'s boost holds now.
@@ -299,6 +334,13 @@ impl Frozen {
     /// A value the editor just wrote to a frozen field becomes what it is held at, so it is not taken back as if the
     /// game had changed it.
     fn note(&mut self, change: &Change, value: i64) {
+        // An ability the editor wrote is no rise of the game's to speed up: the next one counts from it.
+        if change.entity == Entity::Player
+            && change.field == ABILITY
+            && let Some(sped) = self.development.get_mut(&change.uid)
+        {
+            sped.written(value);
+        }
         let held = match change.entity {
             Entity::Club if change.field == "finance.balance" => self.money.get_mut(&change.uid),
             Entity::Player if change.field.starts_with("position.") => {
@@ -350,6 +392,10 @@ struct RememberedSave {
     /// The players boosted for a day of the game (see `Frozen::boosts`); not in the files of versions before it.
     #[serde(default)]
     boosts: BTreeMap<u32, Boost>,
+    /// The players whose development the editor speeds up, with their speeds (see `Frozen::development`); not in the
+    /// files of versions before it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    development: BTreeMap<u32, u8>,
 }
 
 impl RememberedSave {
@@ -362,6 +408,7 @@ impl RememberedSave {
             && self.stadiums.is_empty()
             && self.rules.is_empty()
             && self.boosts.is_empty()
+            && self.development.is_empty()
     }
 
     /// The players frozen in the way `kind` names.
@@ -590,6 +637,7 @@ impl StoredChange {
     /// The change as the log lists it: numbered `id`, in its mass edit `batch` as the log numbers them, written before
     /// this connection. Undo may take it back only if it was plain, as `Connection::check_earlier` works out further.
     fn into_logged(self, id: usize, batch: Option<u32>) -> LoggedChange {
+        let substitutes = SubstitutionNote::of(&self.change);
         LoggedChange {
             id,
             at: self.at,
@@ -610,6 +658,7 @@ impl StoredChange {
             objects: self.objects,
             prize: self.prize,
             rule: self.rule,
+            substitutes,
             stored: Some(StoredKey { session: self.session, id: self.id }),
             undo: self.option.map(Undo::Recall),
         }
@@ -767,6 +816,8 @@ struct Refrozen {
     boosted: Vec<String>,
     /// The players whose attributes were put back as they were before their boost, its day being over, by name.
     put_back: Vec<String>,
+    /// The players whose development the editor speeds up again, by name.
+    development: Vec<String>,
     /// How many are left for later, still remembered: the editor has no profile for this version of the game, or a
     /// check did not pass.
     waiting: usize,
@@ -782,6 +833,7 @@ impl Refrozen {
             && self.stadiums.is_empty()
             && self.boosted.is_empty()
             && self.put_back.is_empty()
+            && self.development.is_empty()
             && self.waiting == 0
     }
 }
@@ -872,6 +924,11 @@ struct PendingRecipe {
     plan: RecipePlan,
 }
 
+/// Whether a change of this tie can change the secondary nationalities the player filters match on.
+fn tie_changes_secondaries(tie: Tie) -> bool {
+    tie == Tie::Nationality
+}
+
 impl Connection {
     /// Reads every list. The change log is the one `kept` by a reload while the game has the same career, its own
     /// changes taken for earlier ones if the game has loaded a save meanwhile (see `forget_places`), or else the one
@@ -912,6 +969,7 @@ impl Connection {
         let mut connection = Self {
             session,
             players,
+            secondaries_read: false,
             staff,
             clubs,
             nationals,
@@ -928,6 +986,7 @@ impl Connection {
             season,
             people,
             prizes: None,
+            substitutes: None,
             rules: None,
             boosts_over: Vec::new(),
             fixtures: None,
@@ -1143,19 +1202,23 @@ impl Connection {
             + entry.clubs.len()
             + entry.fitness.len()
             + entry.positions.len()
-            + entry.stadiums.len();
+            + entry.stadiums.len()
+            + entry.development.len();
         entry.players.retain(|&uid| self.players.get(uid).is_some());
         entry.staff.retain(|&uid| self.staff.get(uid).is_some());
         entry.clubs.retain(|&uid| self.clubs.get(uid).is_some());
         entry.fitness.retain(|&uid| self.players.get(uid).is_some());
         entry.positions.retain(|&uid| self.players.get(uid).is_some());
         entry.stadiums.retain(|&uid, _| self.clubs.get(uid).is_some());
+        entry.development.retain(|&uid, &mut speed| self.players.get(uid).is_some() && development::offered(speed));
         let (players, staff) = (entry.players.clone(), entry.staff.clone());
         let (clubs, fitness, positions) = (entry.clubs.clone(), entry.fitness.clone(), entry.positions.clone());
         let stadiums = entry.stadiums.clone();
         let rules = entry.rules.clone();
+        let development = entry.development.clone();
         self.frozen.boosts = entry.boosts.clone();
-        if players.len() + staff.len() + clubs.len() + fitness.len() + positions.len() + stadiums.len() < count {
+        let kept = players.len() + staff.len() + clubs.len() + fitness.len() + positions.len() + stadiums.len();
+        if kept + development.len() < count {
             remembered.saves.retain(|_, save| !save.is_empty());
             let _ = remembered.write(path);
         }
@@ -1205,8 +1268,68 @@ impl Connection {
         } else {
             refrozen.waiting += rules.len();
         }
+        // The players whose development was sped up are sped up again, each counting his rises from the ability he has
+        // now: what the game gave him while the editor was not connected is not known, and is not sped up.
+        let ability_writable = safe && self.ability_field().is_ok();
+        for (uid, speed) in development {
+            if ability_writable {
+                self.frozen.development.insert(uid, Sped::new(speed));
+                refrozen.development.push(self.player_name(uid));
+            } else {
+                refrozen.waiting += 1;
+            }
+        }
+        self.frozen.development_read = None;
         self.settle_boosts(Some(path), &mut refrozen, true);
         refrozen
+    }
+
+    /// Gives each of the players `uids` the development speed `speed`: while the app is connected, each rise of his
+    /// current ability that the game gives him counts that many times, up to his potential, and the game spreads it over
+    /// his attributes at his next step of development (see `development.rs`). A speed of 1 takes it away: he develops at
+    /// the game's own pace again. Refused while abilities may not be written. The file at `path` remembers it for this
+    /// save, and the app speeds them up again when it connects to the save another time. Returns how many of them have
+    /// that speed now: those no longer in the lists are left out.
+    fn speed_up(&mut self, path: Option<&Path>, uids: Vec<u32>, speed: u8) -> Result<usize, Failure> {
+        if speed != 1 {
+            if !development::offered(speed) {
+                let failure = Failure::new("development.speed", format!("No development speed {speed}."));
+                return Err(failure.with("speed", speed));
+            }
+            self.ability_field()?;
+        }
+        let uids: Vec<u32> = uids.into_iter().filter(|&uid| self.players.get(uid).is_some()).collect();
+        let development = &mut self.frozen.development;
+        for &uid in &uids {
+            if speed == 1 {
+                development.remove(&uid);
+            } else {
+                // A player sped up already keeps counting from where he was.
+                development.entry(uid).and_modify(|sped| sped.speed = speed).or_insert_with(|| Sped::new(speed));
+            }
+        }
+        // The hold reads them at once, which gives those new to it their ability now to count from.
+        self.frozen.development_read = None;
+        self.remember(path, |save| {
+            for &uid in &uids {
+                if speed == 1 {
+                    save.development.remove(&uid);
+                } else {
+                    save.development.insert(uid, speed);
+                }
+            }
+        });
+        Ok(uids.len())
+    }
+
+    /// The field of a player's current ability, which speeding up his development writes; refused, with why, while it
+    /// may not be written.
+    fn ability_field(&self) -> Result<Field, Failure> {
+        let field = self.session.field(Entity::Player, ABILITY)?;
+        if let Some(lock) = self.session.field_lock(&field) {
+            return Err(EditError::Locked { field: field.key.clone(), lock }.into());
+        }
+        Ok(field)
     }
 
     /// Settles the boosts of this save once the lists were read, on connecting or a reload: the game may have loaded
@@ -1260,6 +1383,50 @@ impl Connection {
         if self.frozen.boosts != before {
             self.remember_boosts(path);
         }
+    }
+
+    /// Speeds up the development of the players the editor was given a speed for (see `development.rs`): every little
+    /// while (`DEVELOPMENT_EVERY`), each one's current ability is read, and a rise the game gave him since gets his
+    /// speed less one times as much on top, up to his potential; the game spreads it over his attributes at his next
+    /// step of development. Not while the game may have loaded another save since the lists were read: reading them again
+    /// has each player count his rises from what he has then. A write the game got in the way of is tried again at the
+    /// next read.
+    fn hold_development(&mut self) {
+        if self.frozen.development.is_empty() || self.session.save_changed() {
+            return;
+        }
+        if self.frozen.development_read.is_some_and(|read| read.elapsed() < DEVELOPMENT_EVERY) {
+            return;
+        }
+        let (Ok(ability), Ok(potential)) =
+            (self.session.field(Entity::Player, ABILITY), self.session.field(Entity::Player, POTENTIAL))
+        else {
+            return;
+        };
+        let fields = [ability.clone(), potential];
+        let mut raised = Vec::new();
+        for (&uid, sped) in &mut self.frozen.development {
+            let Some(target) = self.players.get(uid).map(|player| player.target()) else {
+                continue;
+            };
+            let Ok(values) = self.session.read_fields(&target, &fields) else {
+                continue;
+            };
+            let (Some(now), Some(most)) = (values[0], values[1]) else {
+                continue;
+            };
+            if let Some(to) = sped.target(now, most)
+                && self.session.write_field_if(&target, &ability, now, to).is_ok()
+            {
+                sped.written(to);
+                raised.push((uid, to));
+            }
+        }
+        // The lists show the ability given, as the profile reads it.
+        for (uid, to) in raised {
+            self.players.update(uid, |player| player.note_change(ABILITY, to));
+        }
+        self.frozen.development_read = Some(Instant::now());
     }
 
     /// Holds the attributes of each player boosted today at their best, and puts back those of each player whose day
@@ -1824,8 +1991,11 @@ impl Connection {
             writable: self.session.process.can_write(),
             known_build: self.session.known_build(),
             gender_known: self.session.layout.player.gender.is_some() && self.session.layout.staff.gender.is_some(),
+            made_by_game_known: self.session.layout.player.made_by_game.is_some(),
             arranges_transfers: self.session.arranges_transfers(),
             arranges_loans: self.session.arranges_loans(),
+            arranges_sell_on: self.session.arranges_sell_on(),
+            arranges_profit_share: self.session.arranges_profit_share(),
             health: Health::clone(&self.session.health()),
             refrozen: None,
         }
@@ -1836,11 +2006,41 @@ impl Connection {
         self.next_id - 1
     }
 
+    /// Reads every player's secondary nationalities into his summary, once, for the filters that ask for them
+    /// (`PlayerFilter::nation_secondary`); a player whose ties cannot be read keeps none, so no filter over him is
+    /// widened. Ties changed since are taken by reading them again (`forget_secondaries`).
+    fn read_secondaries(&mut self) {
+        if self.secondaries_read {
+            return;
+        }
+        let session = &self.session;
+        fill_secondary_nations(&mut self.players, |player| {
+            secondary_nation_names(session.relations(player).unwrap_or_default())
+        });
+        self.secondaries_read = true;
+    }
+
+    /// Forgets the secondary nationalities read into the summaries, after a tie was changed or undone, so the next
+    /// filter that asks for them reads them again.
+    fn forget_secondaries(&mut self) {
+        if !self.secondaries_read {
+            return;
+        }
+        self.secondaries_read = false;
+        let uids: Vec<u32> = self.players.iter().map(|player| player.uid).collect();
+        for uid in uids {
+            self.players.update(uid, |player| player.secondary_nations.clear());
+        }
+    }
+
     /// The players, staff or clubs a search and its filter select, as edit targets with names.
-    fn select(&self, entity: Entity, query: &str, filters: Filters) -> Vec<(Target, String)> {
+    fn select(&mut self, entity: Entity, query: &str, filters: Filters) -> Vec<(Target, String)> {
         match entity {
             Entity::Player => {
                 let filter = filters.player_filter.unwrap_or_default();
+                if filter.player.asks_secondary_nation() {
+                    self.read_secondaries();
+                }
                 let hits = self.players.search(query).into_iter().filter(|p| filter.matches(p));
                 hits.map(|p| (p.target(), p.name.clone())).collect()
             }
@@ -1888,6 +2088,7 @@ impl Connection {
             objects: None,
             prize: None,
             rule: None,
+            substitutes: None,
             stored: None,
             undo: None,
         }
@@ -2040,11 +2241,29 @@ impl Connection {
         self.push_log(LoggedChange { undo: Some(Undo::Retirement(done)), ..entry })
     }
 
+    /// Logs keeping a member of staff from retiring just written, as a change of his `retirement` from the day he was
+    /// to retire on to none, undone as a player's is.
+    fn log_staff_retirement(&mut self, done: RetirementSet) -> LoggedChange {
+        let change = Change {
+            entity: Entity::Staff,
+            uid: done.player,
+            field: "retirement".to_owned(),
+            old: done.date.map_or(0, FmDate::to_number),
+            new: 0,
+        };
+        let entry = self.entry(change, self.staff_name(done.player), None);
+        self.push_log(LoggedChange { undo: Some(Undo::Retirement(done)), ..entry })
+    }
+
     /// Logs a change to a player's ties just written, as a change of his field `tie.nationality`,
     /// `tie.trainedInNation`, `tie.trainedAtClub` or `tie.workPermit` from one nation's or club's UID to the other's
     /// (0 for none).
     fn log_tie(&mut self, done: RelationSet) -> LoggedChange {
         let tie = done.before.as_ref().or(done.after.as_ref()).map_or(Tie::Nationality, |relation| relation.tie);
+        // Only a change of a secondary nationality is what the nation filter matches on: read them again when next asked.
+        if tie_changes_secondaries(tie) {
+            self.forget_secondaries();
+        }
         let field = match tie {
             Tie::Nationality => "tie.nationality",
             Tie::TrainedInNation => "tie.trainedInNation",
@@ -2179,9 +2398,9 @@ impl Connection {
     }
 
     /// Works out giving the member of staff `uid` the job `job` at his club.
-    fn plan_staff_job(&self, uid: u32, job: u8) -> Result<StaffPlan, Failure> {
+    fn plan_staff_job(&self, uid: u32, job: u8, team: Option<usize>) -> Result<StaffPlan, Failure> {
         let member = self.staff.get(uid).ok_or_else(|| not_found(Entity::Staff, uid))?;
-        self.session.plan_staff_job(member, job).map_err(|err| self.with_names(err.into()))
+        self.session.plan_staff_job(member, job, team).map_err(|err| self.with_names(err.into()))
     }
 
     /// Works out releasing the member of staff `uid` from his club.
@@ -2296,6 +2515,8 @@ impl Connection {
                 fee: None,
                 arranged: None,
                 ending,
+                sell_on: None,
+                profit_share: None,
                 loan_until: None,
             }),
             undo: Some(Undo::Staff(LoggedStaff { done, club, club_uid, job, contract_expires, paid })),
@@ -2332,10 +2553,17 @@ impl Connection {
 
     /// Works out arranging the transfer of the player `uid` to the club `club` for the next day, for `fee` pounds, on
     /// the contract `terms`, for the game to make on that day.
-    fn plan_arranged(&self, uid: u32, club: u32, terms: MoveTerms, fee: i64) -> Result<ArrangedPlan, Failure> {
+    fn plan_arranged(
+        &self,
+        uid: u32,
+        club: u32,
+        terms: MoveTerms,
+        fee: i64,
+        shares: TransferShares,
+    ) -> Result<ArrangedPlan, Failure> {
         let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
         let to = self.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
-        Ok(self.session.plan_arranged_transfer(player, to, terms, fee, &self.human_clubs)?)
+        Ok(self.session.plan_arranged_transfer(player, to, terms, fee, shares, &self.human_clubs)?)
     }
 
     /// Works out arranging the loan of the player `uid` to the club `club` from the next day, on the terms `loan`, for
@@ -2375,6 +2603,8 @@ impl Connection {
             fee: (plan.fee > 0).then_some(plan.fee),
             arranged: Some(plan.move_day.to_number()),
             ending: None,
+            sell_on: done.sell_on,
+            profit_share: done.profit_share,
             loan_until: plan.loan.map(|loan| loan.until),
         };
         let change = Change {
@@ -2688,6 +2918,8 @@ impl Connection {
                 fee,
                 arranged: None,
                 ending: None,
+                sell_on: None,
+                profit_share: None,
                 loan_until: None,
             }),
             undo: Some(Undo::Move(before)),
@@ -2720,6 +2952,8 @@ impl Connection {
             fee: None,
             arranged: None,
             ending: None,
+            sell_on: None,
+            profit_share: None,
             loan_until: None,
         };
         let entry = self.entry(change, self.player_name(done.player), None);
@@ -2802,7 +3036,17 @@ impl Connection {
             Some(Undo::Cohesion(cohesion)) => self.session.undo_cohesion(&cohesion)?,
             Some(Undo::Tactics(tactics)) => self.session.undo_tactics(&tactics)?,
             Some(Undo::Retirement(retirement)) => self.session.undo_retirement(&retirement)?,
-            Some(Undo::Tie(tie)) => self.session.undo_relation(&tie)?,
+            Some(Undo::Tie(tie)) => {
+                self.session.undo_relation(&tie)?;
+                if tie
+                    .before
+                    .as_ref()
+                    .or(tie.after.as_ref())
+                    .is_none_or(|relation| tie_changes_secondaries(relation.tie))
+                {
+                    self.forget_secondaries();
+                }
+            }
             Some(Undo::Clause(clause)) => self.session.undo_clause(&clause)?,
             Some(Undo::Staff(logged)) => {
                 // What the club paid goes back first; if he cannot go back, it is paid again.
@@ -2824,6 +3068,10 @@ impl Connection {
                 if let Some(found) = &mut self.prizes {
                     done.note(found, true);
                 }
+            }
+            Some(Undo::Substitutes(done)) => {
+                self.session.undo_substitution_change(&done)?;
+                self.substitutes = None;
             }
             Some(Undo::Rule(done, held)) => match (self.session.undo_rule_change(&done), &held) {
                 (Ok(()), _) => {
@@ -3048,6 +3296,9 @@ impl Connection {
             }),
             Entity::Staff => self.staff.update(change.uid, |s| {
                 s.note_change(&change.field, value);
+                if change.field == "date_of_birth" {
+                    s.note_birth(today);
+                }
                 if let Some(nation) = nation {
                     (s.nation, s.nation_uid) = (Some(nation.name), nation.uid);
                 }
@@ -3125,6 +3376,8 @@ struct LoggedChange {
     /// `rule.next.N` (see `rule_field`) from one count of players to the other: the rule.
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<RuleNote>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    substitutes: Option<SubstitutionNote>,
     /// For an earlier change: what the history file calls it.
     #[serde(skip)]
     stored: Option<StoredKey>,
@@ -3242,6 +3495,7 @@ enum Undo {
     Staff(LoggedStaff),
     /// Prize money a league pays: the amounts it wrote, which the undo writes back.
     Prize(PrizeChange),
+    Substitutes(SubstitutionChange),
     /// A squad rule of a competition: what it wrote to the season's list and to the nation's rules, which the undo
     /// writes back; and, for a rule the editor holds from then on (see `Frozen::rules`), which rule that is.
     Rule(RuleChange, Option<RuleKey>),
@@ -3378,6 +3632,8 @@ struct SquadRow {
     positions_frozen: bool,
     /// Whether his attributes are at their best until the game's day is over (see `boost_team`).
     boosted: bool,
+    /// His development speed, when the editor speeds it up (see `set_development_speed`).
+    development_speed: Option<u8>,
 }
 
 /// A player a move can release to make room: his list row, and what makes him a worse choice.
@@ -3482,6 +3738,12 @@ struct MovedClubs {
     /// For a member of staff released: how his contract was ended, and what he was paid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ending: Option<Ending>,
+    /// The share of the next sale read from the arranged transfer offer.
+    #[serde(rename = "sellOn", default, skip_serializing_if = "Option::is_none")]
+    sell_on: Option<u8>,
+    /// The share of the profit on the next sale read from the arranged transfer offer.
+    #[serde(rename = "profitShare", default, skip_serializing_if = "Option::is_none")]
+    profit_share: Option<u8>,
     /// For a loan arranged for the game to make: its last day, as a number like 20280629.
     #[serde(rename = "loanUntil", default, skip_serializing_if = "Option::is_none")]
     loan_until: Option<i64>,
@@ -3539,6 +3801,10 @@ struct ArrangedPreview {
     to: ClubName,
     /// Pounds; the game pays it on the day.
     fee: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sell_on: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profit_share: Option<u8>,
     /// The day the game makes the move, as a number like 20261019.
     move_day: i64,
     contract: NewContract,
@@ -3563,6 +3829,19 @@ struct LoanPreview {
     option_fee: Option<i64>,
     /// His squad status at the club he joins.
     squad_status: u8,
+    /// The club he left this season, when the loan would take him to a third (see `Session::moved_this_season`):
+    /// in a transfer window the game calls such a loan off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    moved_from: Option<MovedFrom>,
+}
+
+/// The club a player left this season, and the day he left it as a number like 20270901.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MovedFrom {
+    uid: u32,
+    name: String,
+    left: i64,
 }
 
 /// A loan's terms as the dialog sends them.
@@ -3592,7 +3871,7 @@ impl From<LoanRequest> for LoanDeal {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct Filters {
-    player_filter: Option<PlayerFilter>,
+    player_filter: Option<PlayerListFilter>,
     staff_filter: Option<StaffFilter>,
     club_filter: Option<ClubFilter>,
 }
@@ -3857,11 +4136,16 @@ struct ConnectionInfo {
     known_build: bool,
     /// Whether the layout tells women from men, players and staff alike: the lists offer that filter only then.
     gender_known: bool,
+    /// Whether the layout places the game's mark of the players it made: the player list offers the newgens' filter
+    /// only then.
+    made_by_game_known: bool,
     /// Whether a transfer can be arranged for the game to make the next day: this version of the game's layout places
     /// its transfers, and the editor can take blocks of the game's heap (Windows).
     arranges_transfers: bool,
     /// Whether a loan can be arranged the same way: the layout places the game's loan offers too.
     arranges_loans: bool,
+    arranges_sell_on: bool,
+    arranges_profit_share: bool,
     /// What the checks the editor makes before it writes found on this game.
     health: Health,
     /// Only from `connect`: what it froze again of what was frozen in this save before, when there was any.
@@ -3940,7 +4224,17 @@ macro_rules! coded_failures {
     )*};
 }
 
-coded_failures!(EditError, MoveError, PrizeError, RecipeError, RuleError, ScoutError, SessionError, fmlibre_mem::Error);
+coded_failures!(
+    EditError,
+    MoveError,
+    PrizeError,
+    RecipeError,
+    RuleError,
+    ScoutError,
+    SessionError,
+    SubstitutionError,
+    fmlibre_mem::Error
+);
 
 impl<T> From<std::sync::PoisonError<T>> for Failure {
     fn from(err: std::sync::PoisonError<T>) -> Self {
@@ -4085,6 +4379,10 @@ async fn reload(
         let mut connection = Connection::load(session, &folders, Some(kept))?;
         if connection.save == save {
             connection.frozen = frozen;
+            if loaded {
+                // The save loaded may be of an earlier day: each sped-up player counts his rises from what he has now.
+                connection.frozen.restart_development();
+            }
             // A save loaded again has its stadiums' own names back: the ones the editor gave are given again now. So
             // are the counts of the squad rules it holds, which the game makes anew whenever it loads a save. The save
             // may be of another day than the boosts', or made before them.
@@ -4133,12 +4431,15 @@ fn search_players(
     state: State<'_, AppState>,
     query: String,
     limit: usize,
-    filter: Option<PlayerFilter>,
+    filter: Option<PlayerListFilter>,
     order: Option<PlayerOrder>,
 ) -> Result<Page<fmlibre_core::PlayerSummary>, Failure> {
-    let guard = state.0.lock()?;
-    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
     let filter = filter.unwrap_or_default();
+    if filter.player.asks_secondary_nation() {
+        connection.read_secondaries();
+    }
     Ok(page(
         &connection.players,
         &query,
@@ -4233,6 +4534,7 @@ async fn league_prizes(app: tauri::AppHandle, club: u32, again: bool) -> Result<
             return Ok(LeaguePrizes { unavailable: None, league: None });
         };
         if again || connection.prizes.is_none() {
+            connection.substitutes = None;
             connection.prizes = match connection.session.checked_prize_money() {
                 Ok(found) => Some(found),
                 Err(PrizeReadError::Unavailable(reason)) => {
@@ -4244,6 +4546,145 @@ async fn league_prizes(app: tauri::AppHandle, club: u32, again: bool) -> Result<
         Ok(LeaguePrizes { unavailable: None, league: connection.league_prizes(league_uid) })
     })
     .await?
+}
+
+#[derive(Clone, Serialize)]
+struct SubstitutionNote {
+    from: Option<SubstitutionRule>,
+    to: Option<SubstitutionRule>,
+}
+
+impl SubstitutionNote {
+    fn of(change: &Change) -> Option<Self> {
+        let rule = |value| u8::try_from(value).ok().and_then(substitution_rule).copied();
+        (change.field == "substitutes").then(|| Self { from: rule(change.old), to: rule(change.new) })
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SubstitutionOption {
+    number: u8,
+    #[serde(flatten)]
+    rule: SubstitutionRule,
+}
+
+#[derive(Serialize)]
+struct SubstitutesRead {
+    unavailable: Option<&'static str>,
+    competitions: BTreeMap<u32, CompetitionSubstitutionView>,
+    options: Vec<SubstitutionOption>,
+}
+
+#[derive(Serialize)]
+struct CompetitionSubstitutionView {
+    rule: Option<SubstitutionOption>,
+    unavailable: Option<&'static str>,
+}
+
+impl SubstitutionOption {
+    fn of(number: u8) -> Option<Self> {
+        substitution_rule(number).map(|&rule| Self { number, rule })
+    }
+}
+
+#[tauri::command]
+async fn competition_substitutes(app: tauri::AppHandle, again: bool) -> Result<SubstitutesRead, Failure> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut guard = state.0.lock()?;
+        let connection = guard.as_mut().ok_or_else(not_connected)?;
+        let unavailable = |reason| {
+            Ok(SubstitutesRead { unavailable: Some(reason), competitions: BTreeMap::new(), options: Vec::new() })
+        };
+        if !connection.session.places_substitution_rules() {
+            return unavailable("layout");
+        }
+        if again {
+            connection.substitutes = None;
+            connection.prizes = None;
+        }
+        if connection.prizes.is_none() {
+            connection.prizes = Some(match connection.session.checked_prize_money() {
+                Ok(found) => found,
+                Err(PrizeReadError::Unavailable(PrizeUnavailable::Build)) => return unavailable("build"),
+                Err(PrizeReadError::Unavailable(PrizeUnavailable::Unreadable)) => return unavailable("unreadable"),
+                Err(PrizeReadError::Memory(err)) => return Err(err.into()),
+            });
+        }
+        let found = connection.prizes.as_deref().unwrap_or_default();
+        if connection.substitutes.is_none() {
+            connection.substitutes = Some(connection.session.competition_substitutes(found)?);
+        }
+        let mut competitions: BTreeMap<_, _> = connection
+            .substitutes
+            .iter()
+            .flatten()
+            .map(|(&uid, entry)| {
+                let rule = entry.rule.and_then(SubstitutionOption::of);
+                let unavailable = if rule.is_some() {
+                    None
+                } else if entry.rule.is_none() {
+                    Some("mixed")
+                } else {
+                    Some("unreadable")
+                };
+                (uid, CompetitionSubstitutionView { rule, unavailable })
+            })
+            .collect();
+        for uid in found
+            .iter()
+            .filter_map(|prize| prize.competition.as_ref().map(|c| c.uid))
+            .chain(connection.rules.iter().flatten().map(|rules| rules.competition.uid))
+        {
+            competitions
+                .entry(uid)
+                .or_insert(CompetitionSubstitutionView { rule: None, unavailable: Some("noSettings") });
+        }
+        let mut options: Vec<_> = (0..SUBSTITUTION_RULES.len() as u8)
+            .filter(|&number| offered(number))
+            .filter_map(SubstitutionOption::of)
+            .collect();
+        options.sort_by_key(|option| (option.rule.named, option.rule.used, option.rule.windows));
+        Ok(SubstitutesRead { unavailable: None, competitions, options })
+    })
+    .await?
+}
+
+#[tauri::command]
+fn set_competition_substitutes(
+    state: State<'_, AppState>,
+    uid: u32,
+    rule: u8,
+) -> Result<Option<LoggedChange>, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    connection.refuse_after_load()?;
+    if !connection.session.profile.as_ref().is_some_and(|profile| profile.prize_money) {
+        return Err(SubstitutionError::NotInLayout.into());
+    }
+    let found = connection.prizes.as_deref().unwrap_or_default();
+    let plan = connection.session.plan_substitution_change(found, uid, rule)?;
+    if plan.is_empty() {
+        return Ok(None);
+    }
+    let name = found
+        .iter()
+        .filter_map(|prize| prize.competition.as_ref())
+        .find(|competition| competition.uid == uid)
+        .map_or_else(|| uid.to_string(), |c| c.name.clone());
+    connection.session.apply_substitution_change(&plan)?;
+    connection.substitutes = None;
+    let change = Change {
+        entity: Entity::Competition,
+        uid,
+        field: "substitutes".to_owned(),
+        old: plan.from.map_or(-1, i64::from),
+        new: i64::from(rule),
+    };
+    let substitutes = SubstitutionNote::of(&change);
+    let entry = connection.entry(change, name, None);
+    Ok(Some(connection.push_log(LoggedChange { substitutes, undo: Some(Undo::Substitutes(plan)), ..entry })))
 }
 
 /// The sponsorship deals the club `club` holds, as its Sponsorship screen lists them and the ones that have ended too; or
@@ -4260,6 +4701,52 @@ fn club_sponsorships(state: State<'_, AppState>, club: u32) -> Result<ClubSponso
         }
         Err(SponsorshipReadError::Memory(err)) => Err(err.into()),
     }
+}
+
+/// The sell-on clauses that concern the club `club`, as the game's Finances > Clauses page lists them: the shares of
+/// players' next sales the club is owed, each with the player, who plays elsewhere, and those its own players carry,
+/// each with the club owed; by the players' names. Empty where the editor cannot read them on this version of the game.
+/// Read from the game each time: the chunks of the one pool that keeps them, and no scan. Only reads.
+#[tauri::command]
+fn club_sale_shares(state: State<'_, AppState>, club: u32) -> Result<ClubSaleShares, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let summary = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
+    let found = match connection.session.club_sale_shares(summary, &connection.players) {
+        Ok(found) => found,
+        Err(NextSaleError::Memory(err)) => return Err(err.into()),
+        Err(NextSaleError::Unknown | NextSaleError::Unread) => return Ok(ClubSaleShares::default()),
+    };
+    // A share of a player the lists no longer hold, one who has retired, is left out: there is no one to name.
+    let rows = |shares: Vec<SaleShare>| {
+        let mut rows: Vec<ClubSaleShare> = shares
+            .into_iter()
+            .filter_map(|share| {
+                connection.players.get(share.player_uid).map(|player| ClubSaleShare { player: player.clone(), share })
+            })
+            .collect();
+        rows.sort_by(|a, b| a.player.name.cmp(&b.player.name));
+        rows
+    };
+    Ok(ClubSaleShares { owed: rows(found.owed), carried: rows(found.carried) })
+}
+
+/// The sell-on clauses that concern a club (see `club_sale_shares`).
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct ClubSaleShares {
+    /// The shares the club is owed, of players it sold.
+    owed: Vec<ClubSaleShare>,
+    /// The shares its players carry, owed to other clubs.
+    carried: Vec<ClubSaleShare>,
+}
+
+/// A share of a player's next sale, with the player, for his name, his club and his profile.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClubSaleShare {
+    player: PlayerSummary,
+    share: SaleShare,
 }
 
 /// A club's sponsorship deals, or why the app shows none on this version of the game.
@@ -4429,12 +4916,15 @@ struct CompetitionRulesSet {
 async fn export_players(
     app: tauri::AppHandle,
     query: String,
-    filter: Option<PlayerFilter>,
+    filter: Option<PlayerListFilter>,
     order: Option<PlayerOrder>,
     format: ExportFormat,
 ) -> Result<ExportReport, Failure> {
     export_list(app, "players", format, move |connection, header, out| {
         let filter = filter.unwrap_or_default();
+        if filter.player.asks_secondary_nation() {
+            connection.read_secondaries();
+        }
         let mut hits = connection.players.search(&query);
         hits.retain(|player| filter.matches(player));
         if let Some(order) = order {
@@ -4510,7 +5000,7 @@ async fn export_list(
     app: tauri::AppHandle,
     what: &'static str,
     format: ExportFormat,
-    write: impl FnOnce(&Connection, &ExportHeader, &mut std::io::BufWriter<std::fs::File>) -> std::io::Result<Exported>
+    write: impl FnOnce(&mut Connection, &ExportHeader, &mut std::io::BufWriter<std::fs::File>) -> std::io::Result<Exported>
     + Send
     + 'static,
 ) -> Result<ExportReport, Failure> {
@@ -4519,8 +5009,8 @@ async fn export_list(
         let folder = folder.ok_or_else(|| Failure::new("export.noFolder", "There is no folder to export to."))?;
         let failed = |err: std::io::Error| export_failure(&folder, err);
         let state = app.state::<AppState>();
-        let guard = state.0.lock()?;
-        let connection = guard.as_ref().ok_or_else(not_connected)?;
+        let mut guard = state.0.lock()?;
+        let connection = guard.as_mut().ok_or_else(not_connected)?;
         let header = ExportHeader {
             writer: format!("FMLibreEditor {}", app.package_info().version),
             game: connection.session.game.name(),
@@ -4717,8 +5207,8 @@ fn national_squad(state: State<'_, AppState>, uid: u32, kind: Option<u8>) -> Res
         index: squad.index,
         kind: squad.kind,
         age_limit: squad.age_limit,
-        captain: None,
-        vice_captain: None,
+        captain: squad.captain,
+        vice_captain: squad.vice_captain,
         human_club: false,
         players: squad
             .players
@@ -4743,6 +5233,7 @@ fn national_squad(state: State<'_, AppState>, uid: u32, kind: Option<u8>) -> Res
                     fitness_frozen: connection.frozen.fitness.contains_key(&member.uid),
                     positions_frozen: connection.frozen.positions.contains_key(&member.uid),
                     boosted: connection.frozen.boosted(member.uid),
+                    development_speed: connection.frozen.development.get(&member.uid).map(|sped| sped.speed),
                 })
             })
             .collect(),
@@ -5113,6 +5604,83 @@ fn freeze_attributes(
         }
     });
     Ok(connection.frozen.attributes.keys().copied().collect())
+}
+
+/// The development speed of each of the players `uids` that the editor speeds up (see `development.rs`); those left out
+/// develop at the game's own pace.
+#[tauri::command]
+fn development_speeds(state: State<'_, AppState>, uids: Vec<u32>) -> Result<BTreeMap<u32, u8>, Failure> {
+    let guard = state.0.lock()?;
+    let Some(connection) = guard.as_ref() else {
+        return Ok(BTreeMap::new());
+    };
+    let speeds = &connection.frozen.development;
+    Ok(uids.into_iter().filter_map(|uid| speeds.get(&uid).map(|sped| (uid, sped.speed))).collect())
+}
+
+/// Gives each of the players `uids` the development speed `speed` (see `Connection::speed_up`). Returns how many of them
+/// have that speed now: those no longer in the lists are left out.
+#[tauri::command]
+fn set_development_speed(
+    state: State<'_, AppState>,
+    file: State<'_, FrozenFile>,
+    uids: Vec<u32>,
+    speed: u8,
+) -> Result<usize, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    connection.speed_up(file.0.as_deref(), uids, speed)
+}
+
+/// How the players of a nation develop: how many of them the lists hold, and how many of those have each development
+/// speed the editor gives (see `set_nation_development_speed`); those at the game's own pace are left out.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NationDevelopment {
+    players: usize,
+    speeds: BTreeMap<u8, usize>,
+}
+
+/// The players of the nation `nation` (its UID) in the lists: the women where `women`, else the men, as its national
+/// team is the women's or the men's.
+fn nation_players(connection: &Connection, nation: u32, women: bool) -> Vec<u32> {
+    let players = connection.players.iter();
+    players
+        .filter(|player| player.nation_uid == Some(nation) && (player.woman == Some(true)) == women)
+        .map(|player| player.uid)
+        .collect()
+}
+
+/// How the players of the nation `nation` develop, the women's or the men's as `women` says.
+#[tauri::command]
+fn nation_development(state: State<'_, AppState>, nation: u32, women: bool) -> Result<NationDevelopment, Failure> {
+    let guard = state.0.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let uids = nation_players(connection, nation, women);
+    let mut speeds = BTreeMap::new();
+    for uid in &uids {
+        if let Some(sped) = connection.frozen.development.get(uid) {
+            *speeds.entry(sped.speed).or_insert(0) += 1;
+        }
+    }
+    Ok(NationDevelopment { players: uids.len(), speeds })
+}
+
+/// Gives every player of the nation `nation` the lists hold, the women's or the men's as `women` says, the
+/// development speed `speed`, wherever they play (see `Connection::speed_up`). Players the game makes later are not
+/// covered. Returns how many have that speed now.
+#[tauri::command]
+fn set_nation_development_speed(
+    state: State<'_, AppState>,
+    file: State<'_, FrozenFile>,
+    nation: u32,
+    women: bool,
+    speed: u8,
+) -> Result<usize, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let uids = nation_players(connection, nation, women);
+    connection.speed_up(file.0.as_deref(), uids, speed)
 }
 
 /// The players whose attributes are frozen.
@@ -5598,17 +6166,22 @@ async fn plan_arranged_transfer(
     club: u32,
     terms: MoveTerms,
     fee: Option<i64>,
+    sell_on: Option<u8>,
+    profit_share: Option<u8>,
 ) -> Result<ArrangedPreview, Failure> {
     tauri::async_runtime::spawn_blocking(move || -> Result<ArrangedPreview, Failure> {
         let state = app.state::<AppState>();
         let guard = state.0.lock()?;
         let connection = guard.as_ref().ok_or_else(not_connected)?;
-        let plan = connection.plan_arranged(uid, club, terms, fee.unwrap_or(0))?;
+        let plan =
+            connection.plan_arranged(uid, club, terms, fee.unwrap_or(0), TransferShares { sell_on, profit_share })?;
         let name = |uid: u32| ClubName { uid, name: connection.club_name(uid) };
         Ok(ArrangedPreview {
             from: name(plan.from_club),
             to: name(plan.to_club),
             fee: plan.fee,
+            sell_on: plan.sell_on,
+            profit_share: plan.profit_share,
             move_day: plan.move_day.to_number(),
             contract: plan.terms,
         })
@@ -5626,12 +6199,15 @@ async fn arrange_transfer(
     club: u32,
     terms: MoveTerms,
     fee: Option<i64>,
+    sell_on: Option<u8>,
+    profit_share: Option<u8>,
 ) -> Result<LoggedChange, Failure> {
     tauri::async_runtime::spawn_blocking(move || -> Result<LoggedChange, Failure> {
         let state = app.state::<AppState>();
         let mut guard = state.0.lock()?;
         let connection = guard.as_mut().ok_or_else(not_connected)?;
-        let plan = connection.plan_arranged(uid, club, terms, fee.unwrap_or(0))?;
+        let plan =
+            connection.plan_arranged(uid, club, terms, fee.unwrap_or(0), TransferShares { sell_on, profit_share })?;
         let done = connection.session.apply_arranged_transfer(&plan)?;
         Ok(connection.log_arranged(done, &plan))
     })
@@ -5665,6 +6241,15 @@ async fn plan_arranged_loan(
         let loan = LoanDeal::from(loan);
         let plan = connection.plan_loan(uid, club, loan)?;
         let name = |uid: u32| ClubName { uid, name: connection.club_name(uid) };
+        let moved_from =
+            connection.players.get(uid).zip(connection.clubs.get(plan.to_club)).and_then(|(player, to)| {
+                let last = connection.session.moved_this_season(player, to, plan.move_day)?;
+                Some(MovedFrom {
+                    uid: last.uid,
+                    name: last.name.unwrap_or_else(|| connection.club_name(last.uid)),
+                    left: last.left.map_or(0, FmDate::to_number),
+                })
+            });
         Ok(LoanPreview {
             from: name(plan.from_club),
             to: name(plan.to_club),
@@ -5675,6 +6260,7 @@ async fn plan_arranged_loan(
             monthly_fee: loan.monthly_fee,
             option_fee: loan.option_fee,
             squad_status: plan.terms.squad_status,
+            moved_from,
         })
     })
     .await?
@@ -5921,10 +6507,15 @@ fn end_staff_contract(
 
 /// Gives the member of staff `uid` the job `job` (a contract code) at his club, and logs it.
 #[tauri::command]
-fn change_staff_job(state: State<'_, AppState>, uid: u32, job: u8) -> Result<LoggedChange, Failure> {
+fn change_staff_job(
+    state: State<'_, AppState>,
+    uid: u32,
+    job: u8,
+    team: Option<usize>,
+) -> Result<LoggedChange, Failure> {
     let mut guard = state.0.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    let plan = connection.plan_staff_job(uid, job)?;
+    let plan = connection.plan_staff_job(uid, job, team)?;
     let done = connection.session.apply_staff_plan(&plan)?;
     Ok(connection.log_staff(done, None, None))
 }
@@ -6162,6 +6753,19 @@ fn keep_playing(state: State<'_, AppState>, uid: u32) -> Result<LoggedChange, Fa
     Ok(connection.log_retirement(done, None))
 }
 
+/// Keeps the member of staff `uid` from retiring: the retirement the game has planned for him is taken out of its plans
+/// (staff have no trait that keeps them working, so the game may plan one again later). Logged as one change of his
+/// `retirement` to none, and undone as one.
+#[tauri::command]
+fn keep_working(state: State<'_, AppState>, uid: u32) -> Result<LoggedChange, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let member = connection.staff.get(uid).ok_or_else(|| not_found(Entity::Staff, uid))?;
+    let plan = connection.session.plan_keep_working(member)?;
+    let done = connection.session.apply_retirement(&plan)?;
+    Ok(connection.log_staff_retirement(done))
+}
+
 /// Points the tie `index` of the player `uid` at the nation `nation` or the club `club` (by UID), and gives a
 /// training the homegrown rule `rule`; what is left out stays. Logged and undone like any change.
 #[tauri::command]
@@ -6363,10 +6967,10 @@ fn homegrown_rules() -> Vec<u8> {
 #[serde(rename_all = "camelCase")]
 struct ScoutingOverview {
     club: ClubSummary,
-    /// Pounds; a week for the wages.
+    /// Pounds; a week for the wages. The wage budget is the most the club's wages may come to.
     transfer_budget: Option<i64>,
     wage_budget: Option<i64>,
-    /// What the club can still add to its wage bill a week.
+    /// What the club can still add to its wage bill a week: the wage budget the game has left.
     wage_room: Option<i64>,
     report: SquadReport,
     positions: &'static [ScoutPosition],
@@ -6383,14 +6987,10 @@ fn scouting_club(connection: &Connection) -> Result<&ClubSummary, Failure> {
     connection.clubs.get(uid).ok_or_else(|| not_found(Entity::Club, uid))
 }
 
-/// The club as a buyer: its transfer budget and wage budget, pounds, when its finances can be read.
+/// The club as a buyer: its transfer budget, wage budget and wage spending, pounds, when its finances can be read.
 fn scouting_buyer<'a>(connection: &'a Connection, club: &'a ClubSummary) -> Result<Buyer<'a>, Failure> {
     let finances = connection.session.club_details(club)?.and_then(|details| details.finances);
-    Ok(Buyer {
-        club,
-        transfer_budget: finances.map(|f| i64::from(f.transfer_budget)),
-        wage_budget: finances.map(|f| i64::from(f.wage_budget)),
-    })
+    Ok(Buyer::new(club, finances))
 }
 
 /// The Scouting tab's overview, read now. Only reads memory, in well under a second.
@@ -6405,7 +7005,7 @@ fn scouting_overview(state: State<'_, AppState>) -> Result<ScoutingOverview, Fai
         club: club.clone(),
         transfer_budget: buyer.transfer_budget,
         wage_budget: buyer.wage_budget,
-        wage_room: connection.session.wage_room(&buyer, &connection.players),
+        wage_room: buyer.wage_room(),
         report,
         positions: SCOUT_POSITIONS,
         roles: ROLES,
@@ -6607,6 +7207,7 @@ fn club_squads(state: State<'_, AppState>, uid: u32) -> Result<Vec<TeamView>, Fa
                             fitness_frozen: connection.frozen.fitness.contains_key(&member.uid),
                             positions_frozen: connection.frozen.positions.contains_key(&member.uid),
                             boosted: connection.frozen.boosted(member.uid),
+                            development_speed: connection.frozen.development.get(&member.uid).map(|sped| sped.speed),
                         })
                     })
                     .collect(),
@@ -7298,7 +7899,8 @@ pub fn run() {
             // macOS: after an update, the game is to load the bridge that came with this version.
             bridge::refresh(app.handle());
             // Frozen money, attributes, energy and sharpness: every little while, what the game took is put back. So are
-            // boosted attributes, until the day is over and they go back as they were.
+            // boosted attributes, until the day is over and they go back as they were. And every 10 seconds, the players
+            // whose development is sped up get more ability on top of each rise the game gave them.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 loop {
@@ -7311,6 +7913,7 @@ pub fn run() {
                     {
                         connection.hold_frozen();
                         connection.hold_boosts(file.0.as_deref());
+                        connection.hold_development();
                     }
                 }
             });
@@ -7359,7 +7962,10 @@ pub fn run() {
             club_leagues,
             league_prizes,
             club_sponsorships,
+            club_sale_shares,
             set_league_prizes,
+            competition_substitutes,
+            set_competition_substitutes,
             competition_rules,
             set_competition_rules,
             national_status,
@@ -7381,6 +7987,10 @@ pub fn run() {
             frozen_clubs,
             freeze_attributes,
             frozen_players,
+            development_speeds,
+            set_development_speed,
+            nation_development,
+            set_nation_development_speed,
             freeze_staff_attributes,
             frozen_staff,
             max_staff_attributes,
@@ -7439,6 +8049,7 @@ pub fn run() {
             heal_player,
             lift_bans,
             keep_playing,
+            keep_working,
             change_tie,
             remove_tie,
             add_tie,
@@ -7484,6 +8095,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_nationality_tie_invalidates_the_secondary_nationalities() {
+        assert!(tie_changes_secondaries(Tie::Nationality));
+        for tie in [Tie::TrainedInNation, Tie::TrainedAtClub, Tie::WorkPermit] {
+            assert!(!tie_changes_secondaries(tie), "{tie:?}");
+        }
+    }
 
     #[test]
     fn release_all_leaves_the_board_and_reports_what_went_wrong() {
@@ -7668,6 +8287,7 @@ mod tests {
             objects: None,
             prize: None,
             rule: None,
+            substitutes: None,
             stored: None,
             undo: None,
         }
@@ -7795,6 +8415,8 @@ mod tests {
             fee: None,
             arranged: None,
             ending: None,
+            sell_on: None,
+            profit_share: None,
             loan_until: None,
         });
         second.add(&HistoryLine::Change(Box::new(moved)));

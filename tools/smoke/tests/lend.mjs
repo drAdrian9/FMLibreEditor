@@ -5,6 +5,7 @@
 // an option of nothing are refused; arranging it logs a change of his club with that day and the loan's end, while he
 // stays at his club until then (the probe reads him there, not on loan); a second deal for him is refused while the
 // first stands; the undo takes it back. The game itself is not moved on: what it does on the day is checked in the game.
+// Before that, the plan of a loan of a player who moved this season names the club he left (#279).
 import { clubPlayers, topClubs } from "../lib/witness.mjs";
 
 export const name = "lend";
@@ -27,12 +28,70 @@ function dayAfter(number) {
   return nextDay({ year: Math.floor(number / 10000), month: Math.floor(number / 100) % 100, day: number % 100 });
 }
 
+/** The number a date ({year, month, day}) is written as, like 20261019. */
+const numberOf = (date) => date.year * 10000 + date.month * 100 + date.day;
+
+/**
+ * A player who moved this season (#279): the plan of a loan of his to another club names the club he left, as in a
+ * transfer window the game calls off a loan to a third club in one season (the season of the nation of the club he
+ * joins, from its turn day); the plan of a loan back there names none. Plans only: nothing is written.
+ */
+async function thirdClub(app, report, probe, connection) {
+  const label = "the plan of a loan to a third club in a season names the club he left";
+  const yearBefore = nextDay(connection.gameDate) - 10000;
+  const clubs = await topClubs(app, 12);
+  let found = null;
+  let checked = 0;
+  for (const club of clubs) {
+    for (const player of await clubPlayers(app, club, 30)) {
+      const details = await app.must("player_details", { uid: player.uid });
+      const last = details.lastClub;
+      if (!last?.left || numberOf(last.left) <= yearBefore || last.uid === club.uid) continue;
+      const until = await app.must("season_loan_end", { uid: player.uid });
+      if (until === null) continue;
+      const loan = { until, wageShare: 100, monthlyFee: 0, optionFee: null };
+      for (const to of clubs.filter((c) => c.uid !== club.uid && c.uid !== last.uid).slice(0, 3)) {
+        const plan = await app.invoke("plan_arranged_loan", { uid: player.uid, club: to.uid, loan });
+        if (!plan.ok) continue;
+        checked += 1;
+        const moved = plan.value.movedFrom;
+        if (moved && moved.uid !== last.uid) {
+          report.check(label, false, `${player.name}: ${JSON.stringify(moved)}, last club ${last.uid}`);
+          return;
+        }
+        if (moved) {
+          found = { player, last, to, loan, moved };
+          break;
+        }
+      }
+      if (found) break;
+    }
+    if (found) break;
+  }
+  if (!found) {
+    report.skip(label, `no player of the best known clubs moved this season (${checked} plans named none)`);
+    return;
+  }
+  const { player, last, to, loan, moved } = found;
+  const printed = probe.run(["player", player.uid]).match(/^\s+last club\s+(.*)$/m)?.[1]?.trim() ?? "?";
+  report.check(`${player.name}'s last club is read as the probe reads it`, printed.includes(`(${last.uid})`), printed);
+  report.check(label, moved.uid === last.uid && moved.left === numberOf(last.left), `to ${to.name}: ${JSON.stringify(moved)}`);
+  const back = await app.invoke("plan_arranged_loan", { uid: player.uid, club: last.uid, loan });
+  if (back.ok) {
+    report.check("and the plan of a loan back there names none", back.value.movedFrom === undefined,
+      JSON.stringify(back.value.movedFrom ?? null));
+  } else {
+    report.skip("and the plan of a loan back there names none", back.error.code);
+  }
+}
+
 export async function run({ app, report, probe }) {
   const connection = await app.must("current_connection");
   if (!connection.arrangesLoans) {
     report.skip("arranges a loan for the game to make", "this build or system does not arrange loans");
     return;
   }
+  await thirdClub(app, report, probe, connection);
   const [from, to] = await topClubs(app, 2);
   const tomorrow = nextDay(connection.gameDate);
   // The first of the club's players the app agrees to arrange a loan for, past its best three.

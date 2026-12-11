@@ -221,6 +221,10 @@ pub enum MoveError {
     NotOnLoan,
     /// A player-coach, who works as staff too.
     PlayerCoach,
+    /// The selected team is outside the club?s own teams.
+    StaffTeam,
+    /// The selected job belongs to the senior team.
+    StaffTeamJob,
     /// The contract does not point back at the player, is not a player's, or names two teams.
     UnusualContract,
     /// The player is at a club a human manager runs, and the editor cannot find its selections in this version of the
@@ -374,6 +378,20 @@ pub enum MoveError {
     NoDate,
     /// The editor cannot find the game's transfer manager, or its lists do not check out, in this version of the game.
     NoTransfers,
+    /// A share of the next sale must be between 1% and 50%.
+    SellOn {
+        percent: u8,
+    },
+    /// This build does not place the payment record for a share of the next sale.
+    SellOnLayout,
+    /// A share of the profit on the next sale must be between 1% and 50%.
+    ProfitShare {
+        percent: u8,
+    },
+    /// This build does not place the profit percentage in the payment record.
+    ProfitShareLayout,
+    /// A share of the next sale and a share of the profit on it, both: the game pays one, the share of the profit.
+    BothShares,
     /// The player has a move agreed, or an offer the selling club or he has yet to answer.
     DealUnderWay,
     /// A loan must end after the day he joins, and no later than his contract: between these days, as numbers like
@@ -439,6 +457,8 @@ impl fmt::Display for MoveError {
             }
             MoveError::SameRelation => f.write_str("the player has that already"),
             MoveError::UnknownRule { rule } => write!(f, "homegrown rule {rule} is not one the editor writes"),
+            MoveError::StaffTeam => write!(f, "choose one of this club's own teams"),
+            MoveError::StaffTeamJob => write!(f, "this job is only available at the senior team"),
             MoveError::NoTeam { index } => write!(f, "the club has no team number {index} that checks out"),
             MoveError::NotInTeam => f.write_str("the player does not play for this team"),
             MoveError::OutOfRange { field, value, min, max } => {
@@ -474,7 +494,7 @@ impl fmt::Display for MoveError {
             ),
             MoveError::ManagerTaken { uid } => write!(
                 f,
-                "the club has a manager already (the member of staff with id {uid}); give this one another job, or \
+                "the team has a manager already (the member of staff with id {uid}); give this one another job, or \
                  move that one first"
             ),
             MoveError::YourClub => {
@@ -548,6 +568,13 @@ impl fmt::Display for MoveError {
             MoveError::NoTransfers => {
                 f.write_str("the editor cannot find where the game keeps its transfers in this version of the game")
             }
+            MoveError::SellOn { percent } => write!(f, "the share of the next sale must be between 1% and 50%, got {percent}%"),
+            MoveError::SellOnLayout => f.write_str("this game build does not support a share of the next sale"),
+            MoveError::ProfitShare { percent } => write!(f, "the profit share must be between 1% and 50%, got {percent}%"),
+            MoveError::ProfitShareLayout => f.write_str("this game build does not support a share of the profit on the next sale"),
+            MoveError::BothShares => f.write_str(
+                "the game pays one share of the next sale: give a share of the fee or one of the profit, not both",
+            ),
             MoveError::DealUnderWay => f.write_str("the player already has a move agreed, or an offer not yet answered"),
             MoveError::LoanEnd { earliest, latest } => write!(
                 f,
@@ -592,6 +619,8 @@ impl Coded for MoveError {
             MoveError::WrongTarget => "relation.target",
             MoveError::SameRelation => "relation.same",
             MoveError::UnknownRule { .. } => "relation.rule",
+            MoveError::StaffTeam => "staff.team",
+            MoveError::StaffTeamJob => "staff.teamJob",
             MoveError::NoTeam { .. } => "squad.noTeam",
             MoveError::NotInTeam => "captain.notInTeam",
             MoveError::OutOfRange { .. } => "move.outOfRange",
@@ -630,6 +659,11 @@ impl Coded for MoveError {
             MoveError::NoStaffModel { .. } => "staff.noModel",
             MoveError::NoDate => "sign.noDate",
             MoveError::NoTransfers => "arrange.unknown",
+            MoveError::SellOn { .. } => "move.sellOn",
+            MoveError::SellOnLayout => "move.sellOnLayout",
+            MoveError::ProfitShare { .. } => "move.profitShare",
+            MoveError::ProfitShareLayout => "move.profitShareLayout",
+            MoveError::BothShares => "move.bothShares",
             MoveError::DealUnderWay => "arrange.underWay",
             MoveError::LoanEnd { .. } => "loan.end",
             MoveError::NoLoanModel => "loan.noModel",

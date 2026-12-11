@@ -65,10 +65,19 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "Build the files: $build"
 
+  # The app and its installer are signed through SignPath with the SignPath Foundation's certificate (the README's code
+  # signing policy): this job uploads each file as a workflow artifact, and SignPath signs it and hands it back.
   windows:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
+    permissions:
+      contents: read
+      # SignPath checks this run and fetches the files it uploads with the job's token.
+      actions: read
+    env:
+      SIGNPATH_ORGANIZATION_ID: e9346534-05f5-4184-9e7f-602d0148eca9
+      SIGNPATH_PROJECT: FMLibreEditor
     steps:
       - uses: actions/checkout@v4
 
@@ -85,12 +94,41 @@ jobs:
         working-directory: app
         run: npm ci
 
-      # `tauri build` builds the interface first (beforeBuildCommand), which the app embeds. The installer is signed
-      # with the key whose public half is in tauri.conf.json, so that installed copies accept it as an update; the
-      # signature lands beside it (.sig). The key and its password are the repository's secrets
-      # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD; without them the build stops, except on a
-      # pull request from a fork, which gets no secrets: its installer is built without the signature.
+      # Signing needs the repository's secret SIGNPATH_API_TOKEN, which a pull request from a fork does not get: its
+      # files are built unsigned. A pull request and a run started by hand are signed with SignPath's test certificate
+      # (the test-signing policy), which Windows does not trust. A version tag is signed with the real certificate
+      # (release-signing), each file once the maintainer approves it in SignPath, when the repository variable
+      # SIGNPATH_RELEASE_SIGNING is true; until then a tag's files are built unsigned.
+      # SignPath signs a file only if it carries the product name FMLibreEditor and the version each signing request
+      # gives, the app's version (the product-name and product-version rules of the project's artifact configuration
+      # in SignPath).
+      - name: Decide how to sign
+        id: signing
+        shell: bash
+        env:
+          HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          RELEASE_SIGNING: ${{ vars.SIGNPATH_RELEASE_SIGNING }}
+        run: |
+          policy=
+          if [ "$HAS_TOKEN" = true ]; then
+            if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+              policy=test-signing
+            elif [ "$RELEASE_SIGNING" = true ]; then
+              policy=release-signing
+            fi
+          fi
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+          echo "SignPath signing policy: ${policy:-none, the files are built unsigned}"
+
+      # Unsigned: `tauri build` builds the interface first (beforeBuildCommand), which the app embeds, then the app and
+      # its installer. The installer is signed with the key whose public half is in tauri.conf.json, so that installed
+      # copies accept it as an update; the signature lands beside it (.sig). The key and its password are the
+      # repository's secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD; without them the build
+      # stops, except on a pull request from a fork, which gets no secrets: its installer is built without the
+      # signature.
       - name: Build the installer
+        if: steps.signing.outputs.policy == ''
         working-directory: app
         shell: bash
         env:
@@ -104,17 +142,146 @@ jobs:
             npx tauri build --bundles nsis
           fi
 
+      # Signed: the app is built and signed first, then the installer is made around the signed app and signed in
+      # turn. Making the installer, Tauri marks the app as installed by it (the updater reads the mark), changing the
+      # file; done after signing, that would break the app's signature. So the mark is written here, before signing,
+      # as Tauri writes it, and `tauri bundle` is told not to write it again.
+      - name: Build the app
+        if: steps.signing.outputs.policy != ''
+        working-directory: app
+        run: npx tauri build --no-bundle
+
+      - name: Mark the app as installed by the installer
+        if: steps.signing.outputs.policy != ''
+        shell: bash
+        run: |
+          mkdir -p signpath/app
+          node -e '
+            const fs = require("fs");
+            const app = fs.readFileSync("target/release/FMLibreEditor.exe");
+            const at = app.indexOf("__TAURI_BUNDLE_TYPE_VAR_UNK");
+            if (at < 0) throw new Error("The app has no bundle type mark to write: see how Tauri now writes it.");
+            app.write("__TAURI_BUNDLE_TYPE_VAR_NSS", at);
+            fs.writeFileSync("signpath/app/FMLibreEditor.exe", app);
+          '
+
+      - name: Upload the app for signing
+        id: unsigned-app
+        if: steps.signing.outputs.policy != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-app-unsigned
+          path: signpath/app/FMLibreEditor.exe
+          retention-days: 1
+
+      # With release-signing, SignPath waits for the maintainer's approval.
+      - name: Sign the app
+        if: steps.signing.outputs.policy != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ steps.signing.outputs.policy }}
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signpath/app-signed
+          parameters: |
+            version: ${{ toJSON(steps.signing.outputs.version) }}
+
+      # The updater's signature comes later, over the installer as SignPath returns it.
+      - name: Build the installer around the signed app
+        if: steps.signing.outputs.policy != ''
+        working-directory: app
+        shell: bash
+        run: |
+          cp ../signpath/app-signed/FMLibreEditor.exe ../target/release/FMLibreEditor.exe
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > signed.conf.json
+          npx tauri bundle --bundles nsis --no-binary-patching --config signed.conf.json
+          mkdir -p ../signpath/installer
+          cp ../target/release/bundle/nsis/*-setup.exe ../signpath/installer/FMLibreEditor-Setup.exe
+
+      - name: Upload the installer for signing
+        id: unsigned-installer
+        if: steps.signing.outputs.policy != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-installer-unsigned
+          path: signpath/installer/FMLibreEditor-Setup.exe
+          retention-days: 1
+
+      - name: Sign the installer
+        if: steps.signing.outputs.policy != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ steps.signing.outputs.policy }}
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signpath/installer-signed
+          parameters: |
+            version: ${{ toJSON(steps.signing.outputs.version) }}
+
+      # As the unsigned build's installer is signed for the updater (see "Build the installer"), with the version in
+      # the signature.
+      - name: Sign the installer for the updater
+        if: steps.signing.outputs.policy != ''
+        working-directory: app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          npx tauri signer sign --app-version "$version" ../signpath/installer-signed/FMLibreEditor-Setup.exe
+
+      # Both files carry a signature that matches them, and the installer holds the signed app byte for byte. The test
+      # certificate's signatures are not trusted by Windows; release-signing's must be.
+      - name: Check the signatures
+        if: steps.signing.outputs.policy != ''
+        shell: pwsh
+        env:
+          POLICY: ${{ steps.signing.outputs.policy }}
+        run: |
+          $app = 'signpath/app-signed/FMLibreEditor.exe'
+          $setup = 'signpath/installer-signed/FMLibreEditor-Setup.exe'
+          foreach ($file in $app, $setup) {
+            $signature = Get-AuthenticodeSignature $file
+            '{0}: {1}, {2}' -f $file, $signature.Status, $signature.SignerCertificate.Subject
+            if (-not $signature.SignerCertificate -or $signature.Status -eq 'HashMismatch' -or
+                ($env:POLICY -eq 'release-signing' -and $signature.Status -ne 'Valid')) {
+              throw "$file is not signed as it should be: $($signature.StatusMessage)"
+            }
+          }
+          7z e $setup -osignpath/inside FMLibreEditor.exe -r -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw '7-Zip could not take the app out of the installer.' }
+          if ((Get-FileHash signpath/inside/FMLibreEditor.exe).Hash -ne (Get-FileHash $app).Hash) {
+            throw 'The installer does not hold the signed app.'
+          }
+
       - name: Package the installer and the portable zip
         shell: pwsh
+        env:
+          SIGNED: ${{ steps.signing.outputs.policy != '' }}
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if ($env:SIGNED -eq 'true') {
+            $setup = Get-Item signpath/installer-signed/FMLibreEditor-Setup.exe
+            $app = 'signpath/app-signed/FMLibreEditor.exe'
+          } else {
+            $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+            $app = 'target/release/FMLibreEditor.exe'
+          }
           Copy-Item $setup.FullName out/FMLibreEditor-Setup.exe
           if (Test-Path "$($setup.FullName).sig") {
             Copy-Item "$($setup.FullName).sig" out/FMLibreEditor-Setup.exe.sig
           }
           New-Item -ItemType Directory -Force portable/FMLibreEditor | Out-Null
-          Copy-Item target/release/FMLibreEditor.exe portable/FMLibreEditor/
+          Copy-Item $app portable/FMLibreEditor/
           Copy-Item docs/portable-readme.txt portable/FMLibreEditor/README.txt
           Compress-Archive -Path portable/FMLibreEditor -DestinationPath out/FMLibreEditor-portable.zip
           Get-ChildItem out | Format-Table Name, Length

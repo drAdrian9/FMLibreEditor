@@ -39,6 +39,19 @@ made_by_game = 0x2A0
 # Pointer to the city he was born in (db::CITY, see [city]): Istanbul for Osman Sütlü. 1,948 of the save's 10,837
 # players have none, all of them from the game's database; every player the game made has one.
 city_of_birth = 0x308
+# The club he left when he last moved and the day he left it, which the game sets when it makes a transfer or a loan
+# (docs/recon/fm27-transfers.md); read on Game Pass 0.9.2562.0: Erling Haaland's Hull City, left on 1 July 2029, and
+# Bayern's after the game made his move from Barcelona on 18 June 2032. The day's year is 2021 to 2032 for nearly every
+# player of that save of June 2032.
+last_club = 0x390          # club pointer
+left_last_club = 0x3A4     # u16 day of year (low 9 bits) + u16 year
+# u32 pounds: what his last move cost, as the game keeps it; 0 once he moved for no fee (#334, see
+# crates/fmlibre-core/src/next_sale.rs). Read on Game Pass 0.9.2562.0 and Steam build 26797085 in the Empoli save of
+# 1 July 2032: 0 for Léandre Kuavita, whose career page shows his move from Club Brugge to Al-Wehda that day as Free;
+# 7,576,040 for Edoardo Biondini, whom Empoli sold to Juventus for €7M (£5,943,657) and appearance money. A loan leaves
+# it and the last club as they were (25 of the 27 players on loan that day who carry a share). 0xFFFFFFFF or 0xFFFFFFFE
+# on some the database brought.
+last_fee = 0x244
 
 height = 0x22E            # u16, centimetres
 # Live values, 0..10000 (100.00%). Checked against the game's own words on the test save:
@@ -422,7 +435,7 @@ area_step = 0x20          # in the record: the six lists of options, (begin, end
 area_index = 0x18         # in a list's header: u8, its area
 shapes = 0xC0             # in the record: the list of shapes, (begin, end, capacity)
 managers = 0x40           # in the training manager: (begin, end) of pointers, one per human manager
-club = 0x78               # in one: pointer to his club
+club = 0x78               # in one: pointer to his club (0x98 since 9 December 2026, as its profiles say)
 players = 0x60            # in one: the map of players' pointer to its head node
 person = 0x20             # in a node: u32, the person's id
 history = 0x28            # in a node: (begin, end, capacity) of 12-byte entries
@@ -545,6 +558,21 @@ nation = 0xE8
 # 0.9.2562.0 (probe `linked-teams`): 731 of 29,737 clubs hold one to three, 814 in all, each a team in the list of
 # teams of another club: its senior team (812) or its under-19s (2). No club that is listed lists one itself.
 linked_teams = 0x30
+# The club's relations (#297, found by RootTourist on Steam 27.1.1): a list (begin, end, capacity) of 16-byte entries
+# laid out as a person's ([relation]), to clubs, people and competitions. Its rivals are the entries for a club (kind
+# 1) of relation 5, whose value is the rivalry's strength. Read on Game Pass 0.9.2562.0 (save of June 2032): Bradford
+# City lists Huddersfield Town 100, Leeds United 90, Doncaster Rovers 75 ... Bradford (Park Avenue) 15, as on Steam;
+# Arsenal Tottenham 100, Chelsea 85, Manchester United and Liverpool 80, West Ham 60. The game's Club Info page shows
+# those of 50 and up: 85 and up under Rivalries ("Fierce"), the rest under Other Rivals; its derbies come from
+# elsewhere.
+relations = 0x48
+# The record the club points at as a team container, as a national team's container does ([national]
+# container_record), and the attendance it holds (#294, found by RootTourist on Steam 27.1.1 with the in-game editor):
+# Arsenal 63,219 / 45,000 / 95,000, Empoli 10,614 / 7,300 / 16,210 on Game Pass 0.9.2562.0.
+attendance_record = 0xB0  # pointer to the record
+attendance = 0x68         # in the record: u32
+min_attendance = 0x6C     # in the record: u32
+max_attendance = 0x70     # in the record: u32
 
 # A club's stadium (db::STADIUM, 0xC0 bytes), which its senior team points at. Read on the Game Pass build with
 # Manchester United's Old Trafford: capacity 74,879, all of it seated, 74,310 in use, room to grow to 95,285; and
@@ -598,6 +626,11 @@ wage_budget = 0x814       # i32 pounds per week, the spending wage budget
 ticket_price = 0x864      # f32 pounds, average match ticket
 corporate = 0x8A9         # u8 1..20, corporate facilities
 class = "db::CLUB_FINANCE"
+# What the club took in and paid out by item (#295, found by RootTourist on Steam 27.1.1 against the Finances pages):
+# blocks for this month, last month, this season and last season, each of i32 pounds laid out as FINANCE_ITEMS in
+# clubs.rs. On Game Pass 0.9.2562.0 Empoli's income this month, 3,102,423 pounds, is the 3,611,534 euros of its Income
+# page at the save's rate, its TV revenue, merchandising, interest and players sold row by row.
+periods = [0x278, 0x390, 0x4A8, 0x5C0]
 
 [nation]
 uid = 0x0C                # u32 (Argentina: 1649, as graphics packs map its flag)
@@ -639,6 +672,9 @@ competition = 0x70        # in either stage: pointer to its competition
 stage_settings = 0xF0     # in a league stage: pointer to its settings
 future_settings = 0x90    # in a stage that has not started yet: pointer to its settings, of whichever class
 by_position = 0x1E0       # in the settings: (begin, end, capacity) of u32 pounds, the first place first
+# Substitution rules read on Game Pass 0.9.2562.0 (a save of June 2032): Premier League 58, Serie A 73.
+stage_id = 0x48           # u32 four-character id in a started stage: 'leag' for a league, 'NULL' for a placeholder
+subs_rule = 0x146         # u8 rule number in the settings
 win = 0x148               # u32 pounds per win
 win_again = 0x14C         # u32, the same as `win` in every settings seen
 draw = 0x150              # u32 pounds per draw
@@ -707,6 +743,13 @@ continent_name = 0x18         # an FM string there: "Europe", in the game's lang
 # team +0x10, his job +0x26 (Mauro Doimi, a physio at a club too: a db::BASIC_CONTRACT, physio, 12, of Italy's senior team).
 staff_contracts = 0x1B0
 national_contract = 0x10
+# The container's world ranking, as the game's nation page and its continent's rankings show it, read on Game Pass
+# 0.9.2562.0 (a save of 5 June 2032): the points it has now, England's men 2025.00, France's 2020.00, Portugal's 1936.00,
+# Italy's 1837.00; then its monthly rankings, a u16 count (71 on this save, which began in July 2026) and as many u16
+# places, oldest first: the last is its ranking now, England 1, France 2, Portugal 4, Italy 8. The list has room for 121
+# before the monthly points, which follow it at +0x36C (a u32 count, then f32 points). 8 bytes later on the Mac.
+ranking_points = 0x274        # f32
+rankings = 0x278              # u16 count, then u16 places
 
 # The game's transfers, and a move agreed for a later day, which the game makes on that day as it makes its own: it
 # keeps the player's season with the club he leaves, opens one with the club he joins, writes the fee into the
@@ -739,6 +782,12 @@ offer_later = 0x80        # date, unset
 offer_state = 0x8D        # u8: 19 agreed and waiting for its day, 20 made
 offer_kind = 0x86         # u8: 2 a transfer with a fee, 8 a free move at the end of a contract, 1 most loans (read on the Mac)
 offer_payment = 0xA8      # pointer to how the fee is paid; null pays it at once
+# Read and tested on Game Pass 0.9.2562.0, in a save of June 2032: the game pays the selling club this share on the next sale.
+payment_size = 0xD0
+payment_next_sale = 0xC4  # u8 percentage of the next sale
+# In the same save, Cherki moved from Man City to Real Madrid for £10M with 50 here and 0 at +0xC4.
+# Madrid sold him to Bayern for £30M and City got £10M of the £20M profit, plus £450,000 solidarity.
+payment_profit = 0xC5     # u8 percentage of the profit on the next sale
 entry_size = 0x48
 entry_one = 0x00          # u32 1
 entry_contract = 0x10     # pointer to the contract
@@ -908,3 +957,30 @@ class = "sicomps::FIXTURE"
 home = 0x08                   # pointer to the home team (db::TEAM)
 away = 0x10                   # pointer to the away team
 day = 0x4C                    # the day it is played on: [u16 day of the year, flags above its 9 bits][u16 year]
+# Each match keeps the substitution rule it is played under (see substitutes.rs and #275), and the game keeps several
+# copies of a match's object: read on Game Pass 0.9.2562.0 (a save of June 2032), Charlotte v Atlanta United (MLS, rule
+# 58) had six. With rule 19 (no substitute) written into all six, the game's fixture panel dropped its line on
+# substitutes and both sides played the match through with their eleven; Toronto v Cincinnati, the same day and left
+# alone, made its substitutions. A match leads to its competition through an entry of 0x50 bytes of the game's.
+subs_rule = 0x3E              # u8, the rule's number
+competition_entry = 0x20      # pointer to the match's entry
+entry_competition = 0x18      # in the entry: pointer to the competition (db::COMP), Major League Soccer's for that match
+
+# The shares of a player's next sale that clubs are owed, the sell-on clauses of the game's Finances > Clauses page (see
+# crates/fmlibre-core/src/next_sale.rs and docs/recon/fm27-transfers.md): an object of this class for each player and
+# club owed, kept for years after the offer that made it is gone, in the slots of one of the game's pools. Read on Game
+# Pass 0.9.2562.0 and Steam build 26797085 (FM 27.1.1), in the Empoli save of 1 July 2032: 3,884 of them, 3,235 owed,
+# alike on both. The five owed that concern Empoli are what its Clauses page lists as sell-on clauses on both: Biondini
+# (Juventus) 20% of the profit over £5,943,657, which the page words as "Signed for €7M", Popov (Raków) 20% over
+# £652,937, Bicchierini (Parma) 5% of the next fee, and its own Distefano (50% to Fiorentina) and Shpendi (30% to
+# Cesena), both 0xFFFFFFFF at +0x18 and worded as shares of the next fee. Not known: +0x1C (u32, 0 on most), +0x23 (u8,
+# on some no longer owed), what the state's other values tell.
+[next_sale]
+class = "db::NEXT_SALE_PERCENTAGE_INFO"
+size = 0x28                   # slots of the game's pool of them
+player = 0x08                 # u32 the player's UID
+player_again = 0x0C           # the same, in every one of them
+club = 0x10                   # pointer to the club owed (db::CLUB)
+fee = 0x18                    # u32 pounds: the fee a share of the profit is measured from; 0 or 0xFFFFFFFF for the whole fee
+state = 0x20                  # u8: 0xFF while owed; 62 once paid on a sale (#332's moves), mostly 1 to 61 on the rest
+percentage = 0x22             # u8 percent

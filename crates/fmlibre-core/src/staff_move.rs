@@ -125,6 +125,11 @@ pub const STAFF_JOBS: [(u8, Post); 21] = [
     (MANAGER, Post::Manager),
 ];
 
+/// Whether the game uses this job at youth and reserve teams.
+const fn youth_staff_job(job: u8) -> bool {
+    matches!(job, MANAGER | 2 | 20 | 34 | 26 | 12 | 48 | 60 | 46)
+}
+
 /// Where a job the editor gives and takes away puts a member of staff.
 pub fn post_of(job: u8) -> Option<Post> {
     STAFF_JOBS.iter().find(|&&(code, _)| code == job).map(|&(_, post)| post)
@@ -135,7 +140,7 @@ const CLUB_BYTES: usize = 0x170;
 const TEAM_BYTES: usize = 0x800;
 
 /// The bytes of a basic contract (`db::BASIC_CONTRACT`): up to and with the job.
-const BASIC_CONTRACT_BYTES: u64 = 0x28;
+pub(crate) const BASIC_CONTRACT_BYTES: u64 = 0x28;
 
 /// What the contract the editor makes for a member of staff it signs says, as a plan has it: for the window to show
 /// before it is written.
@@ -221,6 +226,7 @@ struct Holder {
     full: bool,
     club: u64,
     club_uid: u32,
+    team: u64,
     job: u8,
     /// Each department list of the club that holds him: the department, the list, where in it he is, what it holds.
     lists: Vec<(Department, PointerList, usize, Vec<u64>)>,
@@ -258,7 +264,19 @@ impl Session {
             return Ok(None);
         };
         let (senior, _) = self.senior_team(club.address, club.uid)?;
-        match self.process.read_u64(senior + offset)? {
+        self.manager_at(senior, offset)
+    }
+
+    /// The manager of one of the club teams, if the place is occupied and the layout places it.
+    pub fn team_manager(&self, club: &ClubSummary, index: usize) -> Result<Option<u32>, MoveError> {
+        let Some(offset) = self.layout.team.manager else {
+            return Ok(None);
+        };
+        self.manager_at(self.team_object(club, index)?, offset)
+    }
+
+    fn manager_at(&self, team: u64, offset: u64) -> Result<Option<u32>, MoveError> {
+        match self.process.read_u64(team + offset)? {
             0 => Ok(None),
             held => Ok(Some(self.staff_uid(held))),
         }
@@ -329,45 +347,73 @@ impl Session {
         })
     }
 
-    /// Works out giving `member` the job `job` at his club: he leaves the departments, or the director of football's
-    /// or manager's place, the job is not in, and joins where it is: as the manager, his club's senior team's place, if
-    /// it is empty, and his contract with the senior team. Nothing is written.
-    pub fn plan_staff_job(&self, member: &StaffSummary, job: u8) -> Result<StaffPlan, MoveError> {
+    /// Works out a new job at the club, optionally at a specified team in its own list.
+    /// With no team specified, a new manager joins the senior team and other jobs keep their contract team.
+    pub fn plan_staff_job(&self, member: &StaffSummary, job: u8, team: Option<usize>) -> Result<StaffPlan, MoveError> {
         let holder = self.staff_holder(member)?;
         self.post(holder.job)?;
         let post = self.post(job)?;
+        let (target, youth) = match team {
+            Some(index) => {
+                if holder.job == DIRECTOR_OF_FOOTBALL {
+                    return Err(MoveError::StaffRole);
+                }
+                let teams = crate::squad::read_team_objects(&self.process, &self.layout, holder.club, holder.club_uid)
+                    .map_err(|err| match err {
+                        MoveError::NotAClub { .. } => MoveError::StaffTeam,
+                        other => other,
+                    })?;
+                let target = teams.get(index).copied().ok_or(MoveError::StaffTeam)?;
+                if index != 0 && !youth_staff_job(job) {
+                    return Err(MoveError::StaffTeamJob);
+                }
+                (target, index != 0)
+            }
+            None if post == Post::Manager && job != holder.job => {
+                (self.senior_team(holder.club, holder.club_uid)?.0, false)
+            }
+            None => (holder.team, false),
+        };
 
         let (mut patches, mut grow) = (Patches::default(), Vec::new());
-        if job != holder.job {
+        if job != holder.job
+            || target != holder.team
+            || (team.is_some() && post == Post::Manager && holder.manager != Some(target))
+        {
+            // A youth manager also belongs to the club's coaching department.
+            let list_post = if youth && post == Post::Manager { Post::Department(Department::Coaching) } else { post };
             for (from, list, index, elements) in &holder.lists {
-                if post != Post::Department(*from) {
+                if list_post != Post::Department(*from) {
                     removal_patches(list, *index, elements, &mut patches);
                 }
             }
             if holder.director && post != Post::DirectorOfFootball {
                 self.leave_director(holder.club, holder.object, &mut patches)?;
             }
-            // Only a manager is in a team's place for one, so a new job takes him out of it.
-            if let Some(team) = holder.manager {
-                self.leave_manager(team, holder.object, &mut patches)?;
+            let keeps_place = post == Post::Manager && holder.manager == Some(target);
+            if let Some(previous) = holder.manager.filter(|_| !keeps_place) {
+                self.leave_manager(previous, holder.object, &mut patches)?;
             }
-            let there = match post {
+            if post == Post::Manager && !keeps_place {
+                self.join_manager(target, holder.object, youth, &mut patches)?;
+            }
+            let there = match list_post {
                 Post::Department(department) => holder.lists.iter().any(|(from, ..)| *from == department),
                 Post::DirectorOfFootball => holder.director,
-                Post::Manager => false,
+                Post::Manager => true,
             };
             if !there {
-                self.join_post(holder.club, post, holder.object, &mut patches, &mut grow)?;
+                self.join_post(holder.club, list_post, holder.object, &mut patches, &mut grow)?;
             }
-            self.staff_contract_patches(&holder, None, job, &mut patches);
-            if post == Post::Manager {
-                // The senior team's manager works for it, as every one the game has does.
-                let (senior, _) = self.senior_team(holder.club, holder.club_uid)?;
-                let c = &self.layout.contract;
-                let team = &holder.record[c.team as usize..c.team as usize + 8];
-                if team != senior.to_le_bytes() {
-                    patches.push(holder.contract + c.team, team, senior.to_le_bytes());
-                }
+            if job != holder.job {
+                self.staff_contract_patches(&holder, None, job, &mut patches);
+            }
+            if target != holder.team {
+                patches.push(
+                    holder.contract + self.layout.contract.team,
+                    holder.team.to_le_bytes(),
+                    target.to_le_bytes(),
+                );
             }
         }
         Ok(StaffPlan {
@@ -639,7 +685,7 @@ impl Session {
             leaving.push(team + offset);
         }
         self.check_unheld(club, &leaving, object, object + s.identity(), object + s.person_block)?;
-        Ok(Holder { object, contract, record, full, club, club_uid, job, lists, director, manager })
+        Ok(Holder { object, contract, record, full, club, club_uid, team, job, lists, director, manager })
     }
 
     /// The team of the club at `club` whose place for a manager holds `object`, if one does; refused when more than one
@@ -720,22 +766,27 @@ impl Session {
                 }
             }
             Post::Manager => {
-                let offset = self.layout.team.manager.ok_or(MoveError::UnusualJob { job: MANAGER })?;
                 let club_uid = self.process.read_u32(club + self.layout.club.uid)?;
                 let (senior, _) = self.senior_team(club, club_uid)?;
-                match self.process.read_u64(senior + offset)? {
-                    0 => {
-                        patches.push(senior + offset, 0u64.to_le_bytes(), object.to_le_bytes());
-                        Ok(())
-                    }
-                    held if held == object => Err(MoveError::NotInDepartment),
-                    // The human manager's object is the one whose person block lies further on.
-                    held if crate::staff::person_shift(&self.process, &self.layout.staff, held) != 0 => {
-                        Err(MoveError::YourClub)
-                    }
-                    held => Err(MoveError::ManagerTaken { uid: self.staff_uid(held) }),
-                }
+                self.join_manager(senior, object, false, patches)
             }
+        }
+    }
+
+    /// Puts a manager into a team's empty place.
+    fn join_manager(&self, team: u64, object: u64, youth: bool, patches: &mut Patches) -> Result<(), MoveError> {
+        let offset = self.layout.team.manager.ok_or(MoveError::UnusualJob { job: MANAGER })?;
+        match self.process.read_u64(team + offset)? {
+            0 => {
+                patches.push(team + offset, 0u64.to_le_bytes(), object.to_le_bytes());
+                Ok(())
+            }
+            held if held == object => Err(MoveError::NotInDepartment),
+            // The human manager's object is the one whose person block lies further on.
+            held if !youth && crate::staff::person_shift(&self.process, &self.layout.staff, held) != 0 => {
+                Err(MoveError::YourClub)
+            }
+            held => Err(MoveError::ManagerTaken { uid: self.staff_uid(held) }),
         }
     }
 
@@ -993,6 +1044,134 @@ mod tests {
         assert_eq!(post_of(MANAGER), Some(Post::Manager));
         assert_eq!(crate::job_name(MANAGER), Some("Manager"));
         assert_eq!(post_of(4), None, "the board is left as it is");
+    }
+
+    #[test]
+    fn only_team_jobs_are_available_at_youth_and_reserve_teams() {
+        let supported: Vec<u8> = (0..=u8::MAX).filter(|&job| youth_staff_job(job)).collect();
+        assert_eq!(supported, [2, 12, MANAGER, 20, 26, 34, 46, 48, 60]);
+        assert!(supported.into_iter().all(|job| post_of(job).is_some()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_youth_manager_changes_teams_and_can_be_undone() {
+        use crate::session::Blocks;
+
+        let memory = Blocks::new(9);
+        let layout = crate::layout_for(27).expect("FM27 layout");
+        let process = fmlibre_mem::Process::open_read_write(std::process::id()).expect("open this process");
+        let session = Session::over(process, layout);
+        let (c, t, s) = (&session.layout.contract, &session.layout.team, &session.layout.staff);
+        let (club, senior, u21, u18) = (memory.at(0), memory.at(1), memory.at(2), memory.at(3));
+        let (object, contract, other) = (memory.at(4), memory.at(5), memory.at(6));
+        let (teams, coaching) = (memory.at(7), memory.at(8));
+        let slot = t.manager.expect("team manager offset");
+        let list = |header, buffer, entries: &[u64]| {
+            let end = buffer + entries.len() as u64 * 8;
+            for (index, pointer) in [buffer, end, end].into_iter().enumerate() {
+                session.put_pointer(header + index as u64 * 8, pointer);
+            }
+            for (index, &pointer) in entries.iter().enumerate() {
+                session.put_pointer(buffer + index as u64 * 8, pointer);
+            }
+        };
+        list(club + session.layout.club.teams, teams, &[senior, u21, u18]);
+        let coaching_header = club + session.layout.club.coaching_staff;
+        list(coaching_header, coaching, &[object]);
+        session.put(club + session.layout.club.uid, &1u32.to_le_bytes());
+        for (team, kind) in [(senior, 0), (u21, 10), (u18, 12)] {
+            session.put_pointer(team + t.club, club);
+            session.put(team + t.kind, &[kind]);
+        }
+        session.put(object + s.uid, &2u32.to_le_bytes());
+        session.put(other + s.uid, &3u32.to_le_bytes());
+        session.put_pointer(object + s.contract, contract);
+        session.put_pointer(contract + c.owner, object + s.identity());
+        session.put_pointer(contract + c.team, senior);
+        session.put_pointer(contract + c.senior_team, senior);
+        session.put(contract + c.job, &[2]);
+        session.put(contract + c.wage, &1234u32.to_le_bytes());
+        let member = StaffSummary {
+            uid: 2,
+            name: "Coach".into(),
+            full_name: None,
+            date_of_birth: None,
+            age: None,
+            nation: None,
+            nation_uid: None,
+            nation_address: 0,
+            club: None,
+            club_uid: Some(1),
+            job: Some(2),
+            current_ability: 0,
+            potential_ability: 0,
+            is_human: false,
+            attributes: Vec::new(),
+            contract_expires: None,
+            woman: None,
+            address: object,
+            shift: 0,
+        };
+        let read = |address| session.process.read_u64(address).expect("test memory");
+        let record = || session.process.read_bytes(contract, c.end() as usize).expect("contract");
+        let before = record();
+        let plan = |job, team| session.plan_staff_job(&member, job, team);
+        assert!(matches!(plan(14, Some(1)), Err(MoveError::StaffTeamJob)));
+        assert!(matches!(plan(MANAGER, Some(3)), Err(MoveError::StaffTeam)));
+        session.put_pointer(u21 + t.club, other);
+        assert!(matches!(plan(MANAGER, Some(1)), Err(MoveError::StaffTeam)));
+        session.put_pointer(u21 + t.club, club);
+        session.put_pointer(u21 + slot, other);
+        assert!(matches!(plan(MANAGER, Some(1)), Err(MoveError::ManagerTaken { uid: 3 })));
+        session.put_pointer(u21 + slot, 0);
+
+        let apply = |job, team| {
+            let plan = plan(job, team).expect("job plan");
+            assert!(!plan.grows);
+            // The fixture has no game build or health checks, so apply its patches directly.
+            session.write_patches(&plan.patches).expect("job change");
+            StaffChange {
+                member: plan.member,
+                from_club: plan.from_club,
+                to_club: plan.to_club,
+                job: plan.job,
+                grew: plan.grows,
+                patches: plan.patches,
+            }
+        };
+        let promoted = apply(MANAGER, Some(1));
+        assert_eq!((read(senior + slot), read(u21 + slot)), (0, object));
+        assert_eq!((read(coaching_header + 8), read(coaching)), (coaching + 8, object));
+        let mut expected = before.clone();
+        expected[c.job as usize] = MANAGER;
+        expected[c.team as usize..c.team as usize + 8].copy_from_slice(&u21.to_le_bytes());
+        assert_eq!(record(), expected);
+        let details = session.staff_details(&member).expect("read staff").expect("staff exists");
+        let assigned = details.contract.and_then(|contract| contract.team).expect("contract team");
+        assert_eq!((assigned.index, assigned.kind, details.club_teams.len()), (1, 10, 3));
+
+        let transferred = apply(MANAGER, Some(2));
+        assert_eq!((read(contract + c.team), read(u21 + slot), read(u18 + slot)), (u18, 0, object));
+        let reassigned = apply(2, None);
+        assert_eq!((read(contract + c.team), read(u18 + slot)), (u18, 0));
+        session.undo_staff_change(&reassigned).expect("undo coach job");
+        assert_eq!(read(u18 + slot), object);
+        session.undo_staff_change(&transferred).expect("undo team change");
+        assert_eq!((read(u21 + slot), read(u18 + slot)), (object, 0));
+        session.undo_staff_change(&promoted).expect("undo promotion");
+        assert_eq!(read(u21 + slot), 0);
+        assert_eq!(record(), before);
+
+        let senior_job = apply(MANAGER, None);
+        assert_eq!((read(senior + slot), read(coaching_header + 8)), (object, coaching));
+        let youth_job = apply(MANAGER, Some(1));
+        assert_eq!((read(senior + slot), read(u21 + slot)), (0, object));
+        assert_eq!((read(coaching_header + 8), read(coaching)), (coaching + 8, object));
+        session.undo_staff_change(&youth_job).expect("undo youth appointment");
+        session.undo_staff_change(&senior_job).expect("undo senior appointment");
+        assert_eq!(record(), before);
+        std::hint::black_box(&memory);
     }
 
     #[test]

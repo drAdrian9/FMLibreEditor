@@ -144,9 +144,8 @@ export async function run({ app, report, probe }) {
     if (recipe === "richClub") {
       const fields = preview.rows.concat(preview.kept, preview.skipped).map((row) => row.field).sort();
       report.check(
-        "richClub: it is about the balance and the three budgets, and nothing else",
-        JSON.stringify(fields) ===
-          JSON.stringify(["finance.balance", "finance.total_wage_budget", "finance.transfer_budget", "finance.wage_budget"]),
+        "richClub: it is about the balance and the two budgets, and nothing else",
+        JSON.stringify(fields) === JSON.stringify(["finance.balance", "finance.total_wage_budget", "finance.transfer_budget"]),
         fields.join(", "),
       );
     }

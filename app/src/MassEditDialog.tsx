@@ -1,6 +1,6 @@
 // Mass editing: the button in the toolbar of a list, and the dialog it opens. The dialog changes one or more fields of
-// everything the list's search and filters select: it previews exactly what would be written, applies it, and can
-// undo it.
+// everything the list's search and filters select, or of a club's whole staff from its Staff tab: it previews exactly
+// what would be written, applies it, and can undo it.
 
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -36,8 +36,8 @@ import type { EditField, Entity, LoggedChange, MassFilters, MassPreview, MassRep
 import { useModal } from "./useModal";
 import { askToLeave, EditorContext } from "./useProfileEditing";
 
-/** What a mass edit applies to: the list as it was when the dialog opened. */
-interface MassScope {
+/** What a mass edit applies to: the list as it was when the dialog opened, or a club's staff. */
+export interface MassScope {
   /** The list's search text. */
   query: string;
   /** The list's filter, as the list sends it to its search. */
@@ -45,6 +45,11 @@ interface MassScope {
   /** How many the search and the filters select, and how many of them the list has rows for. */
   total: number;
   shown: number;
+  /**
+   * The club whose staff it is, from its Staff tab (`filters` has its UID): the dialog names the club instead of the
+   * list's search and filters.
+   */
+  club?: string;
 }
 
 interface MassEditButtonProps {
@@ -121,7 +126,7 @@ interface Previewed {
   key: string;
 }
 
-function MassEditDialog({ entity, scope, onClose }: { entity: Entity; scope: MassScope; onClose: () => void }) {
+export function MassEditDialog({ entity, scope, onClose }: { entity: Entity; scope: MassScope; onClose: () => void }) {
   const { onEdited } = useContext(EditorContext);
   const titleId = useId();
   const scopeId = useId();
@@ -365,7 +370,9 @@ function MassEditDialog({ entity, scope, onClose }: { entity: Entity; scope: Mas
       ? text.scopeNone(entity)
       : scope.total > MASS_LIMIT
         ? text.scopeTooMany(entity, scope.total, MASS_LIMIT)
-        : text.scope(entity, scope.total);
+        : scope.club !== undefined
+          ? text.scopeClub(entity, scope.total, scope.club)
+          : text.scope(entity, scope.total);
   const applyTitle =
     current === null ? text.applyFirst : current.changes === 0 ? text.applyNothing : text.applyTitle(current.changes);
 

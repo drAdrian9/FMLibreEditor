@@ -120,6 +120,9 @@ const checkName = (key: string | undefined) => {
 const jobName = (code: string | undefined) => (tr.jobs as Partial<Record<number, string>>)[Number(code)] ?? code;
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "Yedek kuralları okunamıyor.",
+  "subs.notOffered": () => "Bu yedek kuralı seçilemez.",
+  "subs.noSettings": () => "Bu organizasyonun başlamış aşamalarında yedek ayarı bulunamadı.",
   "team.nobodyInjured": () => "Bu takımda sakat oyuncu yok.",
   "team.noCohesion": () =>
     "Editör bu takımın uyumunu okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da oyuncuların hiçbirinin " +
@@ -179,6 +182,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "Düzenleyici oyun içi tarihi okuyamıyor; yeni sözleşme o tarihte başlar.",
   "loan.end": (p) => `Kiralık, oyuncu katıldıktan sonra ve sözleşmesinden geç olmayacak şekilde bitmeli: ${dayText(p.earliest)} ile ${dayText(p.latest)} arası.`,
   "loan.noModel": () => "Oyunun bunu örnek alacağı, süren kendi kiralığı yok; oyunda bir gün geçince yeniden deneyin.",
+  "move.sellOn": () => "1 ile 50 arasında bir yüzde girin.",
+  "move.sellOnLayout": () => "Oyunun bu sürümü sonraki satıştan payı desteklemiyor.",
+  "move.profitShare": () => "Kâr payı için 1 ile 50 arasında bir yüzde girin.",
+  "move.profitShareLayout": () => "Oyunun bu sürümü sonraki satış kârından payı desteklemiyor.",
+  "move.bothShares": () => "Oyun sonraki satıştan yalnızca bir pay öder: bedelden ya da kârdan pay verin, ikisini birden değil.",
   "move.outOfRange": (p) => `${field(p.field)} için ${p.value} geçersiz: ${p.min} ile ${p.max} arasında olmalı.`,
   "move.changed": () => `Oyun bu belleği o zamandan beri değiştirmiş; ${reload}.`,
   "move.notApplied": () => "Belleğe yazıldı ama geri okunan farklı çıktı.",
@@ -232,8 +240,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `Kulübün zaten bir futbol direktörü var: ${p.name ?? "başka biri"}. Bu personele orada başka bir görev verin ya ` +
     "da önce mevcut futbol direktörünü başka bir yere taşıyın.",
+  "staff.team": () => "Bu kulübün kendi takımlarından birini seçin.",
+  "staff.teamJob": () => "Bu görev yalnızca A takımında verilebilir.",
   "staff.managerTaken": (p) =>
-    `Kulübün zaten bir teknik direktörü var: ${p.name ?? "başka biri"}. Bu personele orada başka bir görev verin ya ` +
+    `Takımın zaten bir teknik direktörü var: ${p.name ?? "başka biri"}. Bu personele orada başka bir görev verin ya ` +
     "da önce mevcut teknik direktörü başka bir yere taşıyın.",
   "staff.yourClub": () =>
     "Bu kulübü siz yönetiyorsunuz. Bu personele orada başka bir görev verin: FMLibreEditor sizin yerinizi hiçbir " +
@@ -519,6 +529,49 @@ export const tr: Strings = {
     controversy: "Tartışmacılık",
   },
 
+  personalityTypes: {
+    modelCitizen: "Örnek Teşkil Eden",
+    perfectionist: "Mükemmeliyetçi",
+    temperamental: "Kaprisli",
+    bornLeader: "Doğuştan Lider",
+    charismaticLeader: "Karizmatik Lider",
+    leader: "Lider",
+    modelProfessional: "Örnek Profesyonel",
+    professional: "Profesyonel",
+    slack: "Tembel",
+    casual: "Rahat",
+    driven: "Gayretli",
+    mercenary: "Lejyoner",
+    fickle: "Güvenilmez",
+    veryAmbitious: "Çok Azimli",
+    ambitious: "Kazanmaya Aç",
+    determined: "Azimli",
+    unambitious: "Hırslı değil",
+    unsporting: "Sportmen değil",
+    realist: "Gerçekçi",
+    honest: "Dürüst",
+    sporting: "Sportmen",
+    easilyDiscouraged: "Kolay Bezen",
+    lowDetermination: "Kararlılığı Düşük",
+    devoted: "Özverili",
+    veryLoyal: "Çok Sadık",
+    loyal: "Sadık",
+    spineless: "Metanetsiz",
+    lowSelfBelief: "Kendine İnancı Düşük",
+    ironWilled: "Güçlü İradeli",
+    resilient: "Farkındalığı Yüksek",
+    lightHearted: "Kaygısız",
+    spirited: "Heyecanlı",
+    resolute: "Kararlı",
+    jovial: "Neşeli",
+    fairlyDetermined: "Azimli Sayılır",
+    fairlyProfessional: "Profesyonel Sayılır",
+    fairlyAmbitious: "Hırslı Sayılır",
+    fairlyLoyal: "Sadık Sayılır",
+    fairlySporting: "Sportmen Sayılır",
+    balanced: "Dengeli",
+  },
+
   positions: {
     gk: "GK",
     sw: "SW",
@@ -662,7 +715,7 @@ export const tr: Strings = {
     state_of_development: "Gelişmişlik durumu",
     "finance.balance": "Bakiye",
     "finance.transfer_budget": "Transfer bütçesi",
-    "finance.wage_budget": "Maaş bütçesi",
+    "finance.wage_budget": "Maaş bütçesi (harcama)",
     "finance.total_wage_budget": "Toplam maaş bütçesi",
     "stadium.capacity": "Stadyum kapasitesi",
     "stadium.name": "Stadyum adı",
@@ -710,6 +763,7 @@ export const tr: Strings = {
     hidden: "Gizli",
     feet: "Ayaklar",
     personality: "Kişilik",
+    personalityType: "Oyunun bu değerlere verdiği kişilik",
     raw: (raw, scale = 100) => `ham ${raw} / ${scale}`,
     lowerIsBetter: "düşük olan daha iyi",
     age: (age) => `${age} yaş`,
@@ -768,6 +822,7 @@ export const tr: Strings = {
     noRetirement: "Oyun emekliliğini planlamamış",
     keepPlaying: "Emekli olmasını engelle",
     keepingPlaying: "Engelleniyor…",
+    keepWorkingTitle: "Planlanan emekliliğini iptal eder. Oyun ileride yeniden planlayabilir.",
     keepPlayingTitle: "Planlanan emekliliğini iptal eder ve “Olabildiğince uzun futbol oynar” özelliğini verir",
 
     // Medical
@@ -857,6 +912,7 @@ export const tr: Strings = {
     clauseExpiresAfter: (days) => `imzadan ${format(days)} gün sonra sona erer`,
     clauseProfitShare: (percent, amount) => `${amount} üzeri kârdan ${percent}`,
     clauseWage: (amount) => `haftalık ${amount}`,
+    saleShareTitle: (club) => `Bir sonraki transferinde ${club} kulübüne ödenecek`,
     moraleTitle: "Oyundaki Genel Mutluluk: 10'da Memnun, 11'de Biraz Mutlu, 15 ve 20'de Aşırı Mutlu",
     jadednessTitle:
       "Maç oynamaktan ne kadar yıprandığı: -500 tamamen dinlenmiş demektir; yükseldikçe dinlenmesi gerekir",
@@ -900,6 +956,7 @@ export const tr: Strings = {
     job: "Görev",
     changeJob: "Görevi değiştir",
     changeJobTitle: "Bu personele oyunda kulübünde başka bir görev ver",
+    staffTeam: "Takım",
     newJob: "Yeni görev",
     applyJob: "Uygula",
     cancelJob: "Vazgeç",
@@ -942,6 +999,7 @@ export const tr: Strings = {
       born: "Doğum",
       currentAbility: "MY",
       potentialAbility: "PY",
+      value: "Değer",
       uid: "UID",
     } satisfies Record<PlayerSort | "positions" | "born" | "uid", string>,
     sortBy: (by) => `Sırala: ${by}`,
@@ -954,7 +1012,9 @@ export const tr: Strings = {
       nation: "uyruk",
       club: "kulüp",
       contractExpires: "sözleşme bitişi",
+      value: "değer",
     } satisfies Record<PlayerSort, string>,
+    notForSale: "Satılık değil",
     filters: {
       excludeNation: "Ülke hariç",
       quick: {
@@ -967,6 +1027,8 @@ export const tr: Strings = {
       },
       toggle: "Filtreler",
       toggleActive: (count) => `Filtreler, ${count} etkin`,
+      nationSecondary: "İkinci uyruk da eşleşsin",
+      nationSecondaryActive: "İkinci uyruk dahil",
       clear: "Temizle",
       any: "Tümü",
       position: "Pozisyon",
@@ -994,6 +1056,8 @@ export const tr: Strings = {
       minCurrentAbilityTitle: "En düşük mevcut yetenek",
       minPotentialAbility: "Min PY",
       minPotentialAbilityTitle: "En düşük potansiyel yetenek",
+      minValue: "En düşük değer",
+      maxValue: "En yüksek değer",
       abilityPlaceholder: "1–200",
       nation: "Uyruk",
       club: "Kulüp",
@@ -1001,6 +1065,10 @@ export const tr: Strings = {
       contractEndsBy: "Sözleşme bitişi (en geç)",
       transferListedOnly: "Yalnızca transfer listesindekiler",
       loanListedOnly: "Yalnızca kiralık listesindekiler",
+      newgens: "Newgen'ler",
+      newgensTitle: "Oyunun kendi ürettiği oyuncular",
+      newgensOnly: "Yalnızca",
+      newgensExcluded: "Hariç",
       attributes: {
         heading: "Özellikler",
         attribute: "Özellik",
@@ -1026,6 +1094,11 @@ export const tr: Strings = {
         full: (max) =>
           `En fazla ${max} filtre kaydedilebilir. Önce birini silin ya da ` +
           "değiştirmek için kayıtlı bir filtrenin adını kullanın.",
+        readyGroup: "Hazır",
+        savedGroup: "Kayıtlı",
+      },
+      ready: {
+        wonderkids: "Geleceğin yıldızları",
       },
     },
   },
@@ -1110,6 +1183,9 @@ export const tr: Strings = {
     noFinances: "FM, finansı yalnızca oynanan liglerdeki kulüpler için tutar.",
     freeze: "Parayı dondur",
     freezeNote: "Uygulama açık ve oyuna bağlıyken bakiye düşmez; gelirler yine eklenir",
+    sellOnClauses: "Satıştan yüzde maddeleri",
+    sellOnOwed: "Kulübe ödenecek",
+    sellOnCarried: "Diğer kulüplere ödenecek",
 
     // Club info
     stadium: "Stadyum",
@@ -1142,6 +1218,59 @@ export const tr: Strings = {
     info: "Kulüp bilgisi",
     seasonTickets: "Sezonluk biletler",
     socialMedia: "Sosyal medya takipçileri",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "Maçlarına gelenlerin sayısı; oyun bunu en az ile en çok arasında tutar.",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "Ezeli Rakipler",
+    rivalFierce: "Ezeli",
+    rivalOther: "Diğer",
+    rivalsTitle: "Rekabetin gücü, 1 ile 100 arası; oyun 50 ve üstünü listeler.",
+    rivalHiddenTitle: "Oyun bu rekabeti listelemez.",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "Gelir ve gider",
+    periodsLabel: "Dönem",
+    periods: { thisMonth: "Bu Ay", lastMonth: "Geçen Ay", thisSeason: "Bu Sezon", lastSeason: "Geçen Sezon" },
+    income: "Gelir",
+    expenditure: "Gider",
+    total: "Toplam",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "Diğer kalemler",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "Gişe Gelirleri",
+      season_tickets: "Sezonluk Biletler",
+      tv_revenue: "TV Geliri",
+      merchandising: "Ticari Gelirler",
+      players_sold: "Satılan Oyuncular",
+      prize_money: "Ödül Parası",
+      interest: "Faiz Geliri",
+      sponsorship: "Sponsorluk",
+      match_day_income: "Maç Günü Geliri",
+      corporate_facilities: "Loca ve Ağırlama Geliri",
+      grants: "Hibeler",
+      solidarity_payments: "Oyuncu Yetiştirme Ödemeleri",
+      loan_income: "Kira Geliri",
+      other_income: "Diğer",
+      player_wages: "Oyuncu Maaşları",
+      staff_wages: "Personel Maaşları",
+      bonuses: "Primler",
+      loyalty_bonuses: "Sadakat Bonusları",
+      transfer_expenditure: "Transfer Harcamaları",
+      tax: "Vergi",
+      ground_maintenance: "Saha Bakımı",
+      match_day_expenses: "Maç Günü Giderleri",
+      director_emoluments: "Direktör Ödenekleri",
+      non_football_costs: "Futbol Dışı Maliyetler",
+      agent_fees: "Oyuncu Menajeri ve Aracı Ücretleri",
+      youth_setup: "Altyapı",
+      scouting_costs: "Oyuncu İzleme Maliyetleri",
+      travel_costs: "Seyahat Masrafları",
+      insurance: "Sigorta",
+      loan_fees: "Kiralık Ücretleri",
+      other_expenditure: "Diğer",
+    },
   },
 
   clubStaff: {
@@ -1153,6 +1282,7 @@ export const tr: Strings = {
         : `${format(total)} personel · diğerleri serbest bırakılırsa ${format(staying)} kişi kalır`,
 
     actionsLabel: "Bütün personele yönelik işlemler",
+    massEditTitle: "Bütün personelin değerlerini, önce önizleme yaparak değiştir",
     releaseAll: (count) => (count === 0 ? "Tüm personeli serbest bırak" : `Tüm personeli serbest bırak (${format(count)})`),
     releaseAllTitle: "Siz ve yönetim dışında kulübün bütün personelini serbest bırak; önce sorar",
     releaseNone: "Bu kulübün personelinden serbest bırakılabilecek kimse yok",
@@ -1163,6 +1293,7 @@ export const tr: Strings = {
     undoTitle: "Serbest bırakılan personeli sözleşmeleriyle kulübe geri getir",
 
     tableLabel: "Kulübün personeli",
+    openProfile: "Profili aç",
     staysColumn: "Kalıyor",
     stays: {
       you: "Siz",
@@ -1325,6 +1456,8 @@ export const tr: Strings = {
       nation: "Ülke",
       founded: "Federasyonun kuruluşu",
       continent: "Kıta",
+      ranking: "Dünya sıralaması",
+      rankingValue: (rank: number, points: string) => `${rank}. · ${points} puan`,
       staff: (count) => `Federasyon personeli (${format(count)})`,
       noStaff: "Federasyon personeli bulunamadı.",
       job: "Milli takımdaki görevi",
@@ -1397,6 +1530,13 @@ export const tr: Strings = {
   },
 
   competitions: {
+    substitutes: "Yedekler",
+    substitutesNote: "Oyun bunu bu sezonun lig maçlarında kullanır; gelecek sezonun aşaması kuralını yine oyunun dosyalarından alır.",
+    substitutesUnavailable: "Yedek kuralları okunamıyor.",
+    substitutesMixed: "Aşamaların yedek kuralları farklı.",
+    substitutesCounts: (n: string, u: string) => `${n} yedek, ${u} oyuncu girebilir`,
+    substitutesWindows: (w: string) => `, en fazla ${w} duraklamada`,
+    substitutesExtraTime: (e: string) => `, uzatmada ${e} ek değişiklik`,
     nav: "Organizasyonlar",
     search: "Organizasyonları ad, ülke ya da UID ile ara",
     summary: (total, shown) =>
@@ -1575,6 +1715,7 @@ export const tr: Strings = {
       stadiums: (names) => `Stadyum adları: ${names}`,
       boosted: (names) => `Maç için güçlendirme: ${names}`,
       putBack: (names) => `Maç güçlendirmesi bitti: ${names}`,
+      development: (names) => `Gelişim hızı: ${names}`,
       putBackTitle: "Özellikler eski hâline döndü",
       more: (count) => `ve ${format(count)} tane daha`,
       waiting: (count) =>
@@ -2136,6 +2277,7 @@ export const tr: Strings = {
     // What it applies to
     scope: (entity, total) => `Listenin şu an gösterdiği ${entityCount(entity, total)} (arama ve filtreler)`,
     scopeAll: (shown) => `Yalnızca ekrandaki ilk ${format(shown)} satır değil, eşleşen her kayıt kapsanır.`,
+    scopeClub: (entity, total, club) => `${club} kulübündeki ${entityCount(entity, total)}`,
     scopeNone: (entity) =>
       `Aramaya ve filtrelere uyan ${nouns[entity].plain} yok, bu yüzden değiştirilecek bir şey yok.`,
     scopeTooMany: (entity, total, limit) =>
@@ -2296,6 +2438,15 @@ export const tr: Strings = {
       "oyuncuyu hemen taşır.",
     arrangeChecking: "Transfer kontrol ediliyor… İlk seferde oyunun transferlerini bulmak birkaç saniye sürer.",
     movesOn: (date) => `Oyun transferi ${date} tarihinde yapar`,
+    sellOn: "Sonraki Satış Bedelinden Alınacak Pay",
+    sellOnTip: "Oyuncu tekrar satıldığında eski kulübü bonservis bedelinden bu payı alır.",
+    sellOnSummary: (percent: number) => `%${percent} sonraki satış payı`,
+    sellOnInvalid: "1 ile 50 arasında bir yüzde girin.",
+    profitShare: "Sonraki Satıştan Elde Edilecek Kârdan Pay (%)",
+    profitShareTip: "Eski kulüp, sonraki bonservis bedelinin bugünkü bedeli aşan kısmından bu payı alır.",
+    profitShareSummary: (percent: number) => `%${percent} sonraki satış kârı payı`,
+    profitShareInvalid: "Kâr payı için 1 ile 50 arasında bir yüzde girin.",
+    oneShare: "Oyun iki paydan yalnızca birini öder: bunu kullanmak için diğerini boşaltın.",
     arrangeFee: (amount) => `Bonservis bedeli ${amount}, o gün oyun tarafından ödenir`,
     arrangeContract: (wage, expires) => `Sözleşme: haftalık ${wage}, ${expires} tarihine kadar`,
     arrangeDoes: [
@@ -2315,6 +2466,8 @@ export const tr: Strings = {
     loanWage: (money: string, share: number) => `Kulüp haftalık ${money} öder (maaş payı %${format(share)})`,
     loanMonthlyFee: (money: string) => `Aylık bedel ${money}`,
     loanOption: (money: string) => `Satın alma opsiyonu: ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `${date} tarihinde ${club} kulübünden ayrıldı. Bu sezon orada oynadıysa oyun, transfer döneminde üçüncü kulübe kiralamayı iptal edebilir; ${club} kulübüne kiralama geçer.`,
     loanDoes: [
       "Şimdi anlaşıldı: oyun, ertesi güne ulaşınca kiralığı yapar",
       "Oyuncunun geçmişinde kiralık görünür; son günün ertesinde kendi kulübüne döner",
@@ -3575,6 +3728,20 @@ export const tr: Strings = {
       ocf: "Bağlantı Oyuncusu",
       gk: "Kaleci",
       wm: "Dış Kanat Orta Saha",
+      tf: "Pivot Santrafor",
+      fn: "Sahte 9",
+      ss: "İkinci Forvet",
+      fr: "Serbest Oyuncu",
+      mp: "Oyun Kurucu Orta Saha",
+      twm: "Çalışkan Dış Orta Saha",
+      wowm: "Pres Kırıcı Dış Orta Saha",
+      wccm: "Geniş Bölgede Oynayan Merkez Orta Saha",
+      sdm: "Karşılayıcı Defansif Orta Saha",
+      socf: "Hareketli Forvet",
+      tam: "Takipçi Ofansif Orta Saha",
+      prwb: "Presçi Kanat Bek",
+      swcb: "Dar Alanda Oynayan Stoper",
+      cwcb: "Geniş Alanda Oynayan Stoper",
     },
     reasons: {
       listed: () => "Transfer listesinde",
@@ -3624,7 +3791,7 @@ export const tr: Strings = {
       injuryProof: "Sakatlık eğilimi 1, doğal kondisyon 20, dayanıklılık en az 15; sakatlıkları iyileşir.",
       longCareer:
         "Planlanan emeklilik kalkar, sözleşme en az 3 yıl sürer, doğal kondisyon 20, profesyonellik en az 18.",
-      richClub: "Bakiye, transfer bütçesi ve maaş bütçeleri en zengin kulüplerin düzeyine çıkar.",
+      richClub: "Bakiye, transfer bütçesi ve maaş bütçesi en zengin kulüplerin düzeyine çıkar.",
       topFacilities: "Beş tesisin hepsi 20 olur.",
     },
     tooOld: (oldest: number) => `${oldest} yaş ve altındaki oyuncular için`,
@@ -3670,6 +3837,27 @@ export const tr: Strings = {
     offTitle: "Bu kariyerin gelişimi izlenmiyor",
     offText:
       "Uygulama gelişimi, sizin yönettiğiniz bir menajerin bulunduğu kariyerlerde ve verileri denetimlerinden geçen oyun sürümlerinde izler.",
+  },
+
+  /** Development speed (see en.ts). */
+  development: {
+    label: "Gelişim hızı",
+    normal: "Normal",
+    times: (speed) => `×${speed}`,
+    mixed: "Karışık",
+    title: "Oyunun verdiği her MY artışı, PY'ye kadar bu kadar katına çıkar; uygulama açıkken çalışır",
+    info: {
+      label: "Gelişim hızı nasıl çalışır?",
+      note:
+        "Oyun bir oyuncunun mevcut yeteneğini artırdığında uygulama bu artışı hız kadar katlar, potansiyeline kadar. " +
+        "Oyun yeni yeteneği oyuncunun bir sonraki gelişim adımında, yaklaşık ayda bir, özelliklerine dağıtır. " +
+        "Uygulama açık ve oyuna bağlıyken çalışır; bu kayıt için hatırlanır.",
+    },
+    set: (count, speed) => `${format(count)} oyuncunun gelişim hızı ×${speed}`,
+    normalAgain: (count) => `${format(count)} oyuncu yeniden normal hızda gelişiyor`,
+    tagTitle: (speed) => `Uygulama açıkken ${speed} kat hızlı gelişir`,
+    nationLabel: "Oyuncularının gelişim hızı",
+    nationTitle: (count) => `Bu ülkenin oyundaki ${format(count)} oyuncusunu kapsar, nerede oynarlarsa oynasınlar`,
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3740,6 +3928,40 @@ export const tr: Strings = {
     link: "Yenilikler",
     command: "Bu sürümdeki yenilikler",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0.",
+          text: "9 Aralık güncellemesi Game Pass, Steam ve Mac'te tanınıyor; her şey onda da eskisi gibi çalışıyor.",
+        },
+        {
+          title: "Gelişim hızı.",
+          text: "Bir oyuncu için Gelişim sekmesinde, bir takım için Kadro sekmesinde ya da bir ülkenin oyuncuları için milli takım profilinde ×2, ×3, ×5 veya ×10 seç: uygulama açıkken yeteneklerindeki her artış o kadar kat sayılıyor.",
+        },
+        {
+          title: "Satıştan yüzde maddeleri.",
+          text: "Bir oyuncunun sözleşmesi, sonraki satışından kulüplere borçlu olunan payları; bir kulübün finansları da kulübe borçlu olunanları ve oyuncularının taşıdıklarını gösteriyor. Bir transfer ayarlarken satan kulübe sonraki satıştan ya da kârdan pay verebilirsin.",
+        },
+        {
+          title: "Kulüp ayrıntıları.",
+          text: "Kulüp profili seyirci sayısını (değiştirebilirsin), ezeli rakiplerini ve gelir ile giderlerini kalem kalem gösteriyor.",
+        },
+        {
+          title: "Personel.",
+          text: "Oyunun bir personel için planladığı emekliliği engelle, ona kulübünün altyapı takımlarından birinde görev ver ya da doğum tarihini değiştir. Kulübün Personel sekmesindeki isimler profili açıyor; oradaki Toplu düzenleme bütün personeli kapsıyor.",
+        },
+        {
+          title: "Oyuncu listesi.",
+          text: "Hazır Geleceğin yıldızları filtresi, Newgen'ler filtresi, sıralanıp filtrelenebilen bir Değer sütunu ve ikinci uyruğu da eşleyebilen bir ülke filtresi. Oyuncu profili, oyunun ona verdiği kişiliği gösteriyor.",
+        },
+        {
+          title: "Diğer yenilikler.",
+          text: "Organizasyonlar sekmesinde bir ligin oyuncu değişikliği kuralını değiştir, milli takımların dünya sıralamasını ve kaptanlarını gör, uygulamayı Avrupa Portekizcesiyle kullan. Gözlem, taktik ekranındaki her rolü tanıyor.",
+        },
+        {
+          title: "Düzeltmeler.",
+          text: "Gözlem'deki maaş payı artık oyunun kalan maaş bütçesi; puanlar dilinin ondalık ayracını kullanıyor; Transfer penceresi de bir kiralığın oyuncuyu sezonun üçüncü kulübüne götüreceğini, oyunun da bunu iptal edeceğini söylüyor.",
+        },
+      ],
       "0.5.6": [
         {
           title: "Kovulamaz.",

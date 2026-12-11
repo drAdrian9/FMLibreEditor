@@ -118,6 +118,11 @@ pub struct Relation {
     pub days: Option<u16>,
 }
 
+/// The names of the secondary nationalities among `relations`, the ties of other kinds left out.
+pub fn secondary_nation_names(relations: impl IntoIterator<Item = Relation>) -> Vec<String> {
+    relations.into_iter().filter(|tie| tie.tie == Tie::Nationality).filter_map(|tie| tie.name).collect()
+}
+
 /// A change to a player's ties, worked out from the game as it is now and ready to be written.
 #[derive(Debug, Clone)]
 pub struct RelationPlan {
@@ -477,4 +482,26 @@ impl Session {
 /// Whether two ties say the same: the same kind, to the same nation or club, under the same rule.
 fn same(a: &Relation, b: &Relation) -> bool {
     a.tie == b.tie && a.target == b.target && a.rule == b.rule
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tie(tie: Tie, name: Option<&str>) -> Relation {
+        Relation { index: 0, tie, target: 0, target_uid: 0, name: name.map(str::to_owned), rule: None, days: None }
+    }
+
+    #[test]
+    fn secondary_nation_names_keep_only_nationalities() {
+        let relations = vec![
+            tie(Tie::Nationality, Some("Nederland")),
+            tie(Tie::TrainedInNation, Some("Türkiye")),
+            tie(Tie::TrainedAtClub, Some("Fenerbahçe")),
+            tie(Tie::WorkPermit, Some("England")),
+            tie(Tie::Nationality, None),
+            tie(Tie::Nationality, Some("Côte d'Ivoire")),
+        ];
+        assert_eq!(secondary_nation_names(relations), vec!["Nederland".to_owned(), "Côte d'Ivoire".to_owned()]);
+    }
 }

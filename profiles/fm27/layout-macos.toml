@@ -43,6 +43,11 @@ made_by_game = 0x3A0
 # Pointer to the city he was born in (see [city]): Regensburg, Germany, for Yıldız. On the Arsenal save every player
 # but two has one, 8,007 cities in all.
 city_of_birth = 0x2C8
+# The club he left when he last moved and the day he left it (see layout.toml), in the person, 0x40 earlier than on
+# Windows. Read on Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027): Gonzalo Tapia's São Paulo
+# (SPO in the game), left on 17 July 2027, the day the game made his move to Parma. 27,215 of 40,316 players have one.
+last_club = 0x350          # club pointer
+left_last_club = 0x364     # u16 day of year (low 9 bits) + u16 year
 
 height = 0x226            # u16, centimetres
 match_sharpness = 0x250   # u16, 0..10000
@@ -59,6 +64,12 @@ injuries = 0xF0           # pointer to the injury record; null for a player who 
 # 144,244,816, Cole Palmer 154,739,659, Florian Wirtz 122,385,266; 335 young players read -1.
 transfer_value = 0x22C
 asking_price = 0x230      # i32, pounds; -1 when not set
+# u32 pounds: what his last move cost, as the game keeps it; 0 once he moved for no fee (see layout.toml), 8 bytes
+# earlier than on Windows as the asking price is. Read on Steam build 27154886 (Apple silicon, the Arsenal save of 18
+# July 2027): of the 60 shares of the profit that 17 of the best known clubs are owed by players who left them last, 23
+# read the share's own fee here, such as Aaron Ramsdale's 18,000,000 (Arsenal to Southampton) and Cole Palmer's
+# 40,000,000 (Manchester City to Chelsea); the others are near it, as on Windows, where add-ons paid since count.
+last_fee = 0x23C
 home_reputation = 0x256   # u16
 current_reputation = 0x258
 world_reputation = 0x25A
@@ -498,6 +509,14 @@ nation = 0xE8             # Cardiff City: Wales (they play in England, which 0xD
 # Windows, like the rest of the club. An entry is shown only when it is a team in the list of teams of another club, so
 # a list that sits elsewhere here shows no linked team; probe `linked-teams` says what it holds.
 linked_teams = 0x30
+# The club's relations and the record of its attendance (#294, #297), laid out as on Windows (see layout.toml). Read on
+# Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027): Arsenal's rivals Tottenham Hotspur 100,
+# Manchester United 90, Chelsea 85, Liverpool 75 and West Ham United 60, and its attendance 62,473 (45,000 to 95,000).
+relations = 0x48
+attendance_record = 0xB0  # pointer to the record
+attendance = 0x68         # in the record: u32
+min_attendance = 0x6C     # in the record: u32
+max_attendance = 0x70     # in the record: u32
 
 # Stadiums are laid out as on Windows: Old Trafford reads 74,879, 74,310 in use, room to grow to 95,285; the
 # Emirates 60,704, the Tottenham Hotspur Stadium 62,850, the Amex 31,876.
@@ -549,6 +568,10 @@ wage_budget = 0x814
 ticket_price = 0x864
 corporate = 0x8A9
 class = "db::CLUB_FINANCE"
+# What the club took in and paid out by item (#295), in blocks laid out as on Windows. On the same save Arsenal's season
+# tickets this season, 68,114,928 pounds, are this month's and last month's together, and last season's TV revenue is
+# 125,574,245.
+periods = [0x278, 0x390, 0x4A8, 0x5C0]
 
 [nation]
 uid = 0x0C                # Argentina: 1649
@@ -579,6 +602,10 @@ competition = 0x70
 stage_settings = 0xF0
 future_settings = 0x90
 by_position = 0x1E0
+# Substitution rules, as on Windows (see layout.toml): on Steam build 26797085 (Apple silicon, the Arsenal save of
+# 18 July 2027) the Premier League's settings hold 58 and Serie A's 73, and the Premier League's stage is a 'leag'.
+stage_id = 0x48
+subs_rule = 0x146
 win = 0x148
 win_again = 0x14C
 draw = 0x150
@@ -633,6 +660,12 @@ continent_name = 0x18         # an FM string there: "Europa", in the game's lang
 # +0x10 and his job there at its +0x26: Walter Martinelli, with no club, a physio (12) of Italia's senior team.
 staff_contracts = 0x178
 national_contract = 0x10
+# The container's world ranking (see layout.toml), 8 bytes later than on Windows, as the founding year. Read on Steam
+# build 26797085 (Apple silicon, the Arsenal save of 18 July 2027), after 12 monthly rankings: Argentina's men 1 with
+# 1974.00 points, Spain 2, France 3, England 4, Italy 18; the men's 211 ranked teams hold places 1 to 211, the women's
+# 211 places 1 to 206.
+ranking_points = 0x27C        # f32
+rankings = 0x280              # u16 count, then u16 places
 
 # The game's transfers, and a move agreed for a later day, laid out as on Windows (see layout.toml and
 # crates/fmlibre-core/src/arranged.rs) but for the player's records, which sit in the person, 0x40 earlier as his other
@@ -669,6 +702,12 @@ offer_later = 0x80
 offer_state = 0x8D
 offer_kind = 0x86
 offer_payment = 0xA8
+# The payment record (see layout.toml), read on Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027):
+# 752 of the game's 7,246 offers have one, and 236 of those a share where Windows keeps it, 5 to 40 % of the next sale
+# (50 offers) or 15 to 50 % of the profit on it (186). The game's own records sit 0xC8 bytes apart.
+payment_size = 0xC8
+payment_next_sale = 0xC4  # u8 percentage of the next sale
+payment_profit = 0xC5     # u8 percentage of the profit on the next sale
 entry_size = 0x48
 entry_one = 0x00
 entry_contract = 0x10
@@ -763,3 +802,25 @@ class = "sicomps::FIXTURE"
 home = 0x08                   # pointer to the home team (db::TEAM)
 away = 0x10                   # pointer to the away team
 day = 0x4C                    # the day it is played on: [u16 day of the year, flags above its 9 bits][u16 year]
+# Each match's copy of its substitution rule, and the entry that leads to its competition, as on Windows (see
+# layout.toml). Read on Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027): the save's 16,297 copies
+# lead to 118 competitions, and every copy of one competition holds its rule: the Premier League's 382 hold 58.
+subs_rule = 0x3E              # u8, the rule's number
+competition_entry = 0x20      # pointer to the match's entry
+entry_competition = 0x18      # in the entry: pointer to the competition (db::COMP)
+
+# The shares of a player's next sale that clubs are owed (see layout.toml), laid out as on Windows. Read on Steam build
+# 27154886 (Apple silicon, the Arsenal save of 18 July 2027): 1,913 of them, 1,818 owed, 666 of those shares of the
+# profit. Arsenal is owed 14, among them Aaron Ramsdale's 15% of the profit over £18,000,000 (Southampton) and Noni
+# Madueke's 20% over £38,752,122 (Liverpool), and its players carry 11, such as Riccardo Calafiori's 10% to Bologna. The
+# editor uses an object only where the player's UID is there twice and the club pointer leads to a db::CLUB, and shows
+# none where the first it reads are not.
+[next_sale]
+class = "db::NEXT_SALE_PERCENTAGE_INFO"
+size = 0x28
+player = 0x08
+player_again = 0x0C
+club = 0x10
+fee = 0x18
+state = 0x20
+percentage = 0x22

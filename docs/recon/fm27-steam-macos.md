@@ -508,6 +508,50 @@ The objects are laid out as in build 26620374: corporate facilities at 0x8AD (Ar
 Hotspur 20; 336 clubs keep finances that look real) and a team's tactics at 0x1008 and 0x1020 (`training-history 602`
 finds Arsenal's tactic in use, options 5, 17, 10, 4, 6, 10), so both profiles name them as that build's do.
 
+## The update of 9 December 2026 (Steam build 27154886)
+
+Steam's update of 9 December 2026 (version 27.2.0.2531741) gave both halves of `game_plugin` new UUIDs: arm64
+`ACF6B30F-…`, Intel `523F319A-…`. `__DATA` starts 0x5C000 further on in the arm64 half (`0x57E0000`) and 0x70000 further
+on in the Intel half (`0x5D90000`). Without a profile the editor found the arrays, the date, the managers and the game's
+own object by itself, and all twelve checks passed; it read the objects as build 26797085 lays them out
+(`layout_lender`), so the clubs' finances and the tactic in use were read (not the players' familiarity with it: see
+below), but the game stayed read-only until Edit anyway, and the prize money, the squad rules, the sponsorship deals and
+the national teams, which a profile must allow, were not shown.
+
+- **arm64:** read on the maintainer's save (Arsenal, 18 July 2027), the game started from Steam right after the
+  update. The game's own object's static at `0x57E0B60` keeps its place in `__DATA`; the date at `0x57EDE40`, the
+  retirement manager's static at `0x57E4330` and the tactics manager's at `0x57E4398` (still 0x68 after it) sit 0x78
+  later in it, the training manager's at `0x57E1778` 0x20 later, and the arrays at `0x580F0B8`, `0x580F100` and
+  `0x580F270` 0x100 later. The national teams' arrays sit 0xA8 and 0xC0 past the players pair, 251 containers each;
+  the prize money (398 settings; the Premier League's 20 places from £53,100,000 to £2,600,000, Serie A's from
+  £28,691,666 to £773,129), the squad rules (550 competitions, 426 with rules, 451 kinds) and Arsenal's seven
+  sponsorship deals read as on build 26797085.
+- **Intel:** not run; checked in the file. Its code's RIP-relative loads peak as build 26797085's did, with about the
+  same counts: 7,660 at the date `0x5D9D7C0` (0xD0 later in `__DATA`), 197 and 181 at the players' begin and end
+  `0x5DBD488` (0x150 later), 19 and 19 at the staff's, 107 and 95 at the clubs', 66 at the retirement manager's
+  static `0x5D93F80` and 545 at the game's own object's `0x5DBEF98`. Those two no longer sit where they did from the
+  others (0x9840 before the date, 0x1B10 after the players pair), so they were checked in the code:
+  - From a class's RTTI name, `dyld_info -fixups` gives its type info (the rebase to the name is the type info + 8)
+    and its vtables (the rebase to the type info is a vtable + 8); the constructor is the code that writes the vtable.
+  - The game's setup makes the managers one after another, each as `if (!static) { static = new …; }`: the
+    `RETIREMENT_MANAGER` it makes goes to `0x5D93F80`, the `TACTICS_MANAGER` to `0x5D94050` and the
+    `TRAINING_MANAGER` to `0x5D93DB0`. The arm64 half's setup stores them where they were read in the running game.
+  - `0x5DBEF98` is the one static the constructor of `GAME` stores its object in; `GAME_UI` is made from `GAME` (its
+    type info names it as its base). The same code writes the arm64 half's second static, `0x5810BA8`, which also
+    moved 0x28 from the players pair (0x1AC8 to 0x1AF0).
+
+The objects are laid out as in build 26797085: corporate facilities at 0x8AD (336 clubs keep finances that look real)
+and a team's tactics at 0x1008 and 0x1020 (Arsenal's tactic in use is found, options 5, 17, 10, 4, 6, 10), so both
+profiles name them as that build's do. One more object moved: the training manager's object for each human manager
+(`[familiarity]` in `layout-macos.toml`) keeps his club at 0xC8, not 0x98. Two maps, empty on the save, come before it
+now, after the map of his players at 0x78, which stays. Read at 0x98, no manager's club is found: `training-history 602`
+says the training manager keeps no history for Arsenal, the Squad tab shows no familiarity, Max tactics is off and Team
+at its best skips it (the smoke tests `tactics`, `best`, `destroy` and `unknown` failed on it). Both profiles name 0xC8
+under `[layout.familiarity]`. Read there, Arsenal's manager is found, with 16 histories of training (11 of the U21's
+players and 5 who have left), as on build 26797085. The club is read only where the word there is the club's own address
+(`training_keeper` in `familiarity.rs`), so a later build that borrows the place and moved it again finds no manager
+rather than a wrong one.
+
 ## The game's own object and its count of saves loaded
 
 The object of the class `game_plugin::GAME_UI` (see `layout.toml`'s `[game]`) is laid out as on Windows: at `+0x100`

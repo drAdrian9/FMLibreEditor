@@ -89,4 +89,40 @@ export async function run({ app, report, probe }) {
   const after = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee });
   report.check("the undo takes it back: he can be planned again", after.ok, after.ok ? "" : after.error.code);
   report.check("and he is still at his club", probedClub(probe, player.uid).startsWith(from.name.slice(0, 20)));
+
+  if (!connection.arrangesSellOn && !connection.arrangesProfitShare) {
+    report.skip("arranges a transfer with sell-on shares", "this build does not place the payment record");
+    return;
+  }
+  // The game pays one share of the next sale: where an offer holds both, it keeps the share of the profit alone.
+  if (connection.arrangesSellOn && connection.arrangesProfitShare) {
+    const both = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee, sellOn: 20, profitShare: 30 });
+    report.check(
+      "a share of the next sale and one of the profit together are refused",
+      !both.ok && both.error.code === "move.bothShares",
+      both.ok ? "planned" : both.error.code,
+    );
+  }
+  // Each on its own: planned, arranged, read back from the offer and logged, undone, and planned again.
+  const shares = [
+    { key: "sellOn", percent: 20, arranges: connection.arrangesSellOn, name: "the share of the next sale" },
+    { key: "profitShare", percent: 30, arranges: connection.arrangesProfitShare, name: "the share of the profit" },
+  ];
+  for (const { key, percent, arranges, name } of shares) {
+    if (!arranges) {
+      report.skip(`arranges a transfer with ${name}`, "this build does not place it in the payment record");
+      continue;
+    }
+    const request = { uid: player.uid, club: to.uid, terms: {}, fee, [key]: percent };
+    const withShare = await app.must("plan_arranged_transfer", request);
+    report.check(`the plan shows ${name}`, withShare[key] === percent, JSON.stringify({ sellOn: withShare.sellOn, profitShare: withShare.profitShare }));
+    const agreed = await app.must("arrange_transfer", request);
+    try {
+      report.check(`${name} read back from the offer is logged`, agreed.moved?.[key] === percent, JSON.stringify(agreed.moved));
+    } finally {
+      await app.must("undo_change", { id: agreed.id });
+    }
+    const replanned = await app.invoke("plan_arranged_transfer", request);
+    report.check(`the transfer with ${name} can be planned again after undo`, replanned.ok, replanned.ok ? "" : replanned.error.code);
+  }
 }

@@ -13,11 +13,21 @@
 use fmlibre_mem::is_user_pointer;
 use serde::Serialize;
 
+use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::players::PlayerSummary;
 use crate::rtti;
 use crate::session::Session;
 use crate::text::read_fm_string;
+
+/// The club a player left when he last moved, and the day he left it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastClub {
+    pub uid: u32,
+    pub name: Option<String>,
+    pub left: Option<FmDate>,
+}
 
 /// Where a player is on loan, as his loan contract says, and the club he belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -116,6 +126,37 @@ impl LoanEnd {
 }
 
 impl Session {
+    /// The club `player` left when he last moved and the day he left it, where the layout places them and the pointer
+    /// leads to a club; `None` otherwise.
+    pub fn last_club(&self, player: &PlayerSummary) -> Option<LastClub> {
+        let p = &self.layout.player;
+        let (at, left_at) = (p.last_club?, p.left_last_club?);
+        let club =
+            self.process.read_u64(player.address + p.at(at, player.shift)).ok().filter(|&c| is_user_pointer(c))?;
+        if rtti::class_of(&self.process, &self.plugin, club).as_deref() != Some(rtti::mangled("db::CLUB").as_str()) {
+            return None;
+        }
+        let uid = self.process.read_u32(club + self.layout.club.uid).ok()?;
+        let name =
+            self.process.read_u64(club + self.layout.club.name).ok().and_then(|n| read_fm_string(&self.process, n));
+        let raw = self.process.read_u32(player.address + p.at(left_at, player.shift)).ok()?;
+        Some(LastClub { uid, name, left: FmDate::from_raw(raw as u16, (raw >> 16) as u16) })
+    }
+
+    /// The club a loan of `player` to the club `to`, made on `day`, would follow in a season: the one he left after
+    /// the season of `to`'s nation began (its `season_update_day` last passed before `day`), unless the loan takes him
+    /// back there. A player plays official matches for at most two clubs in a season, and in a transfer window the game
+    /// calls off a loan that would make his new club the third (docs/recon/fm27-loans.md, "Loans the game calls off").
+    /// `None` where there is none, or the editor cannot tell.
+    pub fn moved_this_season(&self, player: &PlayerSummary, to: &ClubSummary, day: FmDate) -> Option<LastClub> {
+        let last = self.last_club(player)?;
+        let left = last.left?;
+        let (month, turn) = self.season_turn_of_club(to.address)?;
+        let year = if (day.month, day.day) >= (month, turn) { day.year } else { day.year - 1 };
+        let begun = FmDate::from_number(i64::from(year) * 10_000 + i64::from(month) * 100 + i64::from(turn))?;
+        (last.uid != to.uid && left > begun && left <= day).then_some(last)
+    }
+
     /// Whether the editor can find loan contracts in this game: the layout places them and the game names their class.
     pub fn loans_known(&self) -> bool {
         !self.loan_vtables().is_empty()

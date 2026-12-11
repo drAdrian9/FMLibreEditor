@@ -284,6 +284,119 @@ Not known yet:
   under 21 and under 22);
 - how any of this is laid out on Steam for Windows.
 
+## Substitutes on the bench
+
+How many substitutes a team may name for a match (#275) is not a squad rule: `keepers_on_bench` (kind 77) counts the
+goalkeepers among them, and no kind counts them all. A stage of a competition names a substitution rule by number
+instead, `subr` in its own record: 58 for the Premier League's league stage, 59 for the Süper Lig's (in its league
+stage and in a helper, both). Read on Game Pass 0.9.2562.0, on a save of June 2032.
+
+The game keeps how many substitutes a match takes as a rule by number, one of 92 written into its code (0 to 91):
+`subr` in a stage's record is that number, and the game's text for a fixture is made from it ("5 subs can be used in
+3 stoppages, from a maximum of 9 named"). Read on Game Pass 0.9.2562.0 by disassembling what makes that text
+(`game_plugin+0xdacc10`): it takes the number of substitutes named from `+0x1b66d30`, those that may come on from
+`+0xf3f80`, the stoppages from a table at `+0x4b22222` and the extra substitutions of extra time or half time from
+`+0x6047b70` (a table at `+0x4b2227f`), each by the rule's number. Two of them depend on a second argument: 22 is 5 or
+7 named, 28 is 10 or 12 named and used; 91, past the end of the tables, takes their default of 5 and 5.
+
+| Rules | Substitutes |
+|---|---|
+| 0, 4, 44, 52 | 7 named, 3 used |
+| 1, 3, 11, 12, 13, 14 | 5 named, 3 used |
+| 2 | 3 named, 3 used |
+| 5, 6 | 4 named, 3 used |
+| 7, 15, 27 | 6 named, 3 used |
+| 8, 45 | 12 named, 3 used |
+| 9 | 7 named, 7 used |
+| 10, 34, 43 | 9 named, 3 used |
+| 16 | 8 named, 5 used |
+| 17, 49 | 9 named, 5 used |
+| 18 | 15 named, 15 used |
+| 19 | 0 named, 0 used |
+| 20, 32, 51 | 7 named, 5 used |
+| 21, 80 | 7 named, 4 used |
+| 22 | 5/7 named, 3 used |
+| 23, 31, 42, 53, 91 | 5 named, 5 used |
+| 24 | 9 named, 6 used |
+| 25 | 11 named, 3 used |
+| 26 | 9 named, 4 used |
+| 28 | 10/12 named, 10/12 used |
+| 29 | 4 named, 4 used |
+| 30 | 7 named, 6 used |
+| 33 | 12 named, 6 used |
+| 35 | 12 named, 7 used |
+| 36 | 12 named, 8 used |
+| 37 | 12 named, 9 used |
+| 38 | 12 named, 10 used |
+| 39 | 12 named, 11 used |
+| 40 | 12 named, 12 used |
+| 41 | 10 named, 3 used |
+| 46 | 11 named, 6 used |
+| 47 | 9 named, 7 used |
+| 48, 57 | 12 named, 5 used |
+| 50 | 12 named, 4 used |
+| 54 | 12 named, 4 used, in 3 windows |
+| 55 | 9 named, 6 used, 3 more in extra time |
+| 56, 62 | 7 named, 5 used, in 3 windows |
+| 58, 63 | 9 named, 5 used, in 3 windows |
+| 59, 60 | 10 named, 5 used, in 3 windows |
+| 61, 67 | 12 named, 5 used, in 3 windows |
+| 64, 70 | 11 named, 5 used |
+| 65 | 11 named, 10 used |
+| 66, 68 | 10 named, 5 used |
+| 69, 79 | 11 named, 5 used, in 3 windows |
+| 71 | 6 named, 5 used, in 3 windows |
+| 72 | 6 named, 5 used |
+| 73, 75 | 15 named, 5 used, in 3 windows |
+| 74 | 15 named, 5 used |
+| 76, 77 | 7 named, 3 used, in 3 windows |
+| 78 | 5 named, 5 used, in 3 windows |
+| 81 | 12 named, 7 used, in 3 windows |
+| 82 | 15 named, 6 used, in 3 windows |
+| 83 | 12 named, 6 used, in 3 windows |
+| 84 | 15 named, 6 used |
+| 85, 87 | 9 named, 7 used, in 3 windows |
+| 86 | 10 named, 10 used |
+| 88 | 7 named, 7 used, in 3 windows |
+| 89 | 9 named, 9 used |
+| 90 | 9 named, 9 used, in 3 windows |
+
+The Premier League's stage is rule 58 (9 named, 5 used, 3 windows), Serie A's 73 (15 named, 5 used, 3 windows), the
+Süper Lig's 59 (10 named); an international friendly of June 2032 read "8 subs can be used from a maximum of 12 named"
+in the game, rule 36. No rule names more than 15, so a team's prepared selection of 26 places always holds the eleven
+and the bench.
+
+A league being played keeps its rule in its settings (`sicomps::LEAGUE_SETTINGS`, which a `LEAGUE_STAGE` points at
+from `+0xF0`): a `u8` at `+0x146`, right before the prize money per match (`[prize_money] win`). Across the 578 league
+stages of the save, the settings of this season's stage of 147 competitions hold the rule their records' `subr` names
+(58 for the Premier League, 73 for Serie A); some hold rule 1 besides, which looks like the settings of earlier seasons.
+
+The records with `SBmx` (`max_subs`) and `SBal` (`subs_allowed`) are something else: a few nations' fixture rules
+(Korea's `KOR_FIXTURE_RULES_LEAGUE` and others) list, under `MRch`, tiers of a condition (`sqsr`) and a number: 9, 8 or
+7 named, 5, 5, 4, 4 or 3 used, by how many under-22 players a team starts with, as the game's texts for them say
+("Substitutions allowed: 5 (4 if ...)").
+
+Each match keeps a rule of its own too, and that is the one it is played under: a fixture (`sicomps::FIXTURE`,
+`[fixture]` in `layout.toml`) holds it as a `u8` at `+0x3E`, and the game keeps several copies of a match's object
+(Charlotte v Atlanta United had six). A fixture leads to its competition through `+0x20`, an entry of 0x50 bytes whose
+`+0x18` points at the competition (`db::COMP`). Atlanta United's MLS fixtures read 58 and its Lamar Hunt U.S. Open Cup
+tie 63.
+
+Tried on 23 June 2032: rule 19 (no substitute) written into all six copies of Charlotte v Atlanta United, that day's
+MLS match. The fixture panel dropped its line on substitutes, and both sides played the match through with their eleven
+(their pages list eleven players each); Toronto v Cincinnati, the same day and left alone, made its substitutions. Then,
+through the editor's change, Major League Soccer set to rule 40 (12 named, 12 used): the settings of its stage and the
+306 copies of its matches not played yet. New York City FC's next match read "12 subs can be used from a maximum of 12
+named"; the change was undone, and every copy read 58 again.
+
+What made the earlier tries miss: on 8 June only two of a match's copies were written, and the fixture panel keeps
+what it built for a page during the day (Atlanta United's showed its old rule on a page opened earlier that day, while
+New York City FC's, opened for the first time, showed the new one). Serie A's Squad page keeps its fifteen
+substitutes' places (S1 to S15) whatever its rule is, while Empoli has no match to play.
+
+Not known yet: whether the game sets the next season's stage and matches up from the record again, as it does the
+prize money (the change does not write the record).
+
 ## The probe's `rules`
 
 `fmlibre-probe rules` lists the competitions being played that have squad rules; with words of a name or a UID, the
@@ -349,8 +462,8 @@ back and lets go of the rule; once the game has made the list anew and the app h
 the undo is made as a new change back.
 
 Only on the builds whose profile says `squad_rules = true`, as the prize money and the sponsorship deals have their
-flags: Game Pass 0.9.2524.0 and the Apple silicon halves of Steam builds 26620374 and 26797085 so far (the second read
-as the first on the same save). The others say why the tab is empty.
+flags: Game Pass 0.9.2524.0 and the Apple silicon halves of Steam builds 26620374, 26797085 and 27154886 so far (the
+later two read as the first on the same save). The others say why the tab is empty.
 
 The game names 451 kinds of rule by keys such as `all_foreign_players_in_match_squad`; the lists read on the save
 above use 174 of them. The app words the commonest from the key (whom a rule counts, and where: the squad, the match

@@ -25,6 +25,10 @@ const MOST_TEAMS: u64 = 16;
 /// The age limit of a team without one.
 const NO_AGE_LIMIT: u8 = 100;
 
+pub(crate) fn team_age_limit(age: u8) -> Option<u8> {
+    (age != NO_AGE_LIMIT).then_some(age)
+}
+
 /// One of a club's teams, with its players.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -199,6 +203,24 @@ impl Session {
         }
     }
 
+    /// Whether one of the clubs at `a` and `b` runs a team of the other among its linked teams, as a club runs its B
+    /// team's: R. Madrid B is a club of its own to the game. False where the layout has not placed the lists.
+    pub(crate) fn clubs_linked(&self, a: u64, b: u64) -> bool {
+        let Some(offset) = self.layout.club.linked_teams else {
+            return false;
+        };
+        let runs = |club: u64, other: u64| match PointerList::read(&self.process, club + offset) {
+            Ok(Some(list)) if list.len() <= MOST_TEAMS => list.elements(&self.process).is_ok_and(|teams| {
+                teams.iter().any(|&team| {
+                    is_user_pointer(team)
+                        && self.process.read_u64(team + self.layout.team.club).is_ok_and(|owner| owner == other)
+                })
+            }),
+            _ => false,
+        };
+        runs(a, b) || runs(b, a)
+    }
+
     /// The team at `index` in the list of `club`'s teams with its players, read now (see [`Session::club_teams`]).
     pub fn club_team_at(&self, club: &ClubSummary, index: usize, players: &PlayerIndex) -> Result<ClubTeam, MoveError> {
         let team = self.team_object(club, index)?;
@@ -242,7 +264,7 @@ impl Session {
             club: club.uid,
             team,
             kind: head[t.kind as usize],
-            age_limit: (age_limit != NO_AGE_LIMIT).then_some(age_limit),
+            age_limit: team_age_limit(age_limit),
             role,
             old: self.captain_uid(held, players),
             new: player.uid,
@@ -265,24 +287,7 @@ impl Session {
 
     /// Where the teams of `club` are in the game's memory, in its order, each pointing back at it.
     pub fn team_objects(&self, club: &ClubSummary) -> Result<Vec<u64>, MoveError> {
-        let (c, t) = (&self.layout.club, &self.layout.team);
-        let not_a_club = || MoveError::NotAClub { uid: club.uid };
-        if self.process.read_u32(club.address + c.uid)? != club.uid {
-            return Err(not_a_club());
-        }
-        let Some(list) = PointerList::read(&self.process, club.address + c.teams)? else {
-            return Ok(Vec::new());
-        };
-        if list.len() > MOST_TEAMS {
-            return Err(not_a_club());
-        }
-        let teams = list.elements(&self.process)?;
-        for &team in &teams {
-            if !is_user_pointer(team) || self.process.read_u64(team + t.club)? != club.address {
-                return Err(not_a_club());
-            }
-        }
-        Ok(teams)
+        read_team_objects(&self.process, &self.layout, club.address, club.uid)
     }
 
     /// Where the team `index` of `club` is in the game's memory (see [`ClubTeam::index`]).
@@ -320,7 +325,7 @@ impl Session {
     }
 
     /// The player whose identity block `block` is, if the index has him there.
-    fn captain_uid(&self, block: u64, players: &PlayerIndex) -> Option<u32> {
+    pub(crate) fn captain_uid(&self, block: u64, players: &PlayerIndex) -> Option<u32> {
         let p = &self.layout.player;
         if !is_user_pointer(block) {
             return None;
@@ -384,4 +389,31 @@ impl Session {
             bans: self.ban_count(player),
         })
     }
+}
+
+/// The club's own team pointers in list order, each checked against its club.
+pub(crate) fn read_team_objects(
+    process: &fmlibre_mem::Process,
+    layout: &crate::Layout,
+    club: u64,
+    uid: u32,
+) -> Result<Vec<u64>, MoveError> {
+    let (c, t) = (&layout.club, &layout.team);
+    let not_a_club = || MoveError::NotAClub { uid };
+    if process.read_u32(club + c.uid)? != uid {
+        return Err(not_a_club());
+    }
+    let Some(list) = PointerList::read(process, club + c.teams)? else {
+        return Ok(Vec::new());
+    };
+    if list.len() > MOST_TEAMS {
+        return Err(not_a_club());
+    }
+    let teams = list.elements(process)?;
+    for &team in &teams {
+        if !is_user_pointer(team) || process.read_u64(team + t.club)? != club {
+            return Err(not_a_club());
+        }
+    }
+    Ok(teams)
 }

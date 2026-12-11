@@ -9,6 +9,7 @@ import { Ability } from "./Ability";
 import { BatchTraitsDialog } from "./BatchTraitsDialog";
 import { CaptainMenu } from "./CaptainMenu";
 import { DestroyDialog } from "./DestroyDialog";
+import { DevelopmentSpeedSelect } from "./DevelopmentSpeed";
 import {
   batchTraitsTeam,
   boostTeam,
@@ -17,6 +18,7 @@ import {
   freezeTeam,
   matchDay,
   setCaptain,
+  setDevelopmentSpeed,
   teamAction,
   undoBatch,
   undoChange,
@@ -27,6 +29,7 @@ import { intlLocale } from "./i18n";
 import { InfoTip } from "./InfoTip";
 import {
   appText,
+  developmentText,
   fieldLabel,
   massEditText,
   positionLabel,
@@ -431,6 +434,19 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
       };
     });
 
+  // A development speed writes nothing now either: the squad is read again for its rows to say so.
+  const develop = (target: ClubTeam, speed: number) =>
+    write(slot, async () => {
+      const count = await setDevelopmentSpeed(target.players.map((player) => player.uid), speed);
+      return {
+        team: slot,
+        message: speed === 1 ? developmentText.normalAgain(count) : developmentText.set(count, speed),
+        failed: false,
+        problems: [],
+        undo: null,
+      };
+    });
+
   const undo = (forTeam: number, take: Undo) =>
     write(forTeam, async () => {
       const done = await take();
@@ -525,6 +541,7 @@ export function SquadTab({ clubUid, clubName, version, panel, label, overview }:
               busy={busy}
               onFreeze={(kind, on) => void freeze(team, kind, on)}
               onBoost={(on) => void boost(team, on)}
+              onDevelopment={(speed) => void develop(team, speed)}
               version={version}
             />
             <p className="note squad-hint">{text.freezeHint}</p>
@@ -810,6 +827,8 @@ interface TeamFreezesProps {
   onFreeze: (kind: FreezeKind, on: boolean) => void;
   /** Boosts the team for the match of the day, or puts its boosted players back now. */
   onBoost: (on: boolean) => void;
+  /** Gives every player of the team a development speed, 1 for the game's own pace. */
+  onDevelopment: (speed: number) => void;
   /** Read again when it changes: after a write, or once the game was read again. */
   version: number;
 }
@@ -857,8 +876,9 @@ function useMatchDay(clubUid: number, index: number, version: number, ask: boole
  * or boosted, and half ticked, with how many are, when some are; ticking it then covers the others too. They wait while
  * the game cannot be written to, and say why; the one that boosts also waits for a day the team plays a match, and says
  * when it plays next, while none of its players is boosted. An (i) after it says that a boost lasts one match day.
+ * Last, the development speed of its players (see `DevelopmentSpeed`): theirs when they share one, Mixed when not.
  */
-function TeamFreezes({ team, editable, busy, onFreeze, onBoost, version }: TeamFreezesProps) {
+function TeamFreezes({ team, editable, busy, onFreeze, onBoost, onDevelopment, version }: TeamFreezesProps) {
   const { readOnlyNote } = useContext(EditorContext);
   const total = team.players.length;
   const boosted = team.players.filter((player) => player.boosted).length;
@@ -919,8 +939,21 @@ function TeamFreezes({ team, editable, busy, onFreeze, onBoost, version }: TeamF
         onChange={onBoost}
       />
       <InfoTip label={appText.boostInfo.label} note={appText.boostInfo.note} />
+      <DevelopmentSpeedSelect
+        value={teamSpeed(team)}
+        title={!editable ? readOnlyNote : total === 0 ? text.empty : developmentText.title}
+        waiting={!editable || total === 0}
+        busy={busy}
+        onChange={onDevelopment}
+      />
     </div>
   );
+}
+
+/** The development speed the players of `team` share, 1 for the game's own pace; null while theirs differ. */
+function teamSpeed(team: ClubTeam): number | null {
+  const speeds = new Set(team.players.map((player) => player.developmentSpeed ?? 1));
+  return speeds.size === 1 ? [...speeds][0] : speeds.size === 0 ? 1 : null;
 }
 
 interface FreezeBoxProps {
@@ -1119,7 +1152,7 @@ function SquadRow({ player, role, editable, busy, onCaptain, onOpen, earlier }: 
 
 /**
  * What is out of the ordinary about a player: his injuries, bans, teammates unhappy about him, a loan, playing for
- * another team of the club, or being frozen.
+ * another team of the club, being frozen or boosted, or a development speed.
  */
 function Tags({ player }: { player: SquadPlayer }) {
   return (
@@ -1165,6 +1198,11 @@ function Tags({ player }: { player: SquadPlayer }) {
       {player.boosted && (
         <span className="tag boosted" title={text.boostedTagTitle}>
           {text.boostedTag}
+        </span>
+      )}
+      {player.developmentSpeed !== null && (
+        <span className="tag frozen" title={developmentText.tagTitle(player.developmentSpeed)}>
+          {developmentText.times(player.developmentSpeed)}
         </span>
       )}
     </>

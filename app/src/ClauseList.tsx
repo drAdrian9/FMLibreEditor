@@ -1,7 +1,9 @@
 // The bonuses and clauses of a player's contract, in the Contract group of his profile: each by name with what it
 // depends on and its amount. The button under them opens the dialog that changes them: an amount or a condition,
 // Remove, and a release clause added where the contract's list has room. Each change is written at once, logged like
-// any change and undone from the Changes view.
+// any change and undone from the Changes view. Under them, read only, the shares of his next sale that clubs are owed
+// (#334): the sell-on clauses the game keeps from the sales that brought him where he is, by the names of a contract's
+// sell-on clauses, each with the club owed.
 
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,8 +11,9 @@ import { toPounds, toShown } from "./currency";
 import { addReleaseClause, changeClause, removeClause } from "./editing";
 import { describeError, formatAmount, formatDate, formatMoney, formatNumber } from "./format";
 import { clauseText as text, profileText } from "./labels";
+import { ClubLogo, PICTURE_SIZE, WithPicture } from "./Picture";
 import { Fact } from "./ProfileParts";
-import type { Clause, FmDate } from "./types";
+import type { Clause, FmDate, SaleShare } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
 
@@ -42,6 +45,9 @@ const MOST_RELEASE_CLAUSE_DAYS = 7305;
 
 /** The sell-on clause whose amount is a threshold: the selling club gets its percentage of the profit over it. */
 const SELL_ON_PROFIT = 9;
+
+/** The sell-on clause of a percentage of the whole fee. */
+const SELL_ON = 8;
 
 /** The clauses whose amount is the wage they give a week from then on. */
 const WAGE_CLAUSES = new Set([13, 19]);
@@ -89,6 +95,16 @@ export function clauseDetail(clause: Clause, signed: FmDate | null = null): stri
   return [condition, amount].filter((part) => part !== null).join(" · ") || "✓";
 }
 
+/**
+ * A share of a player's next sale as a contract's sell-on clause of the same kind: a percentage of the whole fee, or of
+ * the profit over the fee he was bought for. So it is named and worded as one.
+ */
+function shareClause(share: SaleShare, index: number): Clause {
+  return share.over === null
+    ? { index, kind: SELL_ON, amount: null, condition: share.percentage }
+    : { index, kind: SELL_ON_PROFIT, amount: share.over, condition: share.percentage };
+}
+
 /** A clause as the change log names it: its name, what it depends on and its amount. */
 export function clauseLine(clause: Clause): string {
   return `${profileText.clauseName(clause.kind)} · ${clauseDetail(clause)}`;
@@ -109,10 +125,15 @@ interface ClauseListProps {
   room: number;
   /** The contract's start, from which a release clause's expiry counts. */
   signed: FmDate | null;
+  /** The shares of his next sale that clubs are owed: null where they cannot be read. The dialog leaves them alone. */
+  shares?: SaleShare[] | null;
 }
 
-/** The list in the profile, and the button that opens the dialog while the game can be written to. */
-export function ClauseList({ uid, name, clauses, room, signed }: ClauseListProps) {
+/**
+ * The list in the profile, and the button that opens the dialog while the game can be written to; then the shares of
+ * his next sale that clubs are owed.
+ */
+export function ClauseList({ uid, name, clauses, room, signed, shares }: ClauseListProps) {
   const { editable, readOnlyNote } = useContext(EditorContext);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -142,7 +163,7 @@ export function ClauseList({ uid, name, clauses, room, signed }: ClauseListProps
           {text.change}
         </button>
       </div>
-      {clauses.length === 0 ? (
+      {clauses.length === 0 && !shares?.length ? (
         <p className="note">{profileText.noClauses}</p>
       ) : (
         <dl className="stats">
@@ -151,6 +172,23 @@ export function ClauseList({ uid, name, clauses, room, signed }: ClauseListProps
               {clauseDetail(clause, signed)}
             </Fact>
           ))}
+          {shares?.map((share, index) => {
+            const clause = shareClause(share, index);
+            const club = share.club ?? String(share.clubUid);
+            return (
+              <Fact
+                key={`share-${index}`}
+                label={profileText.clauseName(clause.kind)}
+                title={profileText.saleShareTitle(club)}
+              >
+                {clauseDetail(clause)}
+                {" · "}
+                <WithPicture inline picture={<ClubLogo uid={share.clubUid} name={club} size={PICTURE_SIZE.textLogo} />}>
+                  {club}
+                </WithPicture>
+              </Fact>
+            );
+          })}
         </dl>
       )}
       {open && (

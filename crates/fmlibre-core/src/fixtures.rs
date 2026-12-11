@@ -161,7 +161,15 @@ mod tests {
     use super::*;
 
     fn layout() -> FixtureLayout {
-        FixtureLayout { class: "sicomps::FIXTURE".to_owned(), home: 0x08, away: 0x10, day: 0x4C }
+        FixtureLayout {
+            class: "sicomps::FIXTURE".to_owned(),
+            home: 0x08,
+            away: 0x10,
+            day: 0x4C,
+            subs_rule: None,
+            competition_entry: None,
+            entry_competition: None,
+        }
     }
 
     /// A match's object as the Mac Steam build 26797085 laid out Arsenal's first league match: Arsenal at home on 14

@@ -9,22 +9,30 @@ The game shows a change once you press **Continue** in FM.
 ## Browse and find
 
 - Browse, search and filter every player, member of staff and club; clubs by nation, league
-  and reputation.
+  and reputation. The player list's **Newgens** filter keeps to the players the game made
+  itself, e.g. to mass edit their potential, or leaves them out.
+- Save the filters and the sort under a name of your own. The player list also has a ready-made
+  **Wonderkids** filter: 21 or younger with a potential ability of 150 or more, the highest
+  potential first. Change its age or potential in the filters, and save that as your own.
 - The app opens on **My club**: the club you manage, its money, who needs a look (the
   injured, the banned, low morale, the tired, unrest, contracts about to end) and the actions
   on the whole team one click away. With no club of your own, pick one to follow.
 - A club's squad has a button for each of its teams, its B teams too (Real Madrid: First team,
   U19, Castilla, Real Madrid C), and the actions on a team work on each of them.
+- A name in a club's squad or staff opens that person's profile over it, Edit and all.
 - **Ctrl+K** (**⌘K** on macOS) opens one search over players, staff, clubs and the app's
   commands. The tabs (Ctrl+1 to 7), the list's search (Ctrl+F), Edit (Ctrl+E), Apply (Ctrl+S)
   and Reload data (Ctrl+R) have shortcuts too, with ⌘ on macOS.
 - See each nation's men's and women's national team in the Clubs tab (its **National teams**
   switch), with the players the game lists for its senior team. On Windows and Apple silicon
   Macs, its profile also shows, read only, the year its federation was founded, the nation's
-  continent and the federation's staff, team by team, each with their job in the national team.
+  continent and the federation's staff, team by team, each with their job in the national team,
+  and its world ranking, with its points.
 - Logos, flags and faces come from your graphics packs. Where a pack has none, the app shows the
   game's own: FM27 ships club logos, photos of players, flags and competition logos for the leagues
   it has licences for. Initials stand in where neither has a picture.
+- See and sort player transfer values in the **Value** column, and filter by minimum or maximum
+  value in your chosen currency.
 
 ![The player list and a player's profile](images/players.png)
 
@@ -34,9 +42,13 @@ The game shows a change once you press **Continue** in FM.
 - While you edit a player, the current ability his attributes and positions fit, as FM's own
   editors recommend one: one click puts it in, so raised attributes are not pulled back down by
   the game.
+- The personality the game gives a player (Model Citizen, Determined...), beside the
+  Personality title: it changes as you edit his values, so you see it before you apply.
 - Contracts with their bonuses and clauses. One click extends a contract by five years.
 - Rename a player: first, last, common and full name. The game keeps names in its saves, so a
   new name stays once you save.
+- Change the date of birth of a player or a member of staff, your own manager too: the age
+  follows the new date. In a mass edit, set one date for all or move each by whole years.
 - Make your own manager unsackable, as the game's own No Sacking does: Unsackable, in the
   contract box of his profile, is a yes or no you tick while you edit him.
 
@@ -44,6 +56,8 @@ The game shows a change once you press **Continue** in FM.
 
 - Heal injuries, lift bans, remove unhappiness, prevent retirement, raise morale and fitness,
   max out attributes, set captains, for one player or a whole team.
+- Prevent the retirement the game plans for a member of staff, a manager included, from his
+  profile. Staff have no trait to play on, so the game may plan one again later.
 - **Team at its best** heals, inspires and refreshes a whole team and takes its cohesion and
   tactic to the top in one press. **Destroy**, after a question, does the other way round.
   One Undo takes either back.
@@ -75,13 +89,18 @@ it connects again and puts it back. A value you write yourself during the boost 
 - Transfer, swap or release players, and sign free agents.
 - Move staff between clubs in their own job or another (doctors, analysts and directors of
   football too), one by one or a club's whole staff at once, or sign staff who have no club.
+- Assign staff to their club's youth or reserve teams, including as manager. The game refreshes its staff list on Continue.
 - Arrange a transfer for the game to make on its next day (Windows, and Macs with Apple
   silicon): the game moves the player, pays the fee, and keeps the move in his career
   history, with this season's matches at his old club, as it does for its own transfers.
+  The selling club can get a share of the next sale or a share of the profit on that sale,
+  1% to 50%: one of the two, as the game pays only one.
 - Arrange a loan the same way (Windows, and Macs with Apple silicon): until the day you pick,
   with the share of his wage the other club pays, a monthly fee and, if you like, an option
   to buy, which that club may take up when the loan ends; the game makes the loan the next
   day, in a transfer window or out of one, and his history shows it, as it does for its own.
+  When he moved earlier in the season, the loan's preview names the club he left: in a transfer
+  window the game may call off a loan to a third club in one season, but not one back there.
 
 ## Clubs, money and rules
 
@@ -91,8 +110,20 @@ it connects again and puts it back. A value you write yourself during the boost 
 - See and change the prize money a club's league pays this season, by final position and per
   win, draw and loss, in the club's finances. The change is for every club in that league,
   until the game sets the next season up with its own amounts.
+- See what a club took in and paid out, item by item as the game's Income and Expenditure
+  pages list it (gate receipts, TV revenue, wages, tax...), for this month, last month, this
+  season and last season, for any club with full finances, not only yours.
+- See a club's rivals and how strong each rivalry is; the game lists those of 50 and up, from
+  85 as fierce.
+- Change a club's attendance and the least and most the game lets come, beside the stadium's
+  capacities: a bigger stadium alone does not bring more fans in.
 - See a club's sponsorship deals in its finances, read only: each deal by the name the game
   gives its kind, what it pays per season and in all, its term, and what a relegation changes.
+- See the sell-on clauses the game keeps, read only, also from sales years ago: in a player's
+  profile, with his contract clauses, which clubs get a share of his next fee and how much; in a
+  club's finances, the shares it is owed and those its players carry, as the game's Finances >
+  Clauses page lists them for your own club. The export has them too.
+- Change how many substitutes a league can name and use in its matches.
 - See and change a competition's squad rules in the Competitions tab: how many foreign
   players a squad may register, how many goalkeepers, how many players in all, and what a
   team may pick for a match, this season's and next season's apart. A change is kept in the
@@ -109,10 +140,17 @@ the game's time. A profile's **Development** tab draws them over time and
 lists the attributes that changed. A note under his abilities, arrows beside the attributes
 and a club's squad say who gained and who lost over the last year.
 
+**Development speed** (×2, ×3, ×5 or ×10) makes players develop faster: while the app is open,
+each rise of current ability the game gives a player counts that many times, up to his
+potential, and the game spreads it over his attributes at his next development step, about once
+a month. Set it for one player at the head of his Development tab, for a whole team beside the
+freezing boxes of its squad tab, or for every player of a nation in its national team's profile.
+Falls are the game's own and are left alone. The app remembers it for the save.
+
 ## Mass edit, undo and export
 
-- Mass edit many players or staff at once, with a preview. It adds years to many contracts at
-  once too.
+- Mass edit many players or staff at once, with a preview, or a club's whole staff from its
+  Staff tab. It adds years to many contracts at once too.
 - Undo any change. The **Changes** view keeps the changes of each career.
 - Export the player, staff or club list, with its search and filters, to CSV or JSON for a
   spreadsheet or your own tools: attributes, positions, personality, contracts, club finances
@@ -130,6 +168,6 @@ Even so: use it with offline, single-player saves, and back up your save before 
 ## Languages and updates
 
 - English, Turkish, Spanish, German, French, Indonesian, Italian, Japanese, Korean, Brazilian
-  Portuguese, Russian and Simplified Chinese.
+  and European Portuguese, Russian and Simplified Chinese.
 - The app updates itself on Windows and macOS: one click downloads and installs a new
   version.

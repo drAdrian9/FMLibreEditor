@@ -90,12 +90,20 @@ export interface ConnectionInfo {
   /** Whether the game's layout tells women from men, players and staff alike: the lists offer that filter only then. */
   genderKnown: boolean;
   /**
+   * Whether the game's layout places its mark of the players it made: the player list offers the newgens' filter only
+   * then.
+   */
+  madeByGameKnown: boolean;
+  /**
    * Whether a transfer can be arranged for the game to make the next day (`arrange_transfer`): the game's layout places
    * its transfers, and the editor can take memory of the game's own (Windows).
    */
   arrangesTransfers: boolean;
   /** Whether a loan can be arranged the same way (`arrange_loan`): the layout places the game's loan offers too. */
   arrangesLoans: boolean;
+  /** Whether an arranged transfer can include a share of the next sale. */
+  arrangesSellOn: boolean;
+  arrangesProfitShare: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -185,7 +193,17 @@ export interface Refrozen {
   boosted: string[];
   /** The players whose attributes went back as they were, the day of their boost being over. */
   putBack: string[];
+  /** The players whose development is sped up again (see `set_development_speed`). */
+  development: string[];
   waiting: number;
+}
+
+
+/** How the players of a nation develop (see `nation_development`): how many the lists hold, and how many of them have
+ * each development speed the app gives, by speed; those at the game's own pace are left out. */
+export interface NationDevelopment {
+  players: number;
+  speeds: Record<string, number>;
 }
 
 /** What freezing a player holds: his attributes, his energy and match sharpness ("fitness"), or his position ratings. */
@@ -340,6 +358,11 @@ export interface NationDetails {
   continent: string | null;
   /** Grouped by team, in the order the teams are listed. */
   staff: FederationMember[];
+  /**
+   * Its world ranking: its place in the game's latest monthly ranking and the points it has now (its matches since may
+   * have moved them); null where the build's layout does not place it or the game has none for it.
+   */
+  ranking: { rank: number; points: number } | null;
 }
 
 /** A member of a federation's staff: his job in the national team, and the kind of the team (see `NationalSide`). */
@@ -402,6 +425,39 @@ export interface ClubSponsorships {
   /** "build": nobody has checked the deals on this build yet; "unreadable": it was checked, but what the editor found does not read as the game's. */
   unavailable: PrizeUnavailable | null;
   deals: Sponsorship[];
+}
+
+/**
+ * One of the game's substitution rules (docs/recon/fm27-league-rules.md, "Substitutes on the bench"): how many
+ * substitutes a team may name, how many may come on, in how many stoppages where the rule limits them, and how many
+ * more in extra time where it allows some.
+ */
+export interface SubstitutionRule {
+  named: number;
+  used: number;
+  windows: number | null;
+  extraTime: number | null;
+}
+
+/** A substitution rule with its number in the game's table (0 to 91). */
+export interface SubstitutionOption extends SubstitutionRule {
+  number: number;
+}
+
+/**
+ * The substitution rule of each competition being played, as its league stages' settings hold it
+ * (`competition_substitutes`), and the rules the editor offers, sorted by how many are named, then used. `unavailable`
+ * says why none was read: "layout" (the build's layout does not place them), "build" or "unreadable" (as for prize
+ * money). A competition's own `unavailable`: "mixed" (its stages hold different rules), "unreadable" (a number past the
+ * game's table), "noSettings" (no league stage of it has started).
+ */
+export interface SubstitutesRead {
+  unavailable: "layout" | "build" | "unreadable" | null;
+  competitions: Record<
+    number,
+    { rule: SubstitutionOption | null; unavailable: "mixed" | "unreadable" | "noSettings" | null }
+  >;
+  options: SubstitutionOption[];
 }
 
 /** What the league of a club pays, or why this version of the game shows none (`league_prizes`). */
@@ -582,6 +638,55 @@ export interface ClubDetails extends ClubSummary {
   finances: Finances | null;
   /** The stadium the senior team plays at; null when it could not be read. */
   stadium: Stadium | null;
+  /** How many come to its matches, and the least and most the game lets come; null where the editor does not read them. */
+  attendance: Attendance | null;
+  /** Its rivals, the strongest rivalry first; empty where it has none or the editor does not read them. */
+  rivals: Rival[];
+  /**
+   * What it took in and paid out, item by item, for this month, last month, this season and last season; empty for a
+   * club without the full finance record, or where the editor does not read them.
+   */
+  financePeriods: FinancePeriod[];
+}
+
+/** How many come to a club's matches, and the least and most the game lets come (fields attendance, min_attendance, max_attendance). */
+export interface Attendance {
+  average: number;
+  minimum: number;
+  maximum: number;
+}
+
+/**
+ * One of a club's rivals and the strength of the rivalry, 1 to 100. The game's Club Info page shows those of
+ * `SHOWN_RIVALRY` and up: from `FIERCE_RIVALRY` up under Rivalries ("Fierce"), the rest under Other Rivals.
+ */
+export interface Rival {
+  uid: number;
+  name: string | null;
+  strength: number;
+}
+
+/** The least strength the game shows a rivalry for, and the least it calls fierce. */
+export const SHOWN_RIVALRY = 50;
+export const FIERCE_RIVALRY = 85;
+
+/** The periods of a club's income and expenditure, in their order. */
+export type FinancePeriodKey = "thisMonth" | "lastMonth" | "thisSeason" | "lastSeason";
+
+/**
+ * What a club took in and paid out over one period, in pounds: the items the game names, in the order of its Income and
+ * Expenditure pages, and `unnamed` for what it keeps where no row is known yet; together they make the page's total.
+ */
+export interface FinancePeriod {
+  period: FinancePeriodKey;
+  income: FinanceItem[];
+  expenditure: FinanceItem[];
+}
+
+/** One item of a period: its key (`gate_receipts`, `player_wages`, ... or `unnamed`) and the pounds. */
+export interface FinanceItem {
+  key: string;
+  amount: number;
 }
 
 /** A stadium's name and capacities, as stored. */
@@ -660,6 +765,12 @@ export interface StaffPage {
   rows: StaffSummary[];
 }
 
+export interface StaffTeam {
+  index: number;
+  kind: number;
+  ageLimit: number | null;
+}
+
 export interface StaffContract {
   /** Pounds per week. */
   wage: number;
@@ -667,6 +778,7 @@ export interface StaffContract {
   expires: FmDate | null;
   joined: FmDate | null;
   job: number;
+  team: StaffTeam | null;
 }
 
 export interface StaffDetails extends StaffSummary {
@@ -681,11 +793,16 @@ export interface StaffDetails extends StaffSummary {
    */
   attributes: Record<string, Attribute>;
   contract: StaffContract | null;
+  clubTeams: StaffTeam[];
   /**
    * Whether the game's No Sacking keeps the board from ever sacking him (the editable field "unsackable"): only for the
    * human manager, on a build whose layout places it; null for anyone else.
    */
   unsackable: boolean | null;
+  /** Whether the editor can read the retirements the game has planned in this version of the game. */
+  retirementKnown: boolean;
+  /** The date the game plans him to retire on; null when it has planned none (or `retirementKnown` is false). */
+  retires: FmDate | null;
 }
 
 export interface FmDate {
@@ -738,6 +855,9 @@ export interface PlayerSummary {
   contractExpires: FmDate | null;
   currentAbility: number;
   potentialAbility: number;
+  /** Known transfer value in pounds. */
+  value: number | null;
+  notForSale: boolean;
 }
 
 export interface PlayerPage {
@@ -783,6 +903,11 @@ export interface PersonFilter {
 export interface PlayerFilter extends PersonFilter {
   /** A position key (gk, sw, dl, dc, dr, dm, ml, mc, mr, aml, amc, amr, st, wbl, wbr); rated 15+ there. */
   position?: string;
+  /** Also matches part of a secondary nationality's name; with no `nation` it changes nothing. */
+  nationSecondary?: boolean;
+  /** Inclusive bounds on known transfer values, in pounds. */
+  minValue?: number;
+  maxValue?: number;
   /** Only players of the club with this UID, e.g. those a player can swap with. */
   clubUid?: number;
   /** Only players without a club. */
@@ -797,11 +922,13 @@ export interface PlayerFilter extends PersonFilter {
   maxWage?: number;
   minAskingPrice?: number;
   maxAskingPrice?: number;
-  /** Bounds on the transfer value, in pounds. */
-  minValue?: number;
-  maxValue?: number;
   /** Leaves out the players whose nation's name has this in it: a club's foreign players are those not of its own. */
   excludeNation?: string;
+  /**
+   * `true` for the players the game made (newgens) only, `false` for those of its database only; where the layout does
+   * not place the game's mark, no one either way.
+   */
+  madeByGame?: boolean;
 }
 
 export type PlayerSort =
@@ -811,7 +938,8 @@ export type PlayerSort =
   | "name"
   | "nation"
   | "club"
-  | "contractExpires";
+  | "contractExpires"
+  | "value";
 
 /** Sort order for `search_players`; without one, results are by current ability, highest first. */
 export interface PlayerOrder {
@@ -823,6 +951,8 @@ export interface PlayerOrder {
 export interface StaffFilter extends PersonFilter {
   /** Job code (see `jobLabel`); its player-coach variant matches too. */
   job?: number;
+  /** Only the staff of the club with this UID, as its Staff tab lists them (`club_staff`). */
+  clubUid?: number;
   /** Only staff without a contract. */
   unemployed?: boolean;
 }
@@ -940,6 +1070,8 @@ export interface PlayerDetails extends PlayerSummary {
   positionRatings: Record<string, number>;
   /** adaptability, ambition, loyalty, pressure, professionalism, sportsmanship, temperament, controversy → 1–20 */
   personality: Record<string, number>;
+  /** Whether the game made him (a newgen); null where the editor cannot tell. */
+  madeByGame: boolean | null;
   /** Attribute key (e.g. "first_touch") → raw and shown value. */
   attributes: Record<string, Attribute>;
   contract: Contract | null;
@@ -976,6 +1108,39 @@ export interface PlayerDetails extends PlayerSummary {
   clauseRoom: number;
   /** Where he is on loan, from his loan contract; null when he is not on loan (or the editor cannot tell). */
   loan: LoanDetails | null;
+  /** The club he left when he last moved, and the day; null where the editor does not read it. */
+  lastClub: { uid: number; name: string | null; left: FmDate | null } | null;
+  /**
+   * The shares of his next sale that clubs are owed, the sell-on clauses of the game's Finances > Clauses page; null
+   * where the editor cannot read them on this version of the game.
+   */
+  saleShares: SaleShare[] | null;
+}
+
+/** A share of a player's next sale that a club is owed: the game pays it to the club when he is next sold. */
+export interface SaleShare {
+  playerUid: number;
+  /** The club owed. */
+  clubUid: number;
+  club: string | null;
+  /** The share, in percent. */
+  percentage: number;
+  /** For a share of the profit, the fee it is measured from, in pounds; null for a share of the whole fee. */
+  over: number | null;
+}
+
+/** A share of a player's next sale, with the player, as a club's finances list it (`club_sale_shares`). */
+export interface ClubSaleShare {
+  player: PlayerSummary;
+  share: SaleShare;
+}
+
+/** The sell-on clauses that concern a club (`club_sale_shares`): empty where the editor cannot read them. */
+export interface ClubSaleShares {
+  /** The shares the club is owed, of players it sold. */
+  owed: ClubSaleShare[];
+  /** The shares its players carry, owed to other clubs. */
+  carried: ClubSaleShare[];
 }
 
 /**
@@ -1175,6 +1340,8 @@ export interface LoggedChange {
    * `prize.draw` or `prize.loss` in pounds: the league, and how many of its settings were changed alike.
    */
   prize?: { league: string; leagueUid: number; settings: number };
+  /** The rules before and after a competition's substitution change, as the log describes them. */
+  substitutes?: { from: SubstitutionRule | null; to: SubstitutionRule | null };
   /**
    * For a squad rule of a competition, logged as a change of the competition's `rule.current.N` or `rule.next.N` (N the
    * game's name for the kind of rule, or `kindK` by its number) from one count of players to the other: the rule.
@@ -1226,6 +1393,8 @@ export interface LoggedChange {
     ending?: { kind: StaffEndingKind; paid: number };
     /** For a loan arranged for the game to make (`arrange_loan`): its last day, as a number like 20280629. */
     loanUntil?: number;
+    sellOn?: number;
+    profitShare?: number;
   };
   /**
    * Set for a change to a player's ties, which is logged as a change of his field `tie.nationality`,
@@ -1356,6 +1525,8 @@ export interface SquadPlayer extends PlayerSummary {
   positionsFrozen: boolean;
   /** Whether his attributes are at their best until the game's day is over (see `boost_team`). */
   boosted: boolean;
+  /** His development speed, when the app speeds it up (see `set_development_speed`); null at the game's own pace. */
+  developmentSpeed: number | null;
 }
 
 /** A team's two captaincies. */
@@ -1449,6 +1620,8 @@ export interface MovePreview {
 
 /** A transfer the game is to make the next day, as the plan has it (`plan_arranged_transfer`). */
 export interface ArrangedPreview {
+  sellOn?: number;
+  profitShare?: number;
   from: ClubName;
   to: ClubName;
   /** Pounds; the game pays it on the day. */
@@ -1487,6 +1660,11 @@ export interface LoanPreview {
   optionFee?: number;
   /** His squad status at the club he joins. */
   squadStatus: number;
+  /**
+   * The club he left this season, when the loan would take him to a third: in a transfer window the game calls such a
+   * loan off (a player plays for at most two clubs a season). Absent otherwise.
+   */
+  movedFrom?: { uid: number; name: string; left: number };
 }
 
 /** The contract the editor makes for a member of staff who has no club, as the plan has it. */
@@ -1821,10 +1999,10 @@ export interface SquadReport {
 /** What `scouting_overview` returns. */
 export interface ScoutingOverview {
   club: ClubSummary;
-  /** Pounds; a week for the wages. */
+  /** Pounds; a week for the wages. The wage budget is the most the club's wages may come to. */
   transferBudget: number | null;
   wageBudget: number | null;
-  /** What the club can still add to its wage bill a week. */
+  /** What the club can still add to its wage bill a week: the wage budget the game has left. */
   wageRoom: number | null;
   report: SquadReport;
   positions: ScoutPosition[];

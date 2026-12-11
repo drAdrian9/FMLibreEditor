@@ -19,6 +19,7 @@ import type {
   ClubTeam,
   CompetitionRulesRead,
   CompetitionRulesSet,
+  SubstitutesRead,
   EditField,
   EditEntity,
   Entity,
@@ -38,6 +39,7 @@ import type {
   MoveTerms,
   NameKind,
   Nation,
+  NationDevelopment,
   NationalProfile,
   NationalStatus,
   NationalTeamAction,
@@ -60,6 +62,13 @@ export const editFields = (entity: EditEntity) => call<EditField[]>("edit_fields
  * that it gives them as read then, with the changes it made since.
  */
 export const competitionRules = (again: boolean) => call<CompetitionRulesRead>("competition_rules", { again });
+
+/** The substitution rules of started competitions, read together after the squad rules. */
+export const competitionSubstitutes = (again: boolean) =>
+  call<SubstitutesRead>("competition_substitutes", { again });
+
+export const setCompetitionSubstitutes = (uid: number, rule: number) =>
+  call<LoggedChange | null>("set_competition_substitutes", { uid, rule });
 
 /**
  * Sets squad rules of the competition `competition`, each as its list showed it, and logs each rule changed (in one
@@ -86,6 +95,24 @@ export const freezeAttributes = (uid: number, frozen: boolean) => call<number[]>
 
 /** The players whose attributes are frozen: while the app is connected, they do not get worse. */
 export const frozenPlayers = () => call<number[]>("frozen_players");
+
+/** The development speed of each of the players `uids` that the app speeds up, by UID; the others develop at the game's pace. */
+export const developmentSpeeds = (uids: number[]) => call<Record<string, number>>("development_speeds", { uids });
+
+/**
+ * Gives the players `uids` the development speed `speed` (1: the game's own pace): while the app is connected, each
+ * rise of current ability the game gives them counts that many times, up to their potential. How many have it now.
+ */
+export const setDevelopmentSpeed = (uids: number[], speed: number) =>
+  call<number>("set_development_speed", { uids, speed });
+
+/** How the players of the nation `nation` (its UID) develop, the women's or the men's. */
+export const nationDevelopment = (nation: number, women: boolean) =>
+  call<NationDevelopment>("nation_development", { nation, women });
+
+/** Gives every player of the nation `nation`, the women's or the men's, the development speed `speed`. */
+export const setNationDevelopmentSpeed = (nation: number, women: boolean, speed: number) =>
+  call<number>("set_nation_development_speed", { nation, women, speed });
 
 /** Freezes the attributes of the member of staff `id`, or unfreezes them; the staff whose attributes are frozen now. */
 export const freezeStaffAttributes = (id: number, frozen: boolean) =>
@@ -419,7 +446,11 @@ export const moveStaff = (uid: number, club: number, job?: number, terms?: MoveT
   call<LoggedChange>("move_staff", { uid, club, job, terms, team });
 
 /** Gives the member of staff another job at his club (a contract code); logged and undone like any change. */
-export const changeStaffJob = (uid: number, job: number) => call<LoggedChange>("change_staff_job", { uid, job });
+export const changeStaffJob = (uid: number, job: number, team?: number) =>
+  call<LoggedChange>("change_staff_job", { uid, job, team });
+
+/** Jobs the game uses at youth and reserve teams (see youth_staff_job in staff_move.rs). */
+export const youthStaffJob = (job: number) => [16, 2, 20, 34, 26, 12, 48, 60, 46].includes(job);
 
 /**
  * Checks that the member of staff `uid` can be released from his club, and names it. Nothing is written; when he
@@ -479,16 +510,16 @@ export const movePlayer = (uid: number, club: number, terms: MoveTerms, fee?: nu
  * `fee` pounds, on `terms`, and says what it would be. Nothing is written; when it cannot, the error says why. The
  * first time it looks for the game's transfers, which takes a few seconds.
  */
-export const planArrangedTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number) =>
-  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, terms, fee });
+export const planArrangedTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number) =>
+  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, terms, fee, sellOn, profitShare });
 
 /**
  * Arranges the transfer for the game to make the next day: on that day the game moves him, writes the move into his
  * history (the season's row with his old club kept, the fee with the new one) and pays the fee. Logged as a change of
  * his club with `moved.arranged`; one undo takes it back until the day.
  */
-export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number) =>
-  call<LoggedChange>("arrange_transfer", { uid, club, terms, fee });
+export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number) =>
+  call<LoggedChange>("arrange_transfer", { uid, club, terms, fee, sellOn, profitShare });
 
 /**
  * The last day of a loan of the player `uid` agreed now until the end of the season, as a number like 20280629: 29
@@ -538,6 +569,13 @@ export const liftBans = (uid: number) => call<LoggedChange>("lift_bans", { uid }
  * field `retirement` to 0, and undone as one; fails with "retirement.none" when there is nothing to change.
  */
 export const keepPlaying = (uid: number) => call<LoggedChange>("keep_playing", { uid });
+
+/**
+ * Keeps the member of staff from retiring: the retirement the game has planned for him is taken out of its plans (the
+ * game may plan one again later). Logged as one change of his field `retirement` to 0, and undone as one; fails with
+ * "retirement.none" when there is nothing to change.
+ */
+export const keepWorking = (uid: number) => call<LoggedChange>("keep_working", { uid });
 
 /** The teams of a club, the senior team first, with their players and the live values a squad screen shows. */
 export const clubSquads = (uid: number) => call<ClubTeam[]>("club_squads", { uid });

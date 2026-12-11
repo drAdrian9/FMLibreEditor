@@ -256,6 +256,9 @@ const TRAIT_NAMES_KO: readonly (string | undefined)[] = [
 ];
 
 const errors: ErrorTexts = {
+  "subs.notInLayout": () => "교체 규칙을 읽을 수 없습니다.",
+  "subs.notOffered": () => "이 교체 규칙은 선택할 수 없습니다.",
+  "subs.noSettings": () => "이 대회에는 교체 설정이 있는 시작된 단계가 없습니다.",
   "team.nobodyInjured": () => "이 팀에는 부상 선수가 없습니다.",
   "team.noCohesion": () => "이 팀의 결속력을 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 구단에 대한 결속력 항목이 있는 선수가 없습니다.",
   "boost.noDate": () =>
@@ -320,6 +323,11 @@ const errors: ErrorTexts = {
   "sign.noDate": () => "새 계약의 시작일이 되는 게임 내 날짜를 에디터가 읽지 못했습니다.",
   "loan.end": (p) => `임대는 선수가 합류한 뒤에 끝나야 하며 계약 기간을 넘길 수 없습니다: ${dayText(p.earliest)}부터 ${dayText(p.latest)}까지.`,
   "loan.noModel": () => "게임에 이 임대의 기준으로 삼을 진행 중인 자체 임대가 없습니다. 게임에서 하루가 지난 뒤 다시 시도하세요.",
+  "move.sellOn": () => "1~50 사이의 비율을 입력하세요.",
+  "move.sellOnLayout": () => "이 게임 버전에서는 재이적료 배분을 지원하지 않습니다.",
+  "move.profitShare": () => "수익 배분 비율은 1~50%로 입력하세요.",
+  "move.profitShareLayout": () => "이 게임 버전에서는 재이적 수익 배분을 지원하지 않습니다.",
+  "move.bothShares": () => "게임은 재이적 시 한 가지 몫만 지급합니다. 재이적시 일부 지급과 수익 일부 지급 중 하나만 입력하세요.",
   "move.outOfRange": (p) =>
     `${p.value}: ${field(p.field)}에 쓸 수 없는 값입니다. ${p.min}에서 ${p.max}까지 입력할 수 있습니다.`,
   "move.changed": () => `그사이 게임이 해당 메모리를 바꿨습니다. ${reload}.`,
@@ -367,8 +375,10 @@ const errors: ErrorTexts = {
   "staff.directorTaken": (p) =>
     `구단에 이미 풋볼 디렉터가 있습니다: ${p.name ?? "다른 사람"}. 이 스태프에게 그 구단의 다른 직책을 주거나, 먼저 ` +
     `${p.name ?? "그 사람"}을(를) 이동시키세요.`,
+  "staff.team": () => "이 구단 소속 팀을 선택하세요.",
+  "staff.teamJob": () => "이 직책은 1군에서만 맡을 수 있습니다.",
   "staff.managerTaken": (p) =>
-    `구단에 이미 감독이 있습니다: ${p.name ?? "다른 사람"}. 이 스태프에게 그 구단의 다른 직책을 주거나, 먼저 ` +
+    `팀에 이미 감독이 있습니다: ${p.name ?? "다른 사람"}. 이 스태프에게 그 구단의 다른 직책을 주거나, 먼저 ` +
     `${p.name ?? "그 사람"}을(를) 이동시키세요.`,
   "staff.yourClub": () =>
     "당신이 감독하는 구단입니다. 이 스태프에게 다른 직책을 주세요. FMLibreEditor는 당신의 자리를 빼앗지 않습니다.",
@@ -545,6 +555,49 @@ export const ko: Strings = withEnglish({
     controversy: "논쟁성",
   },
 
+  personalityTypes: {
+    modelCitizen: "모범이 될 만함",
+    perfectionist: "완벽주의자",
+    temperamental: "성깔이 있음",
+    bornLeader: "타고난 리더십이 있음",
+    charismaticLeader: "카리스마와 리더십이 있음",
+    leader: "리더형",
+    modelProfessional: "프로 선수의 모범이 될 만함",
+    professional: "프로다움",
+    slack: "게으름",
+    casual: "느긋함",
+    driven: "열의가 있음",
+    mercenary: "돈에 의해 움직임",
+    fickle: "변덕스러움",
+    veryAmbitious: "큰 야망을 품고 있음",
+    ambitious: "야심이 있음",
+    determined: "결연함",
+    unambitious: "야심이 없음",
+    unsporting: "비겁함",
+    realist: "현실주의적임",
+    honest: "믿음직함",
+    sporting: "정정당당함",
+    easilyDiscouraged: "쉽게 좌절하는 경향이 있음",
+    lowDetermination: "승부욕이 낮음",
+    devoted: "헌신적임",
+    veryLoyal: "매우 충성스러운",
+    loyal: "충성스러운",
+    spineless: "결단력 부족",
+    lowSelfBelief: "자신감이 부족함",
+    ironWilled: "강철같은 의지를 지녔음",
+    resilient: "쾌활함",
+    lightHearted: "밝고 쾌활함",
+    spirited: "활발함",
+    resolute: "단호함",
+    jovial: "명랑함",
+    fairlyDetermined: "꽤 결연함",
+    fairlyProfessional: "프로 의식이 높음",
+    fairlyAmbitious: "꽤 패기만만함",
+    fairlyLoyal: "꽤 충성스러움",
+    fairlySporting: "스포츠맨십이 있음",
+    balanced: "균형",
+  },
+
   /** The abbreviations of the positions: the same in every language. */
   positions: {
     gk: "GK",
@@ -687,7 +740,7 @@ export const ko: Strings = withEnglish({
     state_of_development: "발전 상태",
     "finance.balance": "보유 금액",
     "finance.transfer_budget": "이적 예산",
-    "finance.wage_budget": "급료 예산",
+    "finance.wage_budget": "급료 예산(지출)",
     "finance.total_wage_budget": "총 급료 예산",
     "stadium.capacity": "경기장 수용 인원",
     "stadium.name": "경기장 이름",
@@ -735,6 +788,7 @@ export const ko: Strings = withEnglish({
     hidden: "숨김",
     feet: "발",
     personality: "성격",
+    personalityType: "이 수치로 게임이 정하는 성격",
     raw: (raw, scale = 100) => `원본 값 ${raw} / ${scale}`,
     lowerIsBetter: "낮을수록 좋음",
     age: (age) => `${age}세`,
@@ -790,6 +844,7 @@ export const ko: Strings = withEnglish({
     noRetirement: "게임이 이 선수의 은퇴를 예정하지 않았습니다",
     keepPlaying: "은퇴 막기",
     keepingPlaying: "막는 중…",
+    keepWorkingTitle: "예정된 은퇴를 취소합니다. 게임이 나중에 다시 예정할 수 있습니다.",
     keepPlayingTitle: "예정된 은퇴를 취소하고 특성 “가능하다면 최대한 길게 축구를 함”을 줍니다",
 
     // Medical
@@ -877,6 +932,7 @@ export const ko: Strings = withEnglish({
     clauseExpiresAfter: (days) => `계약 후 ${format(days)}일 뒤 만료`,
     clauseProfitShare: (percent, amount) => `${amount} 초과 이익의 ${percent}`,
     clauseWage: (amount) => `주급 ${amount}`,
+    saleShareTitle: (club) => `다음 이적 때 ${club}에 지급`,
     moraleTitle: "게임의 전반적인 만족도입니다. 10이면 만족, 11이면 약간 행복, 15와 20이면 매우 행복입니다",
     jadednessTitle: "경기를 뛰며 쌓인 피로입니다. -500은 완전히 회복된 상태이며, 높을수록 휴식이 더 필요합니다",
     noInjuries: "부상 없음",
@@ -919,6 +975,7 @@ export const ko: Strings = withEnglish({
     job: "직책",
     changeJob: "직책 변경",
     changeJobTitle: "게임에서 이 스태프에게 소속 구단의 다른 직책을 줍니다",
+    staffTeam: "팀",
     newJob: "새 직책",
     applyJob: "적용",
     cancelJob: "취소",
@@ -959,6 +1016,7 @@ export const ko: Strings = withEnglish({
       born: "출생",
       currentAbility: "CA",
       potentialAbility: "PA",
+      value: "몸값",
       uid: "UID",
     },
     sortBy: (by) => `${by} 기준으로 정렬`,
@@ -970,10 +1028,14 @@ export const ko: Strings = withEnglish({
       nation: "국적",
       club: "구단",
       contractExpires: "계약 만료",
+      value: "몸값",
     },
+    notForSale: "판매 불가",
     filters: {
       toggle: "필터",
       toggleActive: (count) => `필터, ${count}개 적용 중`,
+      nationSecondary: "두 번째 국적도 일치",
+      nationSecondaryActive: "두 번째 국적 포함됨",
       clear: "지우기",
       any: "전체",
       position: "포지션",
@@ -989,6 +1051,8 @@ export const ko: Strings = withEnglish({
       minCurrentAbilityTitle: "최소 현재 능력",
       minPotentialAbility: "최소 PA",
       minPotentialAbilityTitle: "최소 잠재 능력",
+      minValue: "최소 몸값",
+      maxValue: "최대 몸값",
       abilityPlaceholder: "1–200",
       nation: "국적",
       club: "구단",
@@ -996,6 +1060,10 @@ export const ko: Strings = withEnglish({
       contractEndsBy: "계약 만료일 이전",
       transferListedOnly: "이적 명단 등록 선수만",
       loanListedOnly: "임대 명단 등록 선수만",
+      newgens: "생성된 선수",
+      newgensTitle: "게임이 직접 만들어 낸 선수",
+      newgensOnly: "해당 선수만",
+      newgensExcluded: "제외",
       attributes: {
         heading: "능력치",
         attribute: "능력치",
@@ -1019,6 +1087,11 @@ export const ko: Strings = withEnglish({
         replace: "바꾸기",
         full: (max) =>
           `필터는 ${max}개까지 저장할 수 있습니다. 먼저 하나를 삭제하거나, 저장된 필터의 이름을 써서 그 필터를 바꾸세요.`,
+        readyGroup: "기본 제공",
+        savedGroup: "저장됨",
+      },
+      ready: {
+        wonderkids: "유망주",
       },
     },
   },
@@ -1100,6 +1173,9 @@ export const ko: Strings = withEnglish({
     noFinances: "FM은 플레이 중인 리그의 구단에 대해서만 재정을 보관합니다.",
     freeze: "자금 고정",
     freezeNote: "앱이 열려 있고 연결된 동안 보유 금액이 줄지 않습니다. 수입은 그대로 반영됩니다",
+    sellOnClauses: "이적 조항",
+    sellOnOwed: "이 클럽이 받는 몫",
+    sellOnCarried: "다른 클럽이 받는 몫",
 
     // Stadium
     stadium: "경기장",
@@ -1132,6 +1208,59 @@ export const ko: Strings = withEnglish({
     info: "구단 정보",
     seasonTickets: "시즌권",
     socialMedia: "소셜 미디어 팔로워",
+
+    // Rivals, attendance, and the club's income and expenditure by period (the names are the game's own)
+    /** Hover text of the attendance rows on the Stadium tab. */
+    attendanceTitle: "경기에 오는 관중 수이며, 게임은 최소와 최다 사이로 유지합니다.",
+    /** The heading of the rivals, the tags of a rivalry the game calls fierce and one it does not, and the hover texts. */
+    rivals: "라이벌",
+    rivalFierce: "험악한 관계",
+    rivalOther: "기타",
+    rivalsTitle: "라이벌 관계의 강도(1~100)이며, 게임은 50 이상만 표시합니다.",
+    rivalHiddenTitle: "게임은 이 라이벌 관계를 표시하지 않습니다.",
+    /** The group of a club's income and expenditure, over the period picked. */
+    incomeAndSpend: "수입과 지출",
+    periodsLabel: "기간",
+    periods: { thisMonth: "이번 달", lastMonth: "지난 달", thisSeason: "이번 시즌", lastSeason: "지난 시즌" },
+    income: "수입",
+    expenditure: "지출",
+    total: "합계",
+    /** What the editor keeps where no row of the game is known yet. */
+    unnamedItems: "기타 항목",
+    /** The rows of the income and expenditure, by the key of `FinanceItem`. */
+    financeItems: {
+      gate_receipts: "입장권",
+      season_tickets: "시즌권 판매",
+      tv_revenue: "TV 중계권료",
+      merchandising: "구단 판촉 상품",
+      players_sold: "이적료 수입",
+      prize_money: "상금",
+      interest: "이자",
+      sponsorship: "스폰서 계약",
+      match_day_income: "경기일 수입",
+      corporate_facilities: "공동 시설 수입",
+      grants: "유소년 장려금",
+      solidarity_payments: "연대 지불로 구단이 받은 수익",
+      loan_income: "임대 수입",
+      other_income: "기타",
+      player_wages: "선수 급료",
+      staff_wages: "스탭 급료",
+      bonuses: "보너스",
+      loyalty_bonuses: "로열티 보너스",
+      transfer_expenditure: "이적 지출",
+      tax: "세금",
+      ground_maintenance: "구장 유지비",
+      match_day_expenses: "경기일 지출",
+      director_emoluments: "디렉터 수당",
+      non_football_costs: "축구 외 비용",
+      agent_fees: "에이전트 및 중개인 비용",
+      youth_setup: "유소년 시설",
+      scouting_costs: "스카우트 비용",
+      travel_costs: "이동 비용",
+      insurance: "보험",
+      loan_fees: "임대료",
+      other_expenditure: "기타",
+    },
   },
 
   clubStaff: {
@@ -1141,6 +1270,7 @@ export const ko: Strings = withEnglish({
       staying === 0 ? `스태프 ${format(total)}명` : `스태프 ${format(total)}명 · 나머지를 방출해도 ${format(staying)}명은 남습니다`,
 
     actionsLabel: "스태프 전체에 대한 작업",
+    massEditTitle: "스태프 전체의 값을 변경합니다. 먼저 미리보기를 보여 줍니다",
     releaseAll: (count) => (count === 0 ? "스태프 전원 방출" : `스태프 전원 방출 (${format(count)}명)`),
     releaseAllTitle: "나와 이사진을 뺀 구단의 모든 스태프를 방출합니다. 먼저 확인을 받습니다",
     releaseNone: "이 구단에는 방출할 수 있는 스태프가 없습니다",
@@ -1151,6 +1281,7 @@ export const ko: Strings = withEnglish({
     undoTitle: "방출한 스태프를 같은 계약으로 구단에 되돌립니다",
 
     tableLabel: "구단 스태프",
+    openProfile: "프로필 열기",
     staysColumn: "잔류",
     stays: {
       you: "나",
@@ -1310,6 +1441,8 @@ export const ko: Strings = withEnglish({
       nation: "국가",
       founded: "협회 창립",
       continent: "대륙",
+      ranking: "세계 순위",
+      rankingValue: (rank: number, points: string) => `${rank}위 · ${points}점`,
       staff: (count) => `협회 스태프 (${format(count)})`,
       noStaff: "협회 스태프가 없습니다.",
       job: "국가대표팀 직무",
@@ -1382,6 +1515,13 @@ export const ko: Strings = withEnglish({
   },
 
   competitions: {
+    substitutes: "교체",
+    substitutesNote: "지금부터 리그 경기에 적용되며, 다음 시즌 단계는 게임 파일을 바탕으로 설정됩니다.",
+    substitutesUnavailable: "교체 규칙을 읽을 수 없습니다.",
+    substitutesMixed: "단계마다 교체 규칙이 다릅니다.",
+    substitutesCounts: (n: string, u: string) => `벤치 ${n}명, 교체 ${u}명`,
+    substitutesWindows: (w: string) => `, 교체 기회 ${w}회`,
+    substitutesExtraTime: (e: string) => `, 연장전에서 ${e}명 추가`,
     nav: "대회",
     search: "이름, 국가 또는 UID로 대회 검색",
     summary: (total, shown) =>
@@ -1563,6 +1703,7 @@ export const ko: Strings = withEnglish({
       stadiums: (names) => `경기장 이름: ${names}`,
       boosted: (names) => `경기용 강화: ${names}`,
       putBack: (names) => `강화 종료: ${names}`,
+      development: (names) => `성장 속도: ${names}`,
       putBackTitle: "능력치가 원래대로 돌아왔습니다",
       more: (count) => `외 ${format(count)}개`,
       waiting: (count) =>
@@ -1914,6 +2055,7 @@ export const ko: Strings = withEnglish({
     // What it applies to
     scope: (entity, total) => `지금 목록에 표시된 ${entityCount(entity, total)} (검색 및 필터 기준)`,
     scopeAll: (shown) => `화면에 보이는 처음 ${format(shown)}줄만이 아니라 조건에 맞는 전체입니다.`,
+    scopeClub: (entity, total, club) => `${club}의 ${entityCount(entity, total)}`,
     scopeNone: (entity) =>
       `검색과 필터에 맞는 ${particle(nouns[entity].noun, "이", "가")} 없어 변경할 것이 없습니다.`,
     scopeTooMany: (entity, total, limit) =>
@@ -2058,6 +2200,15 @@ export const ko: Strings = withEnglish({
       "즉시 이동시킵니다.",
     arrangeChecking: "이적을 확인하는 중… 처음에는 게임의 이적 정보를 찾는 데 몇 초 걸립니다.",
     movesOn: (date) => `게임이 ${date}에 이동을 진행합니다`,
+    sellOn: "재이적시 일부 지급",
+    sellOnTip: "선수가 다시 이적하면 기존 구단이 이적료의 이 비율만큼 받습니다.",
+    sellOnSummary: (percent: number) => `${percent}%를 재이적 시 지급`,
+    sellOnInvalid: "1~50 사이의 비율을 입력하세요.",
+    profitShare: "재이적시 수익 일부 지급",
+    profitShareTip: "다음 이적료가 이번 이적료를 넘으면 기존 구단은 그 차액의 이 비율만큼 받습니다.",
+    profitShareSummary: (percent: number) => `재이적 수익의 ${percent}%`,
+    profitShareInvalid: "수익 배분 비율은 1~50%로 입력하세요.",
+    oneShare: "게임은 두 몫 중 하나만 지급합니다. 이 칸을 쓰려면 다른 칸을 비우세요.",
     arrangeFee: (amount) => `이적료 ${amount}, 당일 게임이 지불`,
     arrangeContract: (wage, expires) => `계약: 주급 ${wage}, ${expires}까지`,
     arrangeDoes: [
@@ -2077,6 +2228,8 @@ export const ko: Strings = withEnglish({
     loanWage: (money: string, share: number) => `구단이 주급 ${money} 지급 (급여의 ${format(share)}%)`,
     loanMonthlyFee: (money: string) => `월 임대료 ${money}`,
     loanOption: (money: string) => `완전 이적 옵션 ${money}`,
+    loanThirdClub: (club: string, date: string) =>
+      `${date}에 ${club}을(를) 떠났습니다. 이번 시즌 그곳에서 뛰었다면 이적 시장 기간의 세 번째 클럽 임대를 게임이 취소할 수 있습니다. ${club}(으)로 돌아가는 임대는 성사됩니다.`,
     loanDoes: [
       "지금 합의: 게임이 다음 날이 되면 임대를 진행합니다",
       "선수 기록에 임대가 남고, 마지막 날 다음 날 원래 구단으로 복귀합니다",
@@ -3180,6 +3333,20 @@ export const ko: Strings = withEnglish({
       ocf: "중앙 지향 센터 포워드",
       gk: "골키퍼",
       wm: "와이드 미드필더",
+      tf: "타겟 포워드",
+      fn: "폴스 나인",
+      ss: "세컨드 스트라이커",
+      fr: "프리 롤",
+      mp: "미드필드 플레이메이커",
+      twm: "추적형 와이드 미드필더",
+      wowm: "측면 지향 와이드 미드필더",
+      wccm: "와이드 커버링 중앙 미드필더",
+      sdm: "스크리닝 수비형 미드필더",
+      socf: "분리 지향 센터 포워드",
+      tam: "추적형 공격형 미드필더",
+      prwb: "압박형 윙백",
+      swcb: "스토핑 와이드 센터백",
+      cwcb: "커버링 와이드 센터백",
     },
     reasons: {
       listed: () => "이적 명단 등록",
@@ -3271,6 +3438,25 @@ export const ko: Strings = withEnglish({
       "앱은 직접 조종하는 감독이 있는 저장 파일에서, 데이터가 앱의 검사를 통과하는 게임 버전일 때 기록을 남깁니다.",
   },
 
+  /** Development speed (see en.ts). */
+  development: {
+    label: "성장 속도",
+    normal: "보통",
+    times: (speed) => `×${speed}`,
+    mixed: "혼합",
+    title: "게임이 올려 주는 현재 능력 상승분이 앱이 켜져 있는 동안 PA까지 이 배수로 적용됩니다",
+    info: {
+      label: "성장 속도는 어떻게 작동하나요?",
+      note:
+        "게임이 선수의 현재 능력을 올리면 앱이 그 상승분에 속도를 곱해 잠재력까지 반영합니다. 게임은 다음 성장 단계(월 1회 정도)에 능력치로 나눕니다. 앱이 켜져 있고 연결된 동안만 작동하며, 이 세이브에 대해 기억됩니다.",
+    },
+    set: (count, speed) => `${playerCount(count)}의 성장 속도를 ×${speed}로 설정했습니다`,
+    normalAgain: (count) => `${playerCount(count)}의 성장을 보통으로 되돌렸습니다`,
+    tagTitle: (speed) => `앱이 켜져 있는 동안 ${speed}배 빠르게 성장합니다`,
+    nationLabel: "소속 선수 성장 속도",
+    nationTitle: (count) => `게임 속 이 국가의 ${playerCount(count)}에게 적용(소속팀 무관)`,
+  },
+
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
   palette: {
     button: "검색",
@@ -3338,6 +3524,40 @@ export const ko: Strings = withEnglish({
     link: "새 기능",
     command: "이 버전의 새 기능",
     versions: {
+      "0.5.7": [
+        {
+          title: "FM 27.2.0.",
+          text: "12월 9일 업데이트를 Game Pass, Steam, Mac에서 인식하며, 모든 기능이 이전처럼 작동합니다.",
+        },
+        {
+          title: "성장 속도.",
+          text: "선수는 성장 탭에서, 팀은 선수단 탭에서, 한 나라의 선수들은 국가대표 프로필에서 ×2, ×3, ×5, ×10을 고르세요. 앱이 열려 있는 동안 능력이 오를 때마다 그 배수만큼 계산됩니다.",
+        },
+        {
+          title: "이적 조항.",
+          text: "선수 계약에 다음 이적 시 다른 클럽이 받을 몫이 표시되고, 클럽 재정에는 클럽이 받을 몫과 소속 선수들이 지닌 몫이 표시됩니다. 이적을 예약할 때 판매 클럽에 재이적시 일부 지급이나 수익 일부 지급을 정할 수 있습니다.",
+        },
+        {
+          title: "클럽 세부 정보.",
+          text: "클럽 프로필에 관중 수(변경 가능), 라이벌, 항목별 수입과 지출이 표시됩니다.",
+        },
+        {
+          title: "스태프.",
+          text: "게임이 계획한 스태프의 은퇴를 막고, 클럽 유스 팀의 직무를 맡기거나, 생년월일을 바꿀 수 있습니다. 클럽 스태프 탭의 이름을 누르면 프로필이 열리고, 그곳의 일괄 편집은 스태프 전원에게 적용됩니다.",
+        },
+        {
+          title: "선수 목록.",
+          text: "유망주 기본 필터, 생성된 선수 필터, 정렬과 필터가 가능한 몸값 열, 추가 국적까지 찾는 국적 필터가 생겼습니다. 선수 프로필에 게임이 정한 성격이 표시됩니다.",
+        },
+        {
+          title: "그 밖의 새 기능.",
+          text: "대회 탭에서 리그의 교체 규칙을 바꾸고, 국가대표의 세계 순위와 주장을 확인하고, 앱을 포르투갈어(포르투갈)로 쓸 수 있습니다. 스카우트가 전술 화면의 모든 역할을 인식합니다.",
+        },
+        {
+          title: "수정 사항.",
+          text: "스카우트의 급료 여유분이 게임에 남은 급료 예산이 되었고, 평가는 언어의 소수점 기호를 따르며, 이적 대화상자는 임대로 선수가 한 시즌에 세 번째 클럽으로 가게 되면(게임이 취소함) 알려 줍니다.",
+        },
+      ],
       "0.5.6": [
         {
           title: "해고 불가능.",

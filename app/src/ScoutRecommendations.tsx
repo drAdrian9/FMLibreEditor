@@ -606,13 +606,14 @@ function OwnOptions({
   );
 }
 
-const rating = (value: number | null) => (value === null ? null : value.toFixed(1));
+const rating = (value: number | null) =>
+  value === null ? null : formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const fitTitle = (f: Fitting) =>
   text.fitTitle(
     rating(f.inPossession),
     rating(f.outOfPossession),
-    `${f.positionRating.toFixed(0)} · ${familiarity(f.positionRating)}`,
+    `${formatNumber(f.positionRating, { maximumFractionDigits: 0 })} · ${familiarity(f.positionRating)}`,
   );
 
 /** The hover of the fee and wage: the amounts in full, and his transfer value. */

@@ -207,6 +207,17 @@ async function dayOver({ app, report, club, team, players, boost, differing, atB
   const copy = (port, label) =>
     App.start({ exe: app.exe, port, folder: join(app.folder, "boost-day", label), env: { FMLIBRE_DATA: data } });
   const noticeOf = (from) => from.waitFor(`document.querySelector(".frozen-notice")?.textContent`, "the notice", 10000).catch(() => "");
+  // A line of the notice, "Match boost: A, B, C, D, E and 16 more": its names come in an order of the app's own, not the
+  // squad's, so the line is checked by whose names it shows and how many it counts.
+  const namesTheTeam = async (from, label) => {
+    const lines = await from.js(`[...document.querySelectorAll(".frozen-notice p")].map((p) => p.textContent)`).catch(() => []);
+    const rest = (lines.find((line) => line.startsWith(`${label}: `)) ?? "").slice(label.length + 2);
+    const more = rest.match(/ and ([\d,.]+) more$/);
+    const shown = (more ? rest.slice(0, more.index) : rest).split(", ").filter(Boolean);
+    const team = new Set(players.map((p) => p.name));
+    const counted = shown.length + Number((more?.[1] ?? "0").replace(/[,.]/g, ""));
+    return shown.length > 0 && shown.every((name) => team.has(name)) && counted === players.length;
+  };
 
   const first = await copy(app.port + 2, "first");
   try {
@@ -224,7 +235,7 @@ async function dayOver({ app, report, club, team, players, boost, differing, atB
   try {
     await second.connect();
     const notice = await noticeOf(second);
-    report.check("started again on the boost's day, it holds it again and says so", notice.includes(`Match boost: ${players[0].name}`), notice);
+    report.check("started again on the boost's day, it holds it again and says so", await namesTheTeam(second, "Match boost"), notice);
     const rows = (await squadOf(second, club.uid, team.index))?.players ?? [];
     report.check("its rows say they are boosted", rows.length > 0 && rows.every((p) => p.boosted));
     report.check("no errors in its console", second.consoleProblems.length === 0, second.consoleProblems.slice(0, 3).join(" || "));
@@ -240,7 +251,7 @@ async function dayOver({ app, report, club, team, players, boost, differing, atB
     const notice = await noticeOf(third);
     report.check(
       "started on a later day, it puts every attribute back and says so",
-      notice.startsWith("Attributes back as they were") && notice.includes(`Match boost over: ${players[0].name}`),
+      notice.startsWith("Attributes back as they were") && (await namesTheTeam(third, "Match boost over")),
       notice,
     );
     const left = await differing(third, asBefore);
