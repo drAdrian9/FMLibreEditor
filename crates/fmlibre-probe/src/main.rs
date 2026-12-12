@@ -347,6 +347,14 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         hold: u64,
     },
+    /// Work out a member of staff becoming the head coach of a national team's senior team, in the place of the one it
+    /// has, and say whether the editor can. Nothing is written.
+    NationalCoach {
+        /// Words of the nation's name; the first men's team that matches.
+        nation: String,
+        /// The id of the member of staff.
+        id: u32,
+    },
     /// Arrange a transfer for the next day in the running game, for the game to make on that day as it makes its own:
     /// an agreed offer with the fee and the contract he is to have, and the move due on that day.
     Arrange {
@@ -1597,6 +1605,21 @@ fn run(cli: Cli) -> Result<()> {
             let terms = MoveTerms { wage, expires };
             let session = connect(process, ArraySource::ProfileFirst)?;
             move_player(&session, uid, club, terms, fee, release, restore.then_some(hold))
+        }
+        Command::NationalCoach { nation, id } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            let teams = session.national_teams().map_err(|_| anyhow::anyhow!("no national teams on this build"))?;
+            let wanted = fmlibre_core::fold(&nation);
+            let team = teams
+                .iter()
+                .find(|team| !team.women && fmlibre_core::fold(&team.name).contains(&wanted))
+                .with_context(|| format!("no national team matches {nation}"))?;
+            let staff = session.staff()?;
+            let name = |uid: u32| staff.iter().find(|s| s.uid == uid).map_or("?", |s| s.name.as_str());
+            let member = staff.iter().find(|s| s.uid == id).with_context(|| format!("no member of staff {id}"))?;
+            let plan = session.plan_national_coach(team, 0, member)?;
+            println!("{}: {} -> {}; nothing written\n{plan:#x?}", team.name, name(plan.old), name(plan.new));
+            Ok(())
         }
         Command::Arrange { uid, club, fee, sell_on, profit_share, wage, expires, plan, restore, hold } => {
             let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);

@@ -35,6 +35,7 @@ import {
   staffListText,
 } from "./labels";
 import { ListBrowser, type ListRequest } from "./ListBrowser";
+import { NationalCoachButton } from "./NationalCoachDialog";
 import { undoFailureLines } from "./massDraft";
 import { percentText } from "./MedicalGroup";
 import { NationFlag, PICTURE_SIZE, WithPicture } from "./Picture";
@@ -222,6 +223,15 @@ function NationalProfileView({ team, version, onClose }: NationalProfileViewProp
                 shown={shown}
                 onPick={(picked) => setPicked({ uid: team.uid, kind: picked })}
               />
+              {editing.stage === "view" && (
+                <div>
+                  <NationalCoachButton
+                    uid={team.uid}
+                    name={`${info.name} · ${nationalTeamLabel(shown.kind)}`}
+                    kind={shown.kind}
+                  />
+                </div>
+              )}
               <NationalSquad
                 team={shown}
                 players={squad?.players ?? []}

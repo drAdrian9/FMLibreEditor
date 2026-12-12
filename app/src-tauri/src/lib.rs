@@ -14,21 +14,21 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use fmlibre_core::TransferShares;
 use fmlibre_core::{
     AdviceOptions, Arranged, ArrangedPlan, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change,
-    ChangeRow, Check, Clause, ClauseSet, ClubAdvice, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded,
-    CohesionSet, CompetitionPrizes, CompetitionRules, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity, EntityArrays,
-    ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError, Fixtures, FmDate, GAME_EXE, GAME_PLUGIN,
-    GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, INTEREST_POOL, Kind,
-    LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER, MoveError, MovePlan, MoveTerms,
-    NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, NewContract,
-    NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex,
-    PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError,
-    PrizeUnavailable, Progress, RECIPES, ROLES, Recipe, RecipeError, RecipePlan, RelationSet, RetirementSet, Role,
-    RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition,
-    ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError, Severance, Skipped, Sponsorship,
-    SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename,
-    StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, Subject, TacticsSet,
-    Target, Tie, TieTarget, Timeline, competition_prizes, diagnostics_report, fill_secondary_nations, find_game,
-    nations, secondary_nation_names, sort_players, sort_staff, timeline_values,
+    ChangeRow, Check, Clause, ClauseSet, ClubAdvice, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary,
+    CoachChange, Coded, CohesionSet, CompetitionPrizes, CompetitionRules, DIRECTOR_OF_FOOTBALL, Earlier, EditError,
+    Entity, EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError, Fixtures, FmDate,
+    GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health,
+    INTEREST_POOL, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER, MoveError,
+    MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary,
+    NationalUnavailable, NewContract, NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned,
+    PlayerDetails, PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError,
+    PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, RECIPES, ROLES, Recipe, RecipeError, RecipePlan,
+    RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS,
+    SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError,
+    Severance, Skipped, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule,
+    StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan,
+    StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget, Timeline, competition_prizes, diagnostics_report,
+    fill_secondary_nations, find_game, nations, secondary_nation_names, sort_players, sort_staff, timeline_values,
 };
 use fmlibre_core::{
     CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
@@ -2174,6 +2174,29 @@ impl Connection {
         self.push_log(LoggedChange { captaincy: Some(captaincy), undo: Some(Undo::Captain(done)), ..entry })
     }
 
+    /// Logs a national team's new head coach, as a change of the team's `manager` from one id of a member of staff to the
+    /// other, named as a captaincy is.
+    fn log_national_coach(&mut self, done: CoachChange, name: String) -> LoggedChange {
+        let staff_name = |uid: u32| self.staff.get(uid).map_or_else(String::new, |member| member.name.clone());
+        let captaincy = Captaincy {
+            team: done.index,
+            kind: done.kind,
+            age_limit: done.age_limit,
+            from: Some(staff_name(done.old)),
+            to: staff_name(done.new),
+            swapped: false,
+        };
+        let change = Change {
+            entity: Entity::NationalTeam,
+            uid: done.team,
+            field: "manager".to_owned(),
+            old: i64::from(done.old),
+            new: i64::from(done.new),
+        };
+        let entry = self.entry(change, name, None);
+        self.push_log(LoggedChange { captaincy: Some(captaincy), undo: Some(Undo::NationalCoach(done)), ..entry })
+    }
+
     /// Logs healing just written, as a change of the player's `injuries` from how many he had to none.
     fn log_heal(&mut self, done: Healed, batch: Option<u32>) -> LoggedChange {
         let change = Change {
@@ -3064,6 +3087,7 @@ impl Connection {
                 });
             }
             Some(Undo::Captain(captaincy)) => self.session.undo_captain(&captaincy)?,
+            Some(Undo::NationalCoach(done)) => self.session.undo_national_coach(&done)?,
             Some(Undo::Prize(done)) => {
                 self.session.undo_prize_change(&done)?;
                 if let Some(found) = &mut self.prizes {
@@ -3493,6 +3517,8 @@ enum Undo {
     Tie(RelationSet),
     Clause(ClauseSet),
     Captain(CaptainSet),
+    /// A national team's new head coach: the writes that took the old one's place, which the undo writes back.
+    NationalCoach(CoachChange),
     Staff(LoggedStaff),
     /// Prize money a league pays: the amounts it wrote, which the undo writes back.
     Prize(PrizeChange),
@@ -7239,6 +7265,37 @@ fn set_captain(
     Ok(connection.log_captain(done))
 }
 
+/// Makes the member of staff `staff` the head coach of the national team `uid`'s team of kind `kind`, in the place and on
+/// the contract of the one it has, worked out from the game as it is now, and logs it. With `check`, only says whether it
+/// can be done, and whom he replaces: nothing is written.
+#[tauri::command]
+fn national_coach(
+    state: State<'_, AppState>,
+    uid: u32,
+    kind: u8,
+    staff: u32,
+    check: bool,
+) -> Result<CoachAppointment, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let team = national_teams_of(connection)?.get(uid).ok_or_else(|| not_found(Entity::NationalTeam, uid))?.clone();
+    let member = connection.staff.get(staff).ok_or_else(|| not_found(Entity::Staff, staff))?;
+    let plan = connection.session.plan_national_coach(&team, kind, member)?;
+    let replaces = connection.staff.get(plan.old).map_or_else(String::new, |old| old.name.clone());
+    if !check {
+        connection.session.apply_national_coach(&plan)?;
+        connection.log_national_coach(plan, team.name.clone());
+    }
+    Ok(CoachAppointment { replaces })
+}
+
+/// Whom a national team's new head coach replaces.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CoachAppointment {
+    replaces: String,
+}
+
 /// Heals, inspires or refreshes every player the senior team of the national team `uid` lists, read now, as Heal all,
 /// Inspire all and Refresh all do for a club's team. The changes are logged as one batch, which `undo_batch` undoes.
 #[tauri::command]
@@ -8079,6 +8136,7 @@ pub fn run() {
             team_action,
             set_team_tactics,
             national_team_action,
+            national_coach,
             batch_traits_team,
             max_attributes,
             graphics_info,

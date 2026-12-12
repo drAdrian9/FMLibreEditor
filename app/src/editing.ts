@@ -664,3 +664,10 @@ export const staffNames = (uid: number) => call<PersonNames>("staff_names", { ui
  */
 export const renameStaff = (uid: number, kind: NameKind, name: string | null) =>
   call<LoggedChange>("rename_staff", { uid, kind, name });
+
+/**
+ * Makes the member of staff `staff` the head coach of the national team `uid`'s team of kind `kind`, in the place of the
+ * one it has; with `check`, only says whom he would replace, or why he cannot. Logged and undone like any change.
+ */
+export const nationalCoach = (uid: number, kind: number, staff: number, check: boolean) =>
+  call<{ replaces: string }>("national_coach", { uid, kind, staff, check });

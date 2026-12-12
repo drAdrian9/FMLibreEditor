@@ -59,6 +59,28 @@ export const PERSIJA_ID: DeepPartial<Strings> = {
       cannotSave: "Preset tidak bisa disimpan di sini (penyimpanan browser tidak tersedia).",
     },
   },
+  fields: { manager: "Pelatih kepala" },
+  national: {
+    coach: {
+      button: "Ganti pelatih kepala",
+      buttonTitle: "Beri timnas ini pelatih kepala lain",
+      title: "Ganti pelatih kepala",
+      search: "Cari staf",
+      nobody: "Tidak ada yang cocok.",
+      choose: "Pilih siapa yang mengambil jabatannya.",
+      checking: "Memeriksa…",
+      ready: (from: string, to: string) => `${from} → ${to}`,
+      doesHeading: "Yang dilakukan",
+      does: [
+        "Mengambil alih jabatan dan kontrak dengan federasi, dengan gaji yang sama",
+        "Pelatih yang diganti keluar dari timnas",
+        "Jabatan di klub tetap, kalau ada: dua-duanya dijalani",
+        "Berita dan riwayat di game tidak menyebutkannya",
+        "Tercantum di Perubahan, dan bisa dibatalkan",
+      ],
+      appoint: "Tunjuk",
+    },
+  },
   move: {
     signModeArrange: "Rekrut lewat game",
     signModeNow: "Rekrut sekarang",

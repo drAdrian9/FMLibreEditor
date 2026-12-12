@@ -285,6 +285,10 @@ pub enum MoveError {
     },
     /// The member of staff is the human manager.
     You,
+    /// The national team has no head coach, whose contract a new one would take over.
+    NoNationalCoach,
+    /// He works for a national team already.
+    CoachesNation,
     /// The member of staff has no contract.
     Unemployed,
     /// The club or one of its teams points at the member of staff directly, other than in its places for a director of
@@ -473,6 +477,10 @@ impl fmt::Display for MoveError {
             MoveError::NotApplied { address } => write!(f, "wrote to {address:#x} but read back something else"),
             MoveError::You => f.write_str("this is you, the human manager"),
             MoveError::Unemployed => f.write_str("the member of staff has no club"),
+            MoveError::NoNationalCoach => {
+                f.write_str("this national team has no head coach now, and the editor can only replace one")
+            }
+            MoveError::CoachesNation => f.write_str("this member of staff works for a national team already"),
             MoveError::StaffRole => f.write_str(
                 "the club or one of its teams points at this member of staff directly, as a club does at a manager \
                  who is also its director of football; the game moves him itself",
@@ -630,6 +638,8 @@ impl Coded for MoveError {
             MoveError::NotApplied { .. } => "move.notApplied",
             MoveError::You => "staff.you",
             MoveError::Unemployed => "staff.unemployed",
+            MoveError::NoNationalCoach => "national.noCoach",
+            MoveError::CoachesNation => "national.coaches",
             MoveError::StaffRole => "staff.role",
             MoveError::NotInDepartment => "staff.notListed",
             MoveError::DepartmentFull { .. } => "staff.noRoom",

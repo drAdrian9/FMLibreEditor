@@ -9431,3 +9431,26 @@ kbd {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* Replacing a national team's head coach: the search, and the members of staff it finds, one to a line. */
+.coach-search {
+  width: 100%;
+}
+
+.coach-results {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.coach-result {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+.coach-result[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--hover);
+}

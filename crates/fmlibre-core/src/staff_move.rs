@@ -711,7 +711,7 @@ impl Session {
 
     /// Whether the contract at `contract` is a full one (`db::FULL_CONTRACT`), with dates, as the game's own class
     /// names it.
-    fn is_full_contract(&self, contract: u64) -> bool {
+    pub(crate) fn is_full_contract(&self, contract: u64) -> bool {
         crate::rtti::class_of(&self.process, &self.plugin, contract)
             .is_some_and(|class| class.contains("FULL_CONTRACT"))
     }

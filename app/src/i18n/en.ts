@@ -617,6 +617,7 @@ export const en = {
     // the club's captain or vice-captain.
     captain: "Captain",
     vice_captain: "Vice-captain",
+    manager: "Head coach",
     // A club's own reputation, which has no home, current or world.
     reputation: "Reputation",
     "facilities.training": "Training facilities",
@@ -1537,6 +1538,27 @@ export const en = {
         2: "Developing state",
         3: "Lower developed state",
       } as Partial<Record<number, string>>,
+    },
+    /** Replacing the head coach of one of the nation's teams: the button, and its dialog. */
+    coach: {
+      button: "Replace head coach",
+      buttonTitle: "Give this national team another head coach",
+      title: "Replace the head coach",
+      search: "Search for a member of staff",
+      nobody: "Nobody matches.",
+      choose: "Pick who takes the job.",
+      checking: "Checking…",
+      /** The appointment can be made: the one who leaves, and the one who takes the place. */
+      ready: (from: string, to: string) => `${from} → ${to}`,
+      doesHeading: "What it does",
+      does: [
+        "Takes over the job and the contract with the federation, at the same wage",
+        "The one replaced leaves the national team",
+        "A club job is kept: he does both",
+        "The game's news and history do not mention it",
+        "Listed under Changes, where one undo takes it back",
+      ],
+      appoint: "Appoint",
     },
     /**
      * The game's names of a nation's teams by the code of their kind, as its national team screens name them; a kind
