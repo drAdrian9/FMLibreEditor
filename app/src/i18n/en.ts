@@ -3052,6 +3052,19 @@ export const en = {
     /** The contract the editor makes: `wage` and `expires` written out, `status` the squad status's name. */
     signContract: (wage: string, expires: string, status: string) =>
       `New contract: ${wage} a week until ${expires}, ${status}`,
+    /** The switch at the top, for a free agent: signed by the game on its next day, or by the editor at once. */
+    signModeArrange: "Sign through the game",
+    signModeNow: "Sign now",
+    signArrangeNote: "The game makes the signing on its next day, as it makes its own, and keeps it in his history.",
+    signNowNote: "The editor signs him at once. The game's history does not list it.",
+    /** What a signing the game makes does, in the place of `signDoes`. */
+    signArrangeDoes: [
+      "Agreed now: the game makes the signing when it reaches its next day",
+      "The game keeps the move as one of its own, in his history",
+      "A new contract from that day, modelled on the contract of the club's player nearest his ability",
+      "Your wage and contract end, or that player's wage and the end of next season",
+      "Until then he has no club; listed under Changes, where one undo takes it back until the day",
+    ],
     signDoesHeading: "What the signing does",
     signDoes: [
       "Joins the senior team of the club; a full squad list is made bigger",

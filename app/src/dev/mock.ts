@@ -2895,15 +2895,13 @@ function planArranged(
   if (!player) {
     throw notFound("player", uid);
   }
-  if (player.clubUid === null) {
-    throw failure("move.freeAgent", "the player is a free agent, with no club to leave or swap");
-  }
-  const moved = planMove(uid, clubUid, terms, fee);
+  // A free agent is signed by the game, from no club.
+  const moved = planMove(uid, clubUid, terms, player.clubUid === null ? undefined : fee);
   // His own contract, copied: the terms given change it.
   const own = currentValues("player", uid);
   const seasonEnds = GAME_DATE.month <= 6 ? GAME_DATE.year : GAME_DATE.year + 1;
   return {
-    from: moved.from!,
+    from: moved.from ?? { uid: 0, name: "" },
     to: moved.to,
     fee: fee ?? 0,
     sellOn,
@@ -2951,7 +2949,7 @@ function arrangePlayer(
     undoable: true,
     batch: null,
     moved: {
-      from: preview.from.name,
+      ...(preview.from.uid !== 0 && { from: preview.from.name }),
       to: preview.to.name,
       ...(preview.fee > 0 && { fee: preview.fee }),
       arranged: preview.moveDay,

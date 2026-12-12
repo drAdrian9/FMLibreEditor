@@ -64,6 +64,8 @@ const UNDER_WAY: [u8; 3] = [0, 8, 19];
 /// offer.
 const TRANSFER_OFFER: u8 = 2;
 const LOAN_OFFER: u8 = 1;
+/// The kind of most of the game's offers to a player without a club, made on the day itself.
+const SIGNING_OFFER: u8 = 1;
 
 /// How long the game takes a loan the editor agrees to run: a season, the commonest. It ends on the loan contract's end.
 const SEASON_LOAN: u32 = 0x1000;
@@ -409,6 +411,25 @@ fn model_rank(t: &TransfersLayout, offer: &[u8]) -> Option<u8> {
     )
 }
 
+/// How good a model one of the game's offers is for the arranged signing of a free agent, the higher the better, or None
+/// for one that is none: one with a selling team, neither agreed nor made, or without the flag the game's plain offers
+/// have. First one of the kind of an agreed signing, then one agreed rather than made, then one with no other flag.
+fn signing_model_rank(t: &TransfersLayout, offer: &[u8]) -> Option<u8> {
+    let state = offer[t.offer_state as usize];
+    let kind = offer[t.offer_kind as usize];
+    let flags =
+        u32::from_le_bytes(offer[t.offer_flags as usize..t.offer_flags as usize + 4].try_into().expect("4 bytes"));
+    let seller = offer[t.offer_seller as usize..t.offer_seller as usize + 8].iter().any(|&b| b != 0);
+    if seller
+        || (state != AGREED && state != MADE)
+        || (kind != TRANSFER_OFFER && kind != SIGNING_OFFER)
+        || flags & TRANSFER_FLAGS == 0
+    {
+        return None;
+    }
+    Some(4 * u8::from(kind == TRANSFER_OFFER) + 2 * u8::from(state == AGREED) + u8::from(flags == TRANSFER_FLAGS))
+}
+
 /// How good a model one of the game's loan offers is for an agreed loan, the higher the better, or None for one neither
 /// agreed nor made. What the editor does not write is the model's, so first one with the flags the game gives its
 /// loans between clubs' first teams most, then one agreed rather than made, then one whose club pays a part of his
@@ -648,6 +669,12 @@ impl Session {
             }
             Deal::Loan(loan) => check_loan(&loan)?,
         }
+        if let Deal::Transfer { terms, fee, .. } = deal
+            && player.shift == 0
+            && self.is_free_agent(player)?
+        {
+            return self.plan_arranged_signing(player, club, terms, fee, today, move_day);
+        }
         // A player of his club's B team too: the game ends that team's contract as it makes the move.
         let leaving = self.departure_from(player, human_clubs, true)?;
         if process.read_u32(club.address + layout.club.uid)? != club.uid {
@@ -796,6 +823,100 @@ impl Session {
             offer: (offer, offer_at),
             contract: (contract, contract_at),
             object: leaving.object,
+            person,
+            manager,
+        })
+    }
+
+    /// Works out arranging the signing of `player`, a free agent, by `club`'s senior team for the day `move_day`: agreed
+    /// as a transfer is, with no selling team and no fee, as the game keeps a player without a club who has agreed to
+    /// join one (two of the three on a Steam save of 14 November 2031 have such an offer, of kind 2 with an entry of
+    /// kind 2). The game then makes the move itself, and keeps it in his history. Nothing is written.
+    fn plan_arranged_signing(
+        &self,
+        player: &PlayerSummary,
+        club: &ClubSummary,
+        terms: MoveTerms,
+        fee: i64,
+        today: FmDate,
+        move_day: FmDate,
+    ) -> Result<ArrangedPlan, MoveError> {
+        let t = self.transfers_layout()?;
+        let (process, layout) = (&self.process, &self.layout);
+        let (Some(contract_size), Some(pools)) = (layout.contract.size, layout.pool.as_ref()) else {
+            return Err(MoveError::NoPool);
+        };
+        if fee != 0 {
+            return Err(MoveError::OutOfRange { field: "fee", value: fee, min: 0, max: 0 });
+        }
+        let object = player.address;
+        let person = object + layout.player.identity();
+        if process.read_u32(club.address + layout.club.uid)? != club.uid {
+            return Err(MoveError::NotAClub { uid: club.uid });
+        }
+        let women = process.read_bytes(club.address + layout.club.women, 1)?[0] != 0;
+        if player.woman != Some(women) {
+            return Err(MoveError::MenAndWomen);
+        }
+        let (senior, list) = self.senior_team(club.address, club.uid)?;
+        let elements = list.ok_or(MoveError::NoRoom { players: 0 })?.elements(process)?;
+        if elements.contains(&object) {
+            return Err(MoveError::NotListed);
+        }
+
+        let manager = self.transfer_manager(t)?;
+        let offers = self.manager_list(manager + t.offers)?;
+        let classes = self.offer_classes(t);
+        let (mut number, mut count) = (0u32, 0u32);
+        let mut best: Option<(u8, u64)> = None;
+        for offer in offers.elements(process)? {
+            let Ok(bytes) = process.read_bytes(offer, t.offer_size as usize) else {
+                continue;
+            };
+            let word = |at: u64| u64::from_le_bytes(bytes[at as usize..at as usize + 8].try_into().expect("8 bytes"));
+            let half = |at: u64| u32::from_le_bytes(bytes[at as usize..at as usize + 4].try_into().expect("4 bytes"));
+            if word(t.offer_person) == person && UNDER_WAY.contains(&bytes[t.offer_state as usize]) {
+                return Err(MoveError::DealUnderWay);
+            }
+            number = number.max(half(t.offer_number));
+            count = count.max(half(t.offer_count));
+            if classes.transfer_model(word(0))
+                && let Some(rank) = signing_model_rank(t, &bytes)
+                && best.is_none_or(|(known, _)| rank > known)
+            {
+                best = Some((rank, offer));
+            }
+        }
+        let (_, model_offer) = best.ok_or(MoveError::NoTransfers)?;
+        let template = process.read_bytes(model_offer, t.offer_size as usize)?;
+        let agreed = Agreed { person, buyer: senior, seller: 0, number: number + 1, count: count + 1, today, move_day };
+        let offer = offer_bytes(t, &template, agreed, 0);
+
+        let (model, status) = self.model_contract(senior, &elements, player)?;
+        let contract_at = self.placement(model, contract_size, pools)?;
+        let model = process.read_bytes(model, contract_size as usize)?;
+        let contract = self.new_contract(model, object, senior, terms, today, move_day, status);
+        let c = &layout.contract;
+        let field = |offset: u64, kind: Kind| kind.decode(&contract[offset as usize..offset as usize + 4]);
+        let made = NewContract {
+            wage: field(c.wage, Kind::I32),
+            expires: field(c.expires, Kind::Date),
+            squad_status: contract[c.squad_status as usize],
+        };
+        Ok(ArrangedPlan {
+            player: player.uid,
+            from_club: 0,
+            to_club: club.uid,
+            fee: 0,
+            sell_on: None,
+            profit_share: None,
+            move_day,
+            offer_number: agreed.number,
+            terms: made,
+            loan: None,
+            offer: (offer, self.placement(model_offer, t.offer_size, pools)?),
+            contract: (contract, contract_at),
+            object,
             person,
             manager,
         })
@@ -1170,6 +1291,26 @@ mod tests {
         assert!(offer(AGREED, TRANSFER_OFFER, TRANSFER_FLAGS, 0) > fee_agreed);
         assert!(offer(AGREED, TRANSFER_OFFER, TRANSFER_FLAGS, 0x7b_5eb0_4d08) < offer(AGREED, 2, TRANSFER_FLAGS, 0));
         assert_eq!(offer(8, TRANSFER_OFFER, TRANSFER_FLAGS, 0), None);
+    }
+
+    #[test]
+    fn the_model_of_a_signing_has_no_selling_team() {
+        let t = layout();
+        let offer = |seller: u64, kind: u8, state: u8, flags: u32| {
+            let mut bytes = vec![0u8; t.offer_size as usize];
+            bytes[t.offer_seller as usize..t.offer_seller as usize + 8].copy_from_slice(&seller.to_le_bytes());
+            bytes[t.offer_kind as usize] = kind;
+            bytes[t.offer_state as usize] = state;
+            bytes[t.offer_flags as usize..t.offer_flags as usize + 4].copy_from_slice(&flags.to_le_bytes());
+            signing_model_rank(&t, &bytes)
+        };
+        assert_eq!(offer(0x1000, TRANSFER_OFFER, AGREED, 0x40), None, "a transfer between clubs");
+        assert_eq!(offer(0, 8, AGREED, 0x40), None, "a free move at the end of a contract");
+        assert_eq!(offer(0, SIGNING_OFFER, MADE, 0x800), None, "without the flag of a plain offer");
+        assert_eq!(offer(0, SIGNING_OFFER, 15, 0x40), None, "came to nothing");
+        let waiting = offer(0, TRANSFER_OFFER, AGREED, 0x1000_0040);
+        assert!(waiting > offer(0, SIGNING_OFFER, MADE, 0x40));
+        assert!(offer(0, SIGNING_OFFER, MADE, 0x40) > offer(0, SIGNING_OFFER, MADE, 0x1000_0040));
     }
 
     #[test]

@@ -2668,6 +2668,17 @@ export const es: Strings = {
       "contrato dura hasta el final de la próxima temporada.",
     signRoute: (to) => `Agente libre → ${to}`,
     signContract: (wage, expires, status) => `Nuevo contrato: ${wage} a la semana hasta el ${expires}, ${status}`,
+    signModeArrange: "Fichar a través del juego",
+    signModeNow: "Fichar ahora",
+    signArrangeNote: "El juego hace el fichaje en su próximo día, como los suyos, y lo guarda en el historial del jugador.",
+    signNowNote: "El editor lo ficha al momento. El historial del juego no lo recoge.",
+    signArrangeDoes: [
+      "Acordado ahora: el juego hace el fichaje al llegar a su próximo día",
+      "El juego lo guarda en el historial del jugador, como uno de los suyos",
+      "Contrato nuevo desde ese día, según el del jugador del club más cercano en capacidad",
+      "El sueldo y el fin de contrato que indiques, o los de ese jugador y el final de la próxima temporada",
+      "Hasta entonces no tiene club; aparece en Cambios, donde se puede deshacer hasta ese día",
+    ],
     signDoesHeading: "Qué hace el fichaje",
     signDoes: [
       "Se une al primer equipo del club; una lista de plantilla llena se amplía",

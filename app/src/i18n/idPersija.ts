@@ -60,6 +60,18 @@ export const PERSIJA_ID: DeepPartial<Strings> = {
     },
   },
   move: {
+    signModeArrange: "Rekrut lewat game",
+    signModeNow: "Rekrut sekarang",
+    signArrangeNote:
+      "Game yang menjalankan perekrutannya di hari berikutnya, seperti transfer buatannya sendiri, dan mencatatnya di riwayat pemain.",
+    signNowNote: "Editor merekrutnya saat ini juga. Perekrutan ini tidak tercatat di riwayat game.",
+    signArrangeDoes: [
+      "Disepakati sekarang: game menjalankan perekrutannya saat masuk hari berikutnya",
+      "Game mencatat perpindahannya di riwayat pemain, seperti perpindahan lain",
+      "Kontrak baru mulai hari itu, mencontoh kontrak pemain klub yang kemampuannya paling dekat",
+      "Gaji dan akhir kontrak sesuai isianmu, atau gaji pemain itu dan akhir musim depan",
+      "Sampai hari itu ia belum punya klub; tercantum di Perubahan, dan bisa dibatalkan sebelum harinya",
+    ],
     staffTeam: "Tim",
     staffTeamHint:
       "Staf akademi (U21, U18), termasuk manajernya, bekerja untuk tim itu; direktur olahraga untuk klub.",

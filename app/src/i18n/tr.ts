@@ -2625,6 +2625,17 @@ export const tr: Strings = {
       "kadar sürer.",
     signRoute: (to) => `Serbest oyuncu → ${to}`,
     signContract: (wage, expires, status) => `Yeni sözleşme: haftalık ${wage}, ${expires} tarihine kadar, ${status}`,
+    signModeArrange: "Oyun üzerinden imzala",
+    signModeNow: "Şimdi imzala",
+    signArrangeNote: "Oyun, imzayı kendi transferleri gibi ertesi gün yapar ve oyuncunun geçmişine yazar.",
+    signNowNote: "Editör oyuncuyu hemen imzalatır. Oyunun geçmişinde görünmez.",
+    signArrangeDoes: [
+      "Şimdi anlaşılır: oyun imzayı ertesi güne geçince yapar",
+      "Oyun bunu kendi transferleri gibi oyuncunun geçmişine yazar",
+      "O günden başlayan yeni sözleşme, kulübün yeteneği en yakın oyuncusununkine göre hazırlanır",
+      "Sizin girdiğiniz maaş ve bitiş tarihi, ya da o oyuncunun maaşı ve gelecek sezonun sonu",
+      "O güne kadar kulüpsüzdür; Değişiklikler'de görünür ve o güne kadar geri alınabilir",
+    ],
     signDoesHeading: "İmza ne yapar",
     signDoes: [
       "Kulübün A takımına katılır; kadro listesi doluysa büyütülür",

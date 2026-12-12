@@ -524,9 +524,9 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   // him; a member of staff in the job picked.
   const staff = kind === "staff";
   const signing = player.club === null;
-  // Only a player who has a club can be transferred by the game, and only where the editor can arrange it.
+  // Only a player can be transferred, or signed as a free agent, by the game, and only where the editor can arrange it.
   const { arrangesTransfers, arrangesLoans, arrangesSellOn, arrangesProfitShare } = useContext(EditorContext);
-  const canArrange = !staff && !signing && arrangesTransfers;
+  const canArrange = !staff && arrangesTransfers;
   const canLoan = !staff && !signing && arrangesLoans;
   // The job a member of staff has now, if any.
   const ownJob = staff ? (player.job ?? null) : null;
@@ -615,11 +615,11 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const wageVerdict = judgeWage(wageText, wasWageShown);
   const expiresVerdict = judgeExpires(expiresText, wasExpires);
   const feeVerdict = judgeFee(feeText);
-  const showSellOn = mode === "arrange" && canArrange && arrangesSellOn;
+  const showSellOn = mode === "arrange" && canArrange && !signing && arrangesSellOn;
   const sellOn = showSellOn && sellOnText !== "" ? Number(sellOnText) : undefined;
   const invalidSellOn =
     showSellOn && (badSellOnInput || (sellOn !== undefined && (!Number.isInteger(sellOn) || sellOn < 1 || sellOn > 50)));
-  const showProfitShare = mode === "arrange" && canArrange && arrangesProfitShare;
+  const showProfitShare = mode === "arrange" && canArrange && !signing && arrangesProfitShare;
   const profitShare = showProfitShare && profitShareText !== "" ? Number(profitShareText) : undefined;
   const invalidProfitShare =
     showProfitShare &&
@@ -1087,7 +1087,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
 
   // Where the clubs of an arranged transfer lead, the day the game makes it, its fee and the contract.
   const arrangedRoute = (made: ArrangedPreview) => {
-    const lines = [text.route(made.from.name, made.to.name), text.movesOn(formatDate(dateFromNumber(made.moveDay)))];
+    const lines = [signing ? text.signRoute(made.to.name) : text.route(made.from.name, made.to.name), text.movesOn(formatDate(dateFromNumber(made.moveDay)))];
     if (made.fee > 0) {
       lines.push(text.arrangeFee(formatMoney(made.fee)));
     }
@@ -1248,12 +1248,14 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
         </header>
 
         <div className="modal-body">
-          {!staff && !signing && (
+          {!staff && (!signing || canArrange) && (
             <>
               <div className="move-mode" role="group" aria-label={text.modeLabel}>
                 {MODES.filter(
                   ({ id: kindOfMove }) =>
-                    (kindOfMove !== "arrange" || canArrange) && (kindOfMove !== "loan" || canLoan),
+                    (kindOfMove !== "arrange" || canArrange) &&
+                    (kindOfMove !== "loan" || canLoan) &&
+                    (kindOfMove !== "swap" || !signing),
                 ).map(
                   ({ id: kindOfMove, label }) => (
                     <button
@@ -1264,14 +1266,18 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                       disabled={moving}
                       onClick={() => setMode(kindOfMove)}
                     >
-                      {label}
+                      {!signing ? label : kindOfMove === "arrange" ? text.signModeArrange : text.signModeNow}
                     </button>
                   ),
                 )}
               </div>
               {!swap && (
                 <p className="move-note">
-                  {arrange
+                  {signing
+                    ? arrange
+                      ? text.signArrangeNote
+                      : text.signNowNote
+                    : arrange
                     ? text.arrangeNote
                     : loanMode
                       ? text.loanNote
@@ -1731,7 +1737,9 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                 : loanMode
                   ? text.loanDoes
                   : arrange
-                  ? text.arrangeDoes
+                  ? signing
+                    ? text.signArrangeDoes
+                    : text.arrangeDoes
                   : staff
                     ? signing
                       ? text.staffSignDoes
@@ -1760,7 +1768,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
               ? text.swapHint
               : loanMode
                 ? text.loanHint
-                : arrange
+                : arrange && !signing
                 ? text.arrangeHint
                 : signing
                   ? text.signHint
@@ -1779,7 +1787,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                 ? text.swap
                 : loanMode
                   ? text.loanButton
-                  : arrange
+                  : arrange && !signing
                   ? text.arrangeButton
                   : leaver !== null
                     ? text.moveAndRelease(leaver.name)

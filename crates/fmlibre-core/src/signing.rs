@@ -162,7 +162,7 @@ impl Session {
     /// his, the first of them on a tie, among those with a status fit for him: a goalkeeper's for a goalkeeper, an
     /// outfield player's for the others, and for one of 21 or more no youngster's and no youth contract. When none
     /// has, the nearest of them all, and Squad Player (Backup for a goalkeeper).
-    fn model_contract(
+    pub(crate) fn model_contract(
         &self,
         senior: u64,
         elements: &[u64],

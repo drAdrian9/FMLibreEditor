@@ -369,6 +369,9 @@ enum Command {
         /// A new contract end as YYYY-MM-DD; his contract's otherwise.
         #[arg(long)]
         expires: Option<String>,
+        /// Only work it out and say what it would be (or why the editor refuses it): nothing is written.
+        #[arg(long)]
+        plan: bool,
         /// Take it back afterwards and check it.
         #[arg(long)]
         restore: bool,
@@ -1595,7 +1598,7 @@ fn run(cli: Cli) -> Result<()> {
             let session = connect(process, ArraySource::ProfileFirst)?;
             move_player(&session, uid, club, terms, fee, release, restore.then_some(hold))
         }
-        Command::Arrange { uid, club, fee, sell_on, profit_share, wage, expires, restore, hold } => {
+        Command::Arrange { uid, club, fee, sell_on, profit_share, wage, expires, plan, restore, hold } => {
             let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
             let session = connect(process, ArraySource::ProfileFirst)?;
             arrange_transfer(
@@ -1605,6 +1608,7 @@ fn run(cli: Cli) -> Result<()> {
                 MoveTerms { wage, expires },
                 fee,
                 TransferShares { sell_on, profit_share },
+                plan,
                 restore.then_some(hold),
             )
         }
@@ -5513,6 +5517,7 @@ fn arrange_transfer(
     terms: MoveTerms,
     fee: i64,
     shares: TransferShares,
+    plan_only: bool,
     restore_after: Option<u64>,
 ) -> Result<()> {
     let players = PlayerIndex::new(session.players()?);
@@ -5532,6 +5537,10 @@ fn arrange_transfer(
         plan.move_day.to_number(),
         started.elapsed().as_secs_f64()
     );
+    if plan_only {
+        println!("  {:?}", plan.terms);
+        return Ok(());
+    }
     let done = session.apply_arranged_transfer(&plan)?;
     println!(
         "  arranged: offer at {:#x}, contract at {:#x}; the game makes the move on {}",

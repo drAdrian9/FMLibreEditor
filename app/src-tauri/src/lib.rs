@@ -2596,7 +2596,8 @@ impl Connection {
     /// other on the day of the move. His list row stays as it is: he is still at his club until then.
     fn log_arranged(&mut self, done: Arranged, plan: &ArrangedPlan) -> LoggedChange {
         let moved = MovedClubs {
-            from: Some(self.club_name(plan.from_club)),
+            // A free agent joins from no club.
+            from: (plan.from_club != 0).then(|| self.club_name(plan.from_club)),
             to: Some(self.club_name(plan.to_club)),
             with: None,
             released: None,
