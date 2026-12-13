@@ -753,6 +753,7 @@ mod tests {
             asking_price: None,
             value: None,
             made_by_game: None,
+            facts: Default::default(),
             address: 0,
             shift: 0,
         }

@@ -43,7 +43,7 @@ const NATION_WORDS: Record<string, string> = {
 };
 
 /** Money words and letters, as FM writes amounts (K, M, B, T) and as Indonesian says them. */
-const UNITS: Record<string, number> = {
+export const UNITS: Record<string, number> = {
   k: 1e3, rb: 1e3, ribu: 1e3, m: 1e6, jt: 1e6, juta: 1e6, b: 1e9, miliar: 1e9, milyar: 1e9, t: 1e12, triliun: 1e12,
 };
 

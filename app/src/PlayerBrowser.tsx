@@ -7,14 +7,15 @@ import { playerListText, positionLabel, profileText } from "./labels";
 import { ListBrowser, type ListRequest } from "./ListBrowser";
 import { MassEditButton } from "./MassEditDialog";
 import { ClubLogo, NationFlag, PICTURE_SIZE, WithPicture } from "./Picture";
-import { countFilters, PlayerFilterBar, toPlayerFilter, type PlayerFilterFields } from "./PlayerFilters";
+import { PlayerFilterBar } from "./PlayerFilterBar";
+import { countFilters, toPlayerFilter, type PlayerFilterFields } from "./PlayerFilters";
 import { QuickSearch } from "./QuickSearch";
 import { PlayerProfile } from "./PlayerProfile";
 import { restored, useSnapshot } from "./restore";
 import { SavedFilterControls } from "./SavedFilterControls";
 import { PLAYER_FILTERS, readFields, readOrder } from "./savedFilters";
 import { SortHeader } from "./SortHeader";
-import type { PlayerOrder, PlayerSort, PlayerSummary } from "./types";
+import type { FmDate, PlayerOrder, PlayerSort, PlayerSummary } from "./types";
 import type { Comparison } from "./useComparison";
 
 const text = playerListText;
@@ -35,6 +36,8 @@ interface PlayerBrowserProps {
   genderKnown: boolean;
   /** Whether the game's layout places its mark of the players it made, for the filter that keeps to them (newgens). */
   madeByGameKnown: boolean;
+  /** The in-game date, which the filters on a contract's end count from. */
+  gameDate: FmDate | null;
   /** The players picked for a comparison, which the tray under the table shows (see `useComparison`). */
   comparison: Comparison;
   /** What the command palette asks of the list (see `ListRequest`). */
@@ -47,6 +50,7 @@ export function PlayerBrowser({
   active,
   genderKnown,
   madeByGameKnown,
+  gameDate,
   comparison,
   request,
 }: PlayerBrowserProps) {
@@ -101,6 +105,7 @@ export function PlayerBrowser({
           active={filterCount}
           genderKnown={genderKnown}
           madeByGameKnown={madeByGameKnown}
+          gameDate={gameDate}
           actions={
             <SavedFilterControls
               kind={PLAYER_FILTERS}

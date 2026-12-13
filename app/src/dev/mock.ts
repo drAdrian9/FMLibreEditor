@@ -5029,7 +5029,7 @@ function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
     (f.minPotentialAbility === undefined || p.potentialAbility >= f.minPotentialAbility) &&
     (f.minValue === undefined || (p.value !== null && p.value >= f.minValue)) &&
     (f.maxValue === undefined || (p.value !== null && p.value <= f.maxValue)) &&
-    (contains(p.nation, f.nation) ||
+    ((f.nation ?? "").split(", ").some((nation) => contains(p.nation, nation)) ||
       (f.nationSecondary === true &&
         details(p).ties.some((tie) => tie.tie === "nationality" && contains(tie.name, f.nation)))) &&
     (f.maxCurrentAbility === undefined || p.currentAbility <= f.maxCurrentAbility) &&
@@ -5803,6 +5803,11 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       };
       return reloaded as T;
     }
+    case "player_roles":
+      return [
+        { key: "cb", phase: "inPossession", line: "centreBack", keyAttributes: ["marking", "tackling", "heading"], otherAttributes: [] },
+        { key: "cb", phase: "outOfPossession", line: "centreBack", keyAttributes: ["positioning", "strength"], otherAttributes: [] },
+      ] as T;
     case "search_players": {
       const query = String(args?.query ?? "");
       const limit = Number(args?.limit ?? 200);

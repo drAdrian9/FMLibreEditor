@@ -347,6 +347,13 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         hold: u64,
     },
+    /// The players the app's list keeps with FILTER, as the app sends it (JSON, e.g. '{"minHeight":190}'), best first, with
+    /// what the wider filters go by. Only reads memory.
+    Filter {
+        filter: String,
+        #[arg(long, default_value_t = 8)]
+        limit: usize,
+    },
     /// Work out setting an item of a club's income or expenditure, with its balance, and say what it would write. Nothing
     /// is written.
     FinanceItem {
@@ -1624,6 +1631,49 @@ fn run(cli: Cli) -> Result<()> {
             let terms = MoveTerms { wage, expires };
             let session = connect(process, ArraySource::ProfileFirst)?;
             move_player(&session, uid, club, terms, fee, release, restore.then_some(hold))
+        }
+        Command::Filter { filter, limit } => {
+            let mut filter: fmlibre_core::PlayerListFilter = serde_json::from_str(&filter)?;
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            let mut players = PlayerIndex::new(session.players()?);
+            let clubs = ClubIndex::new(session.clubs()?);
+            let mine = session.staff()?.iter().find(|s| s.is_human).and_then(|s| s.club_uid);
+            filter.player.standing_club = mine;
+            filter.player.standing_nation = mine.and_then(|uid| clubs.get(uid)).and_then(|club| club.nation_uid);
+            let started = std::time::Instant::now();
+            if filter.player.asks_release_clause() {
+                fmlibre_core::fill_release_clauses(&mut players, |player| session.release_clause(player));
+            }
+            if filter.player.asks_training() {
+                fmlibre_core::fill_trainings(&mut players, |player| session.trained(player));
+            }
+            let kept: Vec<_> = players.iter().filter(|player| filter.matches(player)).collect();
+            println!(
+                "{} of {} players; {:.1} s more to read",
+                kept.len(),
+                players.len(),
+                started.elapsed().as_secs_f64()
+            );
+            let mut kept = kept;
+            kept.sort_by_key(|player| std::cmp::Reverse(player.current_ability));
+            for p in kept.into_iter().take(limit) {
+                println!(
+                    "{:>10} {:<26} {:?} {} cm {} clause {:?} {:?} {:?} CA {} PA {} trained {:?} {:?}",
+                    p.uid,
+                    p.name,
+                    p.nation.as_deref().unwrap_or("-"),
+                    p.facts.height,
+                    p.personality_type().unwrap_or("?"),
+                    p.facts.release_clause,
+                    p.club.as_deref().unwrap_or("-"),
+                    p.positions,
+                    p.current_ability,
+                    p.potential_ability,
+                    p.facts.trained_nations,
+                    p.facts.trained_clubs
+                );
+            }
+            Ok(())
         }
         Command::FinanceItem { club, period, key, value } => {
             let session = connect(process, ArraySource::ProfileFirst)?;

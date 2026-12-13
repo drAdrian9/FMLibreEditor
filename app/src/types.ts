@@ -929,6 +929,24 @@ export interface PlayerFilter extends PersonFilter {
    * not place the game's mark, no one either way.
    */
   madeByGame?: boolean;
+  /** Centimetres. */
+  minHeight?: number;
+  maxHeight?: number;
+  /** Potential less current ability. */
+  minGrowth?: number;
+  maxGrowth?: number;
+  foot?: "left" | "right" | "either";
+  /** Personality types (see personality.ts), any of which will do. */
+  personalities?: readonly string[];
+  minPositions?: number;
+  /** Only players with a release clause, and bounds on it, in pounds. */
+  releaseClause?: boolean;
+  minReleaseClause?: number;
+  maxReleaseClause?: number;
+  /** Of the lists, no club and a release clause, any one asked for is enough. */
+  anyStatus?: boolean;
+  /** With the club the user manages. */
+  standing?: "trainedAtClub" | "trainedInNation" | "domestic" | "foreign";
 }
 
 export type PlayerSort =

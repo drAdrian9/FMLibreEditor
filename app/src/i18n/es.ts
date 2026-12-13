@@ -7,7 +7,7 @@
 // many.
 
 import type { Concern, Entity, OpportunityKind } from "../types";
-import type { ErrorTexts, Strings } from "./en";
+import { withEnglish, type ErrorTexts, type Strings } from "./en";
 import { fieldName } from "./fieldNames";
 import { reasonText } from "./reasons";
 import { REASONS_ES } from "./reasons/es";
@@ -433,7 +433,7 @@ const errors: ErrorTexts = {
   "mass.outOfDate": () => "Esta vista previa está desfasada. Vuelve a generar la vista previa de la edición masiva.",
 };
 
-export const es: Strings = {
+export const es: Strings = withEnglish({
   attributes: {
     // Técnicos
     corners: "Saques de esquina",
@@ -4236,4 +4236,4 @@ export const es: Strings = {
   },
 
   errors,
-};
+});

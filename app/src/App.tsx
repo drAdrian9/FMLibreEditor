@@ -605,6 +605,7 @@ function App() {
                   active={view === "players"}
                   genderKnown={connection.genderKnown}
                   madeByGameKnown={connection.madeByGameKnown}
+                  gameDate={connection.gameDate}
                   comparison={comparison}
                   request={request?.kind === "player" ? request.ask : null}
                 />

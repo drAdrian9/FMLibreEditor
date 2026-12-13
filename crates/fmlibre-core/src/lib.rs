@@ -39,6 +39,7 @@ mod national_coach;
 mod next_sale;
 mod object_pool;
 mod own_memory;
+mod player_facts;
 mod players;
 mod prize_money;
 mod profile;
@@ -130,8 +131,10 @@ pub use national::{
 pub use national_coach::CoachChange;
 pub use next_sale::{ClubSaleShares, NextSale, NextSaleError, OWED, OwedClubs, PAID, SaleShare};
 pub use object_pool::ObjectPool;
+pub use player_facts::{Foot, PlayerFacts, Standing};
 pub use players::{
-    Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, fill_secondary_nations, is_woman, nations, read_players,
+    Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, fill_release_clauses, fill_secondary_nations, fill_trainings,
+    is_woman, nations, read_players,
 };
 pub use prize_money::{
     Competition, CompetitionPrizes, MOST_PRIZE, PrizeAmount, PrizeChange, PrizeEdit, PrizeError, PrizeMoney,

@@ -8,7 +8,14 @@ import { PLAYER_ATTRIBUTES } from "./AttributeFilters";
 import { isNumberText, readPersonFields, textOr } from "./FilterBar";
 import { intlLocale } from "./i18n";
 import { playerListText } from "./labels";
-import { NO_PLAYER_FILTERS, POSITION_ORDER, type PlayerFilterFields } from "./PlayerFilters";
+import {
+  FEET,
+  isPersonality,
+  NO_PLAYER_FILTERS,
+  POSITION_ORDER,
+  STANDINGS,
+  type PlayerFilterFields,
+} from "./PlayerFilters";
 import { isRecord } from "./restore";
 import type { ColumnOrder } from "./SortHeader";
 import { NO_STAFF_FILTERS, readStaffFields, type StaffFilterFields } from "./StaffFilters";
@@ -96,6 +103,17 @@ export function readFields(value: unknown): PlayerFilterFields {
     minAskingPrice: textOr(given.minAskingPrice, none.minAskingPrice, isNumberText),
     maxAskingPrice: textOr(given.maxAskingPrice, none.maxAskingPrice, isNumberText),
     excludeNation: textOr(given.excludeNation, none.excludeNation),
+    minHeight: textOr(given.minHeight, none.minHeight, isNumberText),
+    maxHeight: textOr(given.maxHeight, none.maxHeight, isNumberText),
+    foot: FEET.find((foot) => foot === given.foot) ?? none.foot,
+    personality: textOr(given.personality, none.personality, isPersonality),
+    minPositions: textOr(given.minPositions, none.minPositions, isNumberText),
+    minGrowth: textOr(given.minGrowth, none.minGrowth, isNumberText),
+    maxGrowth: textOr(given.maxGrowth, none.maxGrowth, isNumberText),
+    releaseClause: given.releaseClause === true,
+    minReleaseClause: textOr(given.minReleaseClause, none.minReleaseClause, isNumberText),
+    maxReleaseClause: textOr(given.maxReleaseClause, none.maxReleaseClause, isNumberText),
+    standing: STANDINGS.find((standing) => standing === given.standing) ?? none.standing,
     newgens: given.newgens === "only" || given.newgens === "excluded" ? given.newgens : none.newgens,
     nationSecondary: typeof given.nationSecondary === "boolean" ? given.nationSecondary : none.nationSecondary,
   };

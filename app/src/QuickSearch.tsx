@@ -56,6 +56,20 @@ export function QuickSearch({ version, onApply }: { version: number; onApply: (f
           value={sentence}
           onChange={(e) => setSentence(e.currentTarget.value)}
         />
+        {(sentence !== "" || result) && (
+          <button
+            type="button"
+            className="search-clear"
+            aria-label={playerListText.filters.panel.clearSearch}
+            title={playerListText.filters.panel.clearSearch}
+            onClick={() => {
+              setSentence("");
+              setResult(null);
+            }}
+          >
+            ×
+          </button>
+        )}
         <button type="submit" disabled={sentence.trim() === ""}>
           {text.apply}
         </button>

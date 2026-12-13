@@ -6,6 +6,7 @@ use serde::Deserialize;
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::details::{ATTRIBUTE_GROUPS, POSITIONS};
+use crate::player_facts::{Foot, Standing};
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
 use crate::scouting::known_value;
 use crate::staff::{STAFF_ATTRIBUTE_GROUPS, StaffSummary};
@@ -100,9 +101,67 @@ pub struct PlayerFilter {
     pub made_by_game: Option<bool>,
     /// Bounds on attributes, every one of which must hold.
     pub attributes: Vec<AttributeBound>,
+    /// Bounds on the height, in centimetres, and on how much he can still grow (potential less current ability).
+    pub min_height: Option<u16>,
+    pub max_height: Option<u16>,
+    pub min_growth: Option<i32>,
+    pub max_growth: Option<i32>,
+    pub foot: Option<Foot>,
+    /// The keys of the personality types to keep (see [`PlayerSummary::personality_type`]); none keeps them all.
+    pub personalities: Vec<String>,
+    /// The least positions he plays naturally or nearly so, rated 15 or more.
+    pub min_positions: Option<usize>,
+    /// Only players with a release clause, and bounds on it, in pounds.
+    pub release_clause: bool,
+    pub min_release_clause: Option<i64>,
+    pub max_release_clause: Option<i64>,
+    /// Of the transfer list, the loan list, no club and a release clause, any one asked for is enough; every one
+    /// asked for has to hold otherwise.
+    pub any_status: bool,
+    /// His standing with a club: the one the user manages, whose UID and nation's the app fills in.
+    pub standing: Option<Standing>,
+    #[serde(skip)]
+    pub standing_club: Option<u32>,
+    #[serde(skip)]
+    pub standing_nation: Option<u32>,
 }
 
 impl PlayerFilter {
+    /// Whether the filter asks for the players' release clauses, and for where they were trained: those are read only
+    /// when one does (see `player_facts.rs`).
+    pub fn asks_release_clause(&self) -> bool {
+        self.release_clause || self.min_release_clause.is_some() || self.max_release_clause.is_some()
+    }
+
+    pub fn asks_training(&self) -> bool {
+        matches!(self.standing, Some(Standing::TrainedAtClub | Standing::TrainedInNation))
+    }
+
+    /// Whether he is available in the ways asked for (see [`PlayerFilter::any_status`]).
+    fn status(&self, p: &PlayerSummary) -> bool {
+        let asked = [
+            (self.transfer_listed, p.transfer_listed),
+            (self.loan_listed, p.loan_listed),
+            (self.free_agents, p.club.is_none()),
+            (self.release_clause, p.facts.release_clause.is_some()),
+        ];
+        let mut asked = asked.into_iter().filter(|&(asked, _)| asked).map(|(_, holds)| holds).peekable();
+        if self.any_status && asked.peek().is_some() { asked.any(|holds| holds) } else { asked.all(|holds| holds) }
+    }
+
+    /// Whether he has the standing asked for; with no club of the user's to have it with, nobody has.
+    fn stands(&self, p: &PlayerSummary) -> bool {
+        let Some(standing) = self.standing else {
+            return true;
+        };
+        match standing {
+            Standing::TrainedAtClub => self.standing_club.is_some_and(|uid| p.facts.trained_clubs.contains(&uid)),
+            Standing::TrainedInNation => self.standing_nation.is_some_and(|uid| p.facts.trained_nations.contains(&uid)),
+            Standing::Domestic => self.standing_nation.is_some_and(|uid| p.nation_uid == Some(uid)),
+            Standing::Foreign => self.standing_nation.is_some_and(|uid| p.nation_uid.is_some_and(|his| his != uid)),
+        }
+    }
+
     /// Whether the filter asks for secondary nationalities: only alongside a non-blank `nation`, since without one
     /// the flag changes nothing.
     pub fn asks_secondary_nation(&self) -> bool {
@@ -116,9 +175,12 @@ impl PlayerFilter {
             }
             None => true,
         };
-        let nation = contains(p.nation.as_deref(), self.nation.as_deref())
-            || (self.nation_secondary
-                && p.secondary_nations.iter().any(|name| contains(Some(name.as_str()), self.nation.as_deref())));
+        let nation = any_of(self.nation.as_deref(), |nation| {
+            contains(p.nation.as_deref(), Some(nation))
+                || (self.nation_secondary
+                    && p.secondary_nations.iter().any(|name| contains(Some(name.as_str()), Some(nation))))
+        });
+        let excluded = self.exclude_nation.as_deref().unwrap_or_default().split(',');
         position
             && self.min_age.is_none_or(|min| p.age.is_some_and(|age| age >= min))
             && self.max_age.is_none_or(|max| p.age.is_some_and(|age| age <= max))
@@ -129,13 +191,19 @@ impl PlayerFilter {
             && within(p.wage, self.min_wage, self.max_wage)
             && within(p.asking_price, self.min_asking_price, self.max_asking_price)
             && nation
-            && excludes(p.nation.as_deref(), self.exclude_nation.as_deref())
+            && excluded.map(Some).all(|nation| excludes(p.nation.as_deref(), nation))
             && contains(p.club.as_deref(), self.club.as_deref())
             && self.club_uid.is_none_or(|uid| p.club_uid == Some(uid))
-            && (!self.free_agents || p.club.is_none())
+            && self.status(p)
             && self.contract_expires_by.is_none_or(|by| p.contract_expires.is_some_and(|end| end <= by))
-            && (!self.transfer_listed || p.transfer_listed)
-            && (!self.loan_listed || p.loan_listed)
+            && within(p.facts.release_clause, self.min_release_clause, self.max_release_clause)
+            && within(Some(p.facts.height).filter(|&cm| cm > 0), self.min_height, self.max_height)
+            && within(p.growth(), self.min_growth, self.max_growth)
+            && self.foot.is_none_or(|foot| p.prefers(foot))
+            && self.min_positions.is_none_or(|least| p.positions.len() >= least)
+            && self.stands(p)
+            && (self.personalities.is_empty()
+                || p.personality_type().is_some_and(|key| self.personalities.iter().any(|wanted| wanted == key)))
             && self.women.is_none_or(|women| p.woman == Some(women))
             && self.made_by_game.is_none_or(|made| p.made_by_game == Some(made))
             && self.attributes.iter().all(|bound| bound.holds(&PLAYER_ATTRIBUTES, &p.attributes))
@@ -164,6 +232,12 @@ impl PlayerListFilter {
 }
 
 /// Whether `text` contains `needle`, ignoring accents and case; an empty needle matches anything.
+/// Whether `holds` for any of the names in `list`, parted by commas; true for no list, or one with nothing in it.
+fn any_of(list: Option<&str>, holds: impl Fn(&str) -> bool) -> bool {
+    let mut names = list.unwrap_or_default().split(',').map(str::trim).filter(|name| !name.is_empty()).peekable();
+    names.peek().is_none() || names.any(holds)
+}
+
 /// Whether `text` does not have `needle` in it, accents and case ignored; true for no needle, and for no text.
 fn excludes(text: Option<&str>, needle: Option<&str>) -> bool {
     match needle.map(str::trim).filter(|n| !n.is_empty()) {
@@ -365,7 +439,7 @@ impl ClubFilter {
 }
 
 /// Whether `value` lies within the bounds given, `min` and `max`: always without bounds, never without a value.
-fn within(value: Option<i32>, min: Option<i32>, max: Option<i32>) -> bool {
+fn within<T: PartialOrd + Copy>(value: Option<T>, min: Option<T>, max: Option<T>) -> bool {
     if min.is_none() && max.is_none() {
         return true;
     }
@@ -407,6 +481,7 @@ mod tests {
             asking_price: None,
             value: None,
             made_by_game: Some(false),
+            facts: Default::default(),
             address: 0,
             shift: 0,
         }
@@ -795,5 +870,64 @@ mod tests {
         assert!(scouts.matches(&with(14)));
         assert!(!scouts.matches(&with(8)), "not good enough");
         assert!(!StaffFilter { job: Some(16), ..scouts.clone() }.matches(&with(20)), "a job the advice does not weigh");
+    }
+
+    #[test]
+    fn the_wider_filters_match_what_they_ask() {
+        let mut p = player("A", Some(24), 120, Some("Persija"), 18);
+        p.potential_ability = 145;
+        p.facts.height = 187;
+        p.positions = vec!["st", "amc"];
+        p.nation = Some("Indonesia".to_owned());
+        p.nation_uid = Some(113);
+        let is = |filter: PlayerFilter| filter.matches(&p);
+        let none = PlayerFilter::default;
+        assert!(is(PlayerFilter { min_height: Some(185), min_growth: Some(20), min_positions: Some(2), ..none() }));
+        assert!(!is(PlayerFilter { max_height: Some(180), ..none() }));
+        assert!(!is(PlayerFilter { min_growth: Some(26), ..none() }));
+        assert!(!is(PlayerFilter { min_positions: Some(3), ..none() }));
+        // Nations parted by commas: any of them, and none of those left out.
+        assert!(is(PlayerFilter { nation: Some("Brazil, Indonesia".to_owned()), ..none() }));
+        assert!(!is(PlayerFilter { nation: Some("Brazil, Japan".to_owned()), ..none() }));
+        assert!(is(PlayerFilter { nation: Some(" , ".to_owned()), ..none() }));
+        assert!(!is(PlayerFilter { exclude_nation: Some("Brazil, Indonesia".to_owned()), ..none() }));
+        assert!(is(PlayerFilter { exclude_nation: Some("Brazil, ".to_owned()), ..none() }));
+        // His standing with a club of nation 113; without one nobody has it.
+        let standing = |standing, nation| PlayerFilter { standing: Some(standing), standing_nation: nation, ..none() };
+        assert!(is(standing(Standing::Domestic, Some(113))));
+        assert!(!is(standing(Standing::Foreign, Some(113))));
+        assert!(!is(standing(Standing::Domestic, None)));
+        assert!(!is(standing(Standing::TrainedInNation, Some(113))));
+    }
+
+    #[test]
+    fn any_status_asked_for_is_enough_when_the_filter_says_so() {
+        let mut p = player("A", Some(24), 120, Some("Persija"), 18);
+        p.loan_listed = true;
+        let filter = PlayerFilter { transfer_listed: true, loan_listed: true, ..PlayerFilter::default() };
+        assert!(!filter.matches(&p), "every one, as the lists' other callers ask");
+        assert!(PlayerFilter { any_status: true, ..filter.clone() }.matches(&p));
+        assert!(!PlayerFilter { any_status: true, loan_listed: false, ..filter }.matches(&p));
+        assert!(PlayerFilter { any_status: true, ..PlayerFilter::default() }.matches(&p), "none asked for");
+    }
+
+    #[test]
+    fn a_player_is_kept_by_his_personality_and_foot() {
+        let mut p = player("A", Some(24), 120, Some("Persija"), 18);
+        assert_eq!(p.personality_type(), None, "not read");
+        // Adaptability, ambition, loyalty, pressure, professionalism, sportsmanship, temperament, controversy.
+        p.facts.personality = [10, 12, 15, 15, 15, 15, 15, 5];
+        p.attributes[player_attribute("determination").unwrap()] = 15;
+        assert_eq!(p.personality_type(), Some("modelCitizen"));
+        p.facts.personality[4] = 18;
+        p.facts.personality[5] = 10;
+        assert_eq!(p.personality_type(), Some("professional"));
+        let wanted = |key: &str| PlayerFilter { personalities: vec![key.to_owned()], ..PlayerFilter::default() };
+        assert!(wanted("professional").matches(&p));
+        assert!(!wanted("balanced").matches(&p));
+        p.attributes[player_attribute("left_foot").unwrap()] = 20;
+        assert!(p.prefers(Foot::Left) && !p.prefers(Foot::Right) && !p.prefers(Foot::Either));
+        p.attributes[player_attribute("right_foot").unwrap()] = 16;
+        assert!(p.prefers(Foot::Either));
     }
 }

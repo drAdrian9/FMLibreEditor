@@ -8,6 +8,7 @@ use crate::date::FmDate;
 use crate::details::{ATTRIBUTE_GROUPS, Attribute, POSITIONS};
 use crate::filter::attribute_keys;
 use crate::index::{Listed, SearchIndex};
+use crate::player_facts::PlayerFacts;
 use crate::profile::{Layout, PlayerLayout};
 use crate::scouting::{NOT_FOR_SALE, known_value};
 use crate::text::{Memo, display_name, is_name_like, read_fm_string, read_name_entry};
@@ -81,6 +82,9 @@ pub struct PlayerSummary {
     /// not place the game's mark (see [`PlayerLayout::made_by_game`]).
     #[serde(skip)]
     pub made_by_game: Option<bool>,
+    /// What the list's filters ask besides (see [`PlayerFacts`]).
+    #[serde(skip)]
+    pub facts: PlayerFacts,
     /// Address of the player object in the game process.
     #[serde(skip)]
     pub address: u64,
@@ -145,6 +149,25 @@ pub fn fill_secondary_nations(players: &mut PlayerIndex, mut names: impl FnMut(&
     let filled: Vec<(u32, Vec<String>)> = players.iter().map(|player| (player.uid, names(player))).collect();
     for (uid, names) in filled {
         players.update(uid, |player| player.secondary_nations = names);
+    }
+}
+
+/// Fills each player's release clause from `clause`, so that a filter can match it.
+pub fn fill_release_clauses(players: &mut PlayerIndex, clause: impl Fn(&PlayerSummary) -> Option<i64>) {
+    let filled: Vec<(u32, Option<i64>)> = players.iter().map(|player| (player.uid, clause(player))).collect();
+    for (uid, clause) in filled {
+        players.update(uid, |player| player.facts.release_clause = clause);
+    }
+}
+
+/// Fills where each player was trained (the UIDs of the nations, then of the clubs) from `trained`, likewise.
+pub fn fill_trainings(players: &mut PlayerIndex, trained: impl Fn(&PlayerSummary) -> (Vec<u32>, Vec<u32>)) {
+    let filled: Vec<_> = players.iter().map(|player| (player.uid, trained(player))).collect();
+    for (uid, (nations, clubs)) in filled {
+        players.update(uid, |player| {
+            player.facts.trained_nations = nations;
+            player.facts.trained_clubs = clubs;
+        });
     }
 }
 
@@ -261,6 +284,11 @@ pub fn read_players(
             id,
             value,
             made_by_game: p.made_by_game.map(|offset| buf[at(offset)] & MADE_BY_GAME != 0),
+            facts: PlayerFacts {
+                height: u16_at(p.height),
+                personality: std::array::from_fn(|i| buf[at(p.personality + i as u64)]),
+                ..PlayerFacts::default()
+            },
             address: object,
             shift,
         });
@@ -395,6 +423,7 @@ mod tests {
             asking_price: None,
             value: None,
             made_by_game: None,
+            facts: Default::default(),
             address,
             shift: 0,
         }

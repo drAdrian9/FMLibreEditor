@@ -715,9 +715,14 @@ impl PlayerSummary {
             "date_of_birth" => self.date_of_birth = FmDate::from_number(value),
             // The nation's name and UID follow from the app's list of nations (see `crate::nations`).
             "nation" => self.nation_address = value as u64,
+            "height" => self.facts.height = value as u16,
             "contract.transfer_listed" => self.transfer_listed = value != 0,
             "contract.loan_listed" => self.loan_listed = value != 0,
             _ => {
+                let trait_at = field.strip_prefix("personality.");
+                if let Some(i) = trait_at.and_then(|key| crate::details::PERSONALITY.iter().position(|&k| k == key)) {
+                    self.facts.personality[i] = value as u8;
+                }
                 let position = field.strip_prefix("position.").and_then(|key| POSITIONS.iter().position(|&k| k == key));
                 if let Some(i) = position {
                     self.position_ratings[i] = value as u8;
@@ -1886,6 +1891,7 @@ mod tests {
             asking_price: None,
             value: None,
             made_by_game: None,
+            facts: Default::default(),
             address: 0,
             shift: 0,
         };

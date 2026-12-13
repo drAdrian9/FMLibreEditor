@@ -21,15 +21,15 @@ use fmlibre_core::{
     Healed, Health, INTEREST_POOL, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER,
     MoneyChange, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex, NationalSide,
     NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid, People, PersonNames,
-    Picture, Planned, PlayerDetails, PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount,
-    PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, RECIPES, ROLES, Recipe,
-    RecipeError, RecipePlan, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable,
-    SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session,
-    SessionError, Severance, Skipped, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember,
-    SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder,
-    StaffPlan, StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget, Timeline, competition_prizes,
-    diagnostics_report, fill_secondary_nations, find_game, nations, secondary_nation_names, sort_players, sort_staff,
-    timeline_values,
+    Picture, Planned, PlayerDetails, PlayerFilter, PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary,
+    PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, RECIPES, ROLES,
+    Recipe, RecipeError, RecipePlan, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError,
+    RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex,
+    Season, Session, SessionError, Severance, Skipped, Sponsorship, SponsorshipReadError, SponsorshipUnavailable,
+    SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter,
+    StaffIndex, StaffOrder, StaffPlan, StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget, Timeline,
+    competition_prizes, diagnostics_report, fill_release_clauses, fill_secondary_nations, fill_trainings, find_game,
+    nations, secondary_nation_names, sort_players, sort_staff, timeline_values,
 };
 use fmlibre_core::{
     CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
@@ -79,6 +79,9 @@ struct Connection {
     players: PlayerIndex,
     /// Whether the players' secondary nationalities have been read into their summaries (see `read_secondaries`).
     secondaries_read: bool,
+    /// The same for their release clauses and for where they were trained (see `prepare_filter`).
+    clauses_read: bool,
+    trainings_read: bool,
     staff: StaffIndex,
     clubs: ClubIndex,
     /// The nations' men's and women's national teams, or why there are none to show on this build of the game.
@@ -971,6 +974,8 @@ impl Connection {
             session,
             players,
             secondaries_read: false,
+            clauses_read: false,
+            trainings_read: false,
             staff,
             clubs,
             nationals,
@@ -2007,6 +2012,27 @@ impl Connection {
         self.next_id - 1
     }
 
+    /// Reads what `filter` asks of the players beyond their rows, once each, and fills in the club the user manages and
+    /// its nation, which a player's standing is with.
+    fn prepare_filter(&mut self, filter: &mut PlayerFilter) {
+        if filter.asks_secondary_nation() {
+            self.read_secondaries();
+        }
+        if filter.asks_release_clause() && !self.clauses_read {
+            let session = &self.session;
+            fill_release_clauses(&mut self.players, |player| session.release_clause(player));
+            self.clauses_read = true;
+        }
+        if filter.asks_training() && !self.trainings_read {
+            let session = &self.session;
+            fill_trainings(&mut self.players, |player| session.trained(player));
+            self.trainings_read = true;
+        }
+        filter.standing_club = self.human_clubs.first().copied();
+        filter.standing_nation =
+            filter.standing_club.and_then(|uid| self.clubs.get(uid)).and_then(|club| club.nation_uid);
+    }
+
     /// Reads every player's secondary nationalities into his summary, once, for the filters that ask for them
     /// (`PlayerFilter::nation_secondary`); a player whose ties cannot be read keeps none, so no filter over him is
     /// widened. Ties changed since are taken by reading them again (`forget_secondaries`).
@@ -2038,10 +2064,8 @@ impl Connection {
     fn select(&mut self, entity: Entity, query: &str, filters: Filters) -> Vec<(Target, String)> {
         match entity {
             Entity::Player => {
-                let filter = filters.player_filter.unwrap_or_default();
-                if filter.player.asks_secondary_nation() {
-                    self.read_secondaries();
-                }
+                let mut filter = filters.player_filter.unwrap_or_default();
+                self.prepare_filter(&mut filter.player);
                 let hits = self.players.search(query).into_iter().filter(|p| filter.matches(p));
                 hits.map(|p| (p.target(), p.name.clone())).collect()
             }
@@ -2302,6 +2326,7 @@ impl Connection {
         if tie_changes_secondaries(tie) {
             self.forget_secondaries();
         }
+        self.trainings_read = false;
         let field = match tie {
             Tie::Nationality => "tie.nationality",
             Tie::TrainedInNation => "tie.trainedInNation",
@@ -2393,6 +2418,7 @@ impl Connection {
     /// Logs a change to a player's contract clauses just written, as a change of his field `clause` from one amount to
     /// the other (0 for none, or for a clause added or taken out), with the clause before and after.
     fn log_clause(&mut self, done: ClauseSet) -> LoggedChange {
+        self.clauses_read = false;
         let amount = |clause: &Option<Clause>| clause.as_ref().and_then(|c| c.amount).map_or(0, i64::from);
         let change = Change {
             entity: Entity::Player,
@@ -3077,6 +3103,7 @@ impl Connection {
             Some(Undo::Retirement(retirement)) => self.session.undo_retirement(&retirement)?,
             Some(Undo::Tie(tie)) => {
                 self.session.undo_relation(&tie)?;
+                self.trainings_read = false;
                 if tie
                     .before
                     .as_ref()
@@ -3086,7 +3113,10 @@ impl Connection {
                     self.forget_secondaries();
                 }
             }
-            Some(Undo::Clause(clause)) => self.session.undo_clause(&clause)?,
+            Some(Undo::Clause(clause)) => {
+                self.session.undo_clause(&clause)?;
+                self.clauses_read = false;
+            }
             Some(Undo::Staff(logged)) => {
                 // What the club paid goes back first; if he cannot go back, it is paid again.
                 self.session.refund_fee(&logged.paid)?;
@@ -4470,6 +4500,12 @@ async fn diagnostics(app: tauri::AppHandle) -> Result<String, Failure> {
     .await?
 }
 
+/// Every role of the tactics screen with the attributes it leans on, for the filter's role presets.
+#[tauri::command]
+fn player_roles() -> &'static [Role] {
+    ROLES
+}
+
 /// Players matching `query`, highest current ability first; at most `limit` rows.
 #[tauri::command]
 fn search_players(
@@ -4481,10 +4517,8 @@ fn search_players(
 ) -> Result<Page<fmlibre_core::PlayerSummary>, Failure> {
     let mut guard = state.0.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    let filter = filter.unwrap_or_default();
-    if filter.player.asks_secondary_nation() {
-        connection.read_secondaries();
-    }
+    let mut filter = filter.unwrap_or_default();
+    connection.prepare_filter(&mut filter.player);
     Ok(page(
         &connection.players,
         &query,
@@ -5060,10 +5094,8 @@ async fn export_players(
     format: ExportFormat,
 ) -> Result<ExportReport, Failure> {
     export_list(app, "players", format, move |connection, header, out| {
-        let filter = filter.unwrap_or_default();
-        if filter.player.asks_secondary_nation() {
-            connection.read_secondaries();
-        }
+        let mut filter = filter.unwrap_or_default();
+        connection.prepare_filter(&mut filter.player);
         let mut hits = connection.players.search(&query);
         hits.retain(|player| filter.matches(player));
         if let Some(order) = order {
@@ -8127,6 +8159,7 @@ pub fn run() {
             reload,
             diagnostics,
             search_players,
+            player_roles,
             search_staff,
             search_clubs,
             club_leagues,

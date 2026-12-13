@@ -1180,6 +1180,7 @@ mod tests {
             loan_listed: false,
             secondary_nations: Vec::new(),
             made_by_game: None,
+            facts: Default::default(),
             woman: Some(false),
             reputation: 0,
             wage: None,

@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { call } from "./api";
 import { describeError } from "./format";
+import { playerListText } from "./labels";
 import { isRecord, restored, useSnapshot } from "./restore";
 import { askToLeave } from "./useProfileEditing";
 
@@ -217,6 +218,20 @@ export function ListBrowser<Row extends { uid: number }>(props: ListBrowserProps
               placeholder={placeholder}
               spellCheck={false}
             />
+            {query !== "" && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label={playerListText.filters.panel.clearSearch}
+                title={playerListText.filters.panel.clearSearch}
+                onClick={() => {
+                  setQuery("");
+                  searchInput.current?.focus();
+                }}
+              >
+                ×
+              </button>
+            )}
           </label>
           <span className="count">{page ? summary(page.total, page.rows.length) : ""}</span>
           {toolbarActions?.({ query, total: settled ? page.total : null, shown: page?.rows.length ?? 0 })}

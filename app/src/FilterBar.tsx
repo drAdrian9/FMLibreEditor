@@ -135,12 +135,16 @@ interface FilterBarProps {
   actions?: ReactNode;
   /** A class of the bar's own, besides `filter-bar`, for a list whose inputs are laid out differently. */
   className?: string;
+  /** Under the head, open or not: the filters in effect, each with a button that takes it away. */
+  chips?: ReactNode;
+  /** Under the inputs, in sight while they scroll; `close` hides them. */
+  footer?: (close: () => void) => ReactNode;
   /** The inputs, shown while the bar is open. */
   children: ReactNode;
 }
 
 /** The head of the bar, with the inputs under it while it is open. */
-export function FilterBar({ active, onClear, actions, className, children }: FilterBarProps) {
+export function FilterBar({ active, onClear, actions, className, chips, footer, children }: FilterBarProps) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
 
@@ -177,7 +181,19 @@ export function FilterBar({ active, onClear, actions, className, children }: Fil
         {actions}
       </div>
 
-      {open && <div className="filter-fields">{children}</div>}
+      {chips}
+      {open && !footer && <div className="filter-fields">{children}</div>}
+      {open && footer && (
+        <div className="filter-panel">
+          <div className="filter-cards">{children}</div>
+          <div className="filter-foot">
+            {footer(() => {
+              setOpen(false);
+              toggle.current?.focus();
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

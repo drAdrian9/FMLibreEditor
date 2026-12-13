@@ -15,7 +15,7 @@ import type {
   SquadSort,
   Storefront,
 } from "../types";
-import type { ErrorTexts, Strings } from "./en";
+import { withEnglish, type ErrorTexts, type Strings } from "./en";
 import { fieldName } from "./fieldNames";
 import { reasonText } from "./reasons";
 import { placeNameTR, REASONS_TR } from "./reasons/tr";
@@ -426,7 +426,7 @@ const CLAUSE_NAMES_TR: Partial<Record<number, string>> = {
   63: "Oyunda gösterilmiyor (63)",
 };
 
-export const tr: Strings = {
+export const tr: Strings = withEnglish({
   attributes: {
     // Teknik
     corners: "Korner",
@@ -4153,4 +4153,4 @@ export const tr: Strings = {
   },
 
   errors,
-};
+});
