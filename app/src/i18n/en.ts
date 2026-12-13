@@ -1685,7 +1685,15 @@ export const en = {
     falls: (percent: number) => `Falls by ${format(percent)}% on relegation`,
     rises: (percent: number) => `Rises by ${format(percent)}% on promotion to the top division`,
     /** Under the deals. */
-    note: "Read only. These are the amounts the game keeps for each deal. Its Sponsorship screen lists the deals that have not ended.",
+    note: "A change counts from the next time the game pays: sponsors pay once, as the season starts, so most months show nothing. The game's Sponsorship screen lists the deals that have not ended, and shows a change from the next day.",
+    edit: "Edit",
+    save: "Save",
+    cancel: "Cancel",
+    end: "Ends",
+    kind: "Kind",
+    seasonTotal: (money: string) => `Active deals pay ${money} a season, booked once as the season starts.`,
+    toBalance: "Add the difference to the club's balance",
+    balanceNote: "These are the game's records of money that came and went. Without the box, only the report changes. An item of this month counts in this season too.",
     /** Where the app cannot show the deals: why. */
     unavailableBuild: "Nobody has checked yet where this version of the game keeps the sponsorship deals, so the editor shows none rather than read the wrong memory.",
     unavailableUnreadable: "The editor looked for the sponsorship deals where it expects them on this version of the game, but what it found does not read as the game's, so it shows none.",

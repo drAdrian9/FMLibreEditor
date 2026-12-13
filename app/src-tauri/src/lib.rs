@@ -15,20 +15,21 @@ use fmlibre_core::TransferShares;
 use fmlibre_core::{
     AdviceOptions, Arranged, ArrangedPlan, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change,
     ChangeRow, Check, Clause, ClauseSet, ClubAdvice, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary,
-    CoachChange, Coded, CohesionSet, CompetitionPrizes, CompetitionRules, DIRECTOR_OF_FOOTBALL, Earlier, EditError,
-    Entity, EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError, Fixtures, FmDate,
-    GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health,
-    INTEREST_POOL, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER, MoveError,
-    MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary,
-    NationalUnavailable, NewContract, NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned,
-    PlayerDetails, PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError,
-    PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, RECIPES, ROLES, Recipe, RecipeError, RecipePlan,
-    RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS,
-    SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError,
-    Severance, Skipped, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule,
-    StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan,
-    StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget, Timeline, competition_prizes, diagnostics_report,
-    fill_secondary_nations, find_game, nations, secondary_nation_names, sort_players, sort_staff, timeline_values,
+    CoachChange, Coded, CohesionSet, CompetitionPrizes, CompetitionRules, DIRECTOR_OF_FOOTBALL, DealAt, DealField,
+    Earlier, EditError, Entity, EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError,
+    Fixtures, FmDate, GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES,
+    Healed, Health, INTEREST_POOL, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER,
+    MoneyChange, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex, NationalSide,
+    NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid, People, PersonNames,
+    Picture, Planned, PlayerDetails, PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount,
+    PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, RECIPES, ROLES, Recipe,
+    RecipeError, RecipePlan, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable,
+    SCOUT_POSITIONS, SENIOR_KIND, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session,
+    SessionError, Severance, Skipped, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember,
+    SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder,
+    StaffPlan, StaffSummary, Subject, TacticsSet, Target, Tie, TieTarget, Timeline, competition_prizes,
+    diagnostics_report, fill_secondary_nations, find_game, nations, secondary_nation_names, sort_players, sort_staff,
+    timeline_values,
 };
 use fmlibre_core::{
     CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
@@ -2174,6 +2175,20 @@ impl Connection {
         self.push_log(LoggedChange { captaincy: Some(captaincy), undo: Some(Undo::Captain(done)), ..entry })
     }
 
+    /// Logs values of the club `club`'s sponsorship deals or finances just written, each as a change of its field, as one
+    /// batch when there are more than one.
+    fn log_money(&mut self, club: u32, name: &str, changes: Vec<(String, MoneyChange)>) -> Vec<LoggedChange> {
+        let batch = (changes.len() > 1).then(|| self.fresh_id());
+        changes
+            .into_iter()
+            .map(|(field, done)| {
+                let change = Change { entity: Entity::Club, uid: club, field, old: done.old, new: done.new };
+                let entry = self.entry(change, name.to_owned(), batch);
+                self.push_log(LoggedChange { undo: Some(Undo::Money(done)), ..entry })
+            })
+            .collect()
+    }
+
     /// Logs a national team's new head coach, as a change of the team's `manager` from one id of a member of staff to the
     /// other, named as a captaincy is.
     fn log_national_coach(&mut self, done: CoachChange, name: String) -> LoggedChange {
@@ -3087,6 +3102,7 @@ impl Connection {
                 });
             }
             Some(Undo::Captain(captaincy)) => self.session.undo_captain(&captaincy)?,
+            Some(Undo::Money(done)) => self.session.undo_money_change(&done)?,
             Some(Undo::NationalCoach(done)) => self.session.undo_national_coach(&done)?,
             Some(Undo::Prize(done)) => {
                 self.session.undo_prize_change(&done)?;
@@ -3517,6 +3533,8 @@ enum Undo {
     Tie(RelationSet),
     Clause(ClauseSet),
     Captain(CaptainSet),
+    /// A sponsorship deal's value, or an item of a club's income or expenditure: the writes, which the undo writes back.
+    Money(MoneyChange),
     /// A national team's new head coach: the writes that took the old one's place, which the undo writes back.
     NationalCoach(CoachChange),
     Staff(LoggedStaff),
@@ -4727,6 +4745,100 @@ fn club_sponsorships(state: State<'_, AppState>, club: u32) -> Result<ClubSponso
             Ok(ClubSponsorships { unavailable: Some(reason), deals: Vec::new() })
         }
         Err(SponsorshipReadError::Memory(err)) => Err(err.into()),
+    }
+}
+
+/// What to set of a sponsorship deal; what is left out stays. Pounds, and the end as a number like 20340612.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DealInput {
+    per_season: Option<i64>,
+    total: Option<i64>,
+    end: Option<i64>,
+    kind: Option<i64>,
+}
+
+/// Changes the sponsorship deal at `index` of the club `club`'s list, told by the kind and the total it was shown with,
+/// and logs each value changed, as one batch when there are more than one.
+#[tauri::command]
+fn set_sponsorship(
+    state: State<'_, AppState>,
+    club: u32,
+    index: usize,
+    kind: u8,
+    total: u32,
+    values: DealInput,
+) -> Result<Vec<LoggedChange>, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let summary = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
+    let name = summary.name.clone();
+    let fields: Vec<(DealField, i64)> = [
+        (DealField::PerSeason, values.per_season),
+        (DealField::Total, values.total),
+        (DealField::End, values.end),
+        (DealField::Kind, values.kind),
+    ]
+    .into_iter()
+    .filter_map(|(field, value)| Some((field, value?)))
+    .collect();
+    let changes = connection.session.plan_sponsorship(summary, DealAt { index, kind, total }, &fields)?;
+    connection.session.apply_money_changes(&changes.iter().map(|(_, change)| change).collect::<Vec<_>>())?;
+    let changes = changes.into_iter().map(|(field, change)| {
+        let key = match field {
+            DealField::PerSeason => "perSeason",
+            DealField::Total => "total",
+            DealField::End => "end",
+            DealField::Kind => "kind",
+        };
+        (format!("sponsorship.{key}"), change)
+    });
+    Ok(connection.log_money(club, &name, changes.collect()))
+}
+
+/// One item of a club's income or expenditure to set, in pounds.
+#[derive(Deserialize)]
+struct FinanceInput {
+    key: String,
+    value: i64,
+}
+
+/// Sets items of the club `club`'s income and expenditure over `period`, and with `balance` has its balance take the
+/// differences; logs each, as one batch when there are more than one. One refused leaves the ones before it written.
+#[tauri::command]
+fn set_finance_items(
+    state: State<'_, AppState>,
+    club: u32,
+    period: String,
+    items: Vec<FinanceInput>,
+    balance: bool,
+) -> Result<Vec<LoggedChange>, Failure> {
+    let mut guard = state.0.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let summary = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?.clone();
+    let mut done = Vec::new();
+    let mut refused = None;
+    for FinanceInput { key, value } in items {
+        // One after another: each works from the balance the one before it left.
+        let change = connection.session.plan_finance_item(&summary, &period, &key, value, balance).and_then(|change| {
+            if let Some(change) = &change {
+                connection.session.apply_money_changes(&[change])?;
+            }
+            Ok(change)
+        });
+        match change {
+            Ok(Some(change)) => done.push((format!("finances.{period}.{key}"), change)),
+            Ok(None) => {}
+            Err(err) => {
+                refused = Some(err);
+                break;
+            }
+        }
+    }
+    let logged = connection.log_money(club, &summary.name, done);
+    match refused {
+        Some(err) => Err(err.into()),
+        None => Ok(logged),
     }
 }
 
@@ -8020,6 +8132,8 @@ pub fn run() {
             club_leagues,
             league_prizes,
             club_sponsorships,
+            set_sponsorship,
+            set_finance_items,
             club_sale_shares,
             set_league_prizes,
             competition_substitutes,

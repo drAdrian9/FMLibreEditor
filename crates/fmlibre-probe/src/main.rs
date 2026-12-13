@@ -347,6 +347,25 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         hold: u64,
     },
+    /// Work out setting an item of a club's income or expenditure, with its balance, and say what it would write. Nothing
+    /// is written.
+    FinanceItem {
+        club: u32,
+        /// thisMonth, lastMonth, thisSeason or lastSeason.
+        period: String,
+        /// Such as sponsorship or season_tickets.
+        key: String,
+        /// Pounds.
+        value: i64,
+    },
+    /// Work out setting what a club's sponsorship deal pays per season, and say what it would write. Nothing is written.
+    Sponsor {
+        club: u32,
+        /// Its place in the list `sponsorships` shows, from 0.
+        index: usize,
+        /// Pounds.
+        per_season: i64,
+    },
     /// Work out a member of staff becoming the head coach of a national team's senior team, in the place of the one it
     /// has, and say whether the editor can. Nothing is written.
     NationalCoach {
@@ -1605,6 +1624,26 @@ fn run(cli: Cli) -> Result<()> {
             let terms = MoveTerms { wage, expires };
             let session = connect(process, ArraySource::ProfileFirst)?;
             move_player(&session, uid, club, terms, fee, release, restore.then_some(hold))
+        }
+        Command::FinanceItem { club, period, key, value } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            let clubs = ClubIndex::new(session.clubs()?);
+            let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+            let details = session.club_details(club)?.context("the club has changed")?;
+            println!("{:?}\n{:?}", details.finances, details.finance_periods);
+            println!("nothing written: {:x?}", session.plan_finance_item(club, &period, &key, value, true)?);
+            Ok(())
+        }
+        Command::Sponsor { club, index, per_season } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            let clubs = ClubIndex::new(session.clubs()?);
+            let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+            let deals = session.sponsorships(club).map_err(|_| anyhow::anyhow!("no deals"))?;
+            let deal = deals.get(index).context("no such deal")?;
+            let at = fmlibre_core::DealAt { index, kind: deal.kind, total: deal.total };
+            let fields = [(fmlibre_core::DealField::PerSeason, per_season)];
+            println!("{deal:?}\nnothing written: {:x?}", session.plan_sponsorship(club, at, &fields)?);
+            Ok(())
         }
         Command::NationalCoach { nation, id } => {
             let session = connect(process, ArraySource::ProfileFirst)?;

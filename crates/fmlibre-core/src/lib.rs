@@ -10,6 +10,7 @@ mod arranged;
 pub mod bridge_setup;
 mod calibrate;
 mod clauses;
+mod club_money;
 mod clubs;
 mod coded;
 mod cohesion;
@@ -80,6 +81,7 @@ pub use clauses::{
     ClausePlan, ClauseSet, MOST_CLAUSE_AMOUNT, MOST_CLAUSE_CONDITION, RELEASE_CLAUSE, RELEASE_CLAUSES,
     release_clause_expiry, release_clause_never_expires,
 };
+pub use club_money::{DealAt, DealField, MoneyChange};
 pub use clubs::{
     Attendance, ClubDetails, ClubIndex, ClubSummary, FIERCE_RIVALRY, FINANCE_ITEMS, FINANCE_PERIODS, FinanceItem,
     FinancePeriod, Finances, League, RIVAL, Rival, SHOWN_RIVALRY, SUPPORTER_MIX, SUPPORTER_TRAITS, finance_period,

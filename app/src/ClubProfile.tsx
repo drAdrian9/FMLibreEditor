@@ -5,6 +5,7 @@ import { converts, inCurrency } from "./currency";
 import { describeError, formatMoney, formatNumber } from "./format";
 import { InfoTip } from "./InfoTip";
 import { LeaguePrizesGroup } from "./LeaguePrizes";
+import { FinanceForm } from "./FinanceForm";
 import { SponsorshipsGroup } from "./Sponsorships";
 import {
   appText,
@@ -12,6 +13,7 @@ import {
   clubProfileText,
   fieldLabel,
   profileText,
+  sponsorshipsText,
   SUPPORTER_MIX_LABELS,
   SUPPORTER_TRAIT_LABELS,
   type SupporterMixKey,
@@ -208,7 +210,7 @@ function ClubBody({ details, version, panel }: { details: ClubDetails; version: 
       <div className="profile-stack">
         <Facilities facilities={details.facilities} />
         <FinancesGroup club={details.uid} finances={details.finances} version={version} />
-        <IncomeAndSpend periods={details.financePeriods} />
+        <IncomeAndSpend key={details.uid} club={details.uid} periods={details.financePeriods} />
         <SponsorshipsGroup club={details.uid} version={version} />
         {details.leagueUid !== null && <LeaguePrizesGroup club={details.uid} version={version} />}
       </div>
@@ -685,8 +687,10 @@ const sumOf = (items: FinanceItem[]) => items.reduce((total, item) => total + it
  * Income and Expenditure rows, in its order, with a total each. Items of nothing are left out; nothing shows for a club
  * without the full finances.
  */
-function IncomeAndSpend({ periods }: { periods: FinancePeriod[] }) {
+function IncomeAndSpend({ club, periods }: { club: number; periods: FinancePeriod[] }) {
+  const { editable, readOnlyNote } = useContext(EditorContext);
   const [picked, setPicked] = useState<FinancePeriodKey>("lastSeason");
+  const [editing, setEditing] = useState(false);
   if (periods.length === 0) {
     return null;
   }
@@ -699,6 +703,7 @@ function IncomeAndSpend({ periods }: { periods: FinancePeriod[] }) {
         className="edit-input finance-period"
         aria-label={text.periodsLabel}
         value={period.period}
+        disabled={editing}
         onChange={(event) => setPicked(event.target.value as FinancePeriodKey)}
       >
         {FINANCE_PERIODS.filter((key) => periods.some((entry) => entry.period === key)).map((key) => (
@@ -707,10 +712,25 @@ function IncomeAndSpend({ periods }: { periods: FinancePeriod[] }) {
           </option>
         ))}
       </select>
-      <div className="finance-sides">
-        <FinanceSide title={text.income} items={period.income} />
-        <FinanceSide title={text.expenditure} items={period.expenditure} />
-      </div>
+      {editing ? (
+        <FinanceForm club={club} period={period} onClose={() => setEditing(false)} />
+      ) : (
+        <>
+          <button
+            type="button"
+            className="money-edit"
+            disabled={!editable}
+            title={editable ? undefined : readOnlyNote}
+            onClick={() => setEditing(true)}
+          >
+            {sponsorshipsText.edit}
+          </button>
+          <div className="finance-sides">
+            <FinanceSide title={text.income} items={period.income} />
+            <FinanceSide title={text.expenditure} items={period.expenditure} />
+          </div>
+        </>
+      )}
     </section>
   );
 }

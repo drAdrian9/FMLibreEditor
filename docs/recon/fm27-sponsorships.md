@@ -1,7 +1,7 @@
 # A club's sponsorship deals
 
 Where FM27 keeps them and what each field is, as found in #114 and read by the editor (`crates/fmlibre-core/src/sponsorship.rs`).
-The app shows them, read only, in a club's finances. Writing to them is not done.
+The app shows them in a club's finances, where what a deal pays, its end and its kind can be changed (`club_money.rs`).
 
 ## Layout
 
@@ -49,6 +49,9 @@ Kinds 6 and 17 are in the entries of clubs and are not on the screen; 2 was seen
   both, and their amount per season is the total divided by the years (Beşiktaş's six, Manchester City's newer ones).
   The app shows a deal's amount per season only where it keeps one. Kind 18, which #114 did not name, was 32 of the 621
   deals of 90 clubs, mostly a single year that has ended.
+
+- On Steam 27.2.0 (Persija, 1 June 2032) the amounts per season of the club's 15 deals add up to 2,101,996 pounds, exactly
+  the Sponsorship row of its income this season: booked once, so every other month shows 0.
 
 ## Open
 

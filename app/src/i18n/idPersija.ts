@@ -60,6 +60,18 @@ export const PERSIJA_ID: DeepPartial<Strings> = {
     },
   },
   fields: { manager: "Pelatih kepala" },
+  sponsorships: {
+    note: "Perubahan berlaku mulai pembayaran berikutnya: sponsor membayar sekali di awal musim, jadi di laporan kebanyakan bulan nilainya 0. Layar Sponsorship di game menampilkan perubahannya mulai hari berikutnya.",
+    edit: "Ubah",
+    save: "Simpan",
+    cancel: "Batal",
+    end: "Berakhir",
+    kind: "Jenis",
+    seasonTotal: (money: string) => `Sponsor aktif membayar ${money} per musim, dibukukan sekali di awal musim.`,
+    toBalance: "Tambahkan selisihnya ke saldo klub",
+    balanceNote:
+      "Ini catatan game tentang uang yang masuk dan keluar. Tanpa centang ini, hanya laporannya yang berubah. Item bulan ini ikut terhitung di musim ini.",
+  },
   national: {
     coach: {
       button: "Ganti pelatih kepala",

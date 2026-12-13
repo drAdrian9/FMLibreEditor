@@ -317,6 +317,23 @@ export function fieldLabel(entity: EditEntity, key: string): string {
       const position = labelIn(POSITION_LABELS, name);
       return position === undefined ? key : editText.positionRating(position);
     }
+    case "sponsorship": {
+      // A value of a sponsorship deal: `sponsorship.perSeason`.
+      const names: Record<string, string> = {
+        perSeason: sponsorshipsText.perSeason,
+        total: sponsorshipsText.total,
+        end: sponsorshipsText.end,
+        kind: sponsorshipsText.kind,
+      };
+      return `${sponsorshipsText.title}: ${names[name] ?? name}`;
+    }
+    case "finances": {
+      // An item of a club's income or expenditure: `finances.thisMonth.sponsorship`.
+      const items: Record<string, string> = clubProfileText.financeItems;
+      const periods: Record<string, string> = clubProfileText.periods;
+      const item = key.split(".")[2];
+      return `${items[item] ?? item} (${periods[name] ?? name})`;
+    }
     case "prize": {
       // A final position's amount: `prize.place.3`; the amounts per match have labels of their own.
       const place = Number(key.split(".")[2]);

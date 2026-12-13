@@ -285,6 +285,14 @@ pub enum MoveError {
     },
     /// The member of staff is the human manager.
     You,
+    /// The sponsorship deal no longer reads as it was shown, or the editor cannot read the deals here.
+    DealChanged,
+    /// The day a sponsorship deal ends is no day after the one it starts.
+    DealEnd,
+    /// The game keeps no full finances for the club.
+    NoFinances {
+        uid: u32,
+    },
     /// The national team has no head coach, whose contract a new one would take over.
     NoNationalCoach,
     /// He works for a national team already.
@@ -477,6 +485,9 @@ impl fmt::Display for MoveError {
             MoveError::NotApplied { address } => write!(f, "wrote to {address:#x} but read back something else"),
             MoveError::You => f.write_str("this is you, the human manager"),
             MoveError::Unemployed => f.write_str("the member of staff has no club"),
+            MoveError::DealChanged => f.write_str("the sponsorship deal has changed in the game; look at the club again"),
+            MoveError::DealEnd => f.write_str("a sponsorship deal has to end after the day it starts"),
+            MoveError::NoFinances { uid } => write!(f, "the game keeps no full finances for the club with UID {uid}"),
             MoveError::NoNationalCoach => {
                 f.write_str("this national team has no head coach now, and the editor can only replace one")
             }
@@ -638,6 +649,9 @@ impl Coded for MoveError {
             MoveError::NotApplied { .. } => "move.notApplied",
             MoveError::You => "staff.you",
             MoveError::Unemployed => "staff.unemployed",
+            MoveError::DealChanged => "money.dealChanged",
+            MoveError::DealEnd => "money.dealEnd",
+            MoveError::NoFinances { .. } => "money.noFinances",
             MoveError::NoNationalCoach => "national.noCoach",
             MoveError::CoachesNation => "national.coaches",
             MoveError::StaffRole => "staff.role",

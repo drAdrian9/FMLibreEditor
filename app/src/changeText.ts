@@ -147,6 +147,13 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
   if (change.personName) {
     return sides(change.personName.from ?? profileText.none, change.personName.to ?? profileText.none);
   }
+  if (change.field === "sponsorship.end") {
+    const day = (value: number) => formatDate(dateFromNumber(value)) ?? profileText.none;
+    return sides(day(change.old), day(change.new));
+  }
+  if (/^(finances\.|sponsorship\.(perSeason|total)$)/.test(change.field)) {
+    return sides(formatMoney(change.old), formatMoney(change.new));
+  }
   if (change.prize) {
     // Logged in pounds, with the league it was set for, for every club in it.
     const league = leaguePrizesText.changedIn(change.prize.league, change.prize.settings);

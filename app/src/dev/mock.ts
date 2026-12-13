@@ -6116,6 +6116,9 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       const terms = (args?.terms ?? {}) as MoveTerms;
       return planMove(Number(args?.uid), Number(args?.club), terms, args?.fee as number, args?.release as number) as T;
     }
+    case "set_sponsorship":
+    case "set_finance_items":
+      return [] as T;
     case "national_coach":
       return { replaces: "Head Coach" } as T;
     case "plan_arranged_transfer": {

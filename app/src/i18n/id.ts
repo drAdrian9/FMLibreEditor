@@ -147,6 +147,9 @@ const errors: ErrorTexts = {
   "move.onLoan": () =>
     "Pemain sedang dipinjamkan: tarik dulu dari pinjaman, atau permanenkan pinjamannya, lewat bagian Pinjaman di profilnya.",
   "move.notOnLoan": () => "Pemain tidak sedang dipinjamkan.",
+  "money.dealChanged": () => "Kontrak sponsor ini sudah berubah di game. Buka lagi klubnya.",
+  "money.dealEnd": () => "Kontrak sponsor harus berakhir setelah tanggal mulainya.",
+  "money.noFinances": () => "Game tidak menyimpan keuangan lengkap untuk klub ini.",
   "national.noCoach": () => "Timnas ini sedang tidak punya pelatih kepala, dan editor baru bisa mengganti yang sudah ada.",
   "national.coaches": () => "Staf ini sudah bekerja untuk tim nasional.",
   "move.bTeam": () =>

@@ -1,4 +1,4 @@
-//! A club's sponsorship deals, as its Sponsorship screen lists them (#114). Read only.
+//! A club's sponsorship deals, as its Sponsorship screen lists them (#114). Changed by `club_money.rs`.
 //!
 //! A club points (`[sponsorship] club_list`) at a `(begin, end, capacity)` record whose list holds one pointer per
 //! deal, and each pointer leads to an entry of 24 bytes: the start and end dates, the total value and the amount per

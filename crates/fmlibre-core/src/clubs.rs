@@ -639,7 +639,7 @@ pub(crate) fn finances_look_real(bytes: &[u8], f: &ClubFinanceLayout) -> bool {
 }
 
 /// Where the finance record of the club at `club` is; `None` when it has none.
-fn finance_record(process: &Process, layout: &Layout, club: u64) -> Option<u64> {
+pub(crate) fn finance_record(process: &Process, layout: &Layout, club: u64) -> Option<u64> {
     let record = is_user_pointer(club).then(|| process.read_u64(club + layout.club.finance).ok()).flatten()?;
     is_user_pointer(record).then_some(record)
 }

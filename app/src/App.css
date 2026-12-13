@@ -9454,3 +9454,49 @@ kbd {
   border-color: var(--accent);
   background: var(--hover);
 }
+
+/* Editing a club's sponsorship deals and its income and expenditure: labels over inputs in the narrow column. */
+.money-edit {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.sponsor-deal h4 {
+  align-items: center;
+}
+
+.money-form {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.money-form label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.money-form .edit-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.money-row {
+  display: grid;
+  gap: 2px;
+}
+
+.money-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.money-balance {
+  display: block;
+  margin-top: 10px;
+}

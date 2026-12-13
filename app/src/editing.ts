@@ -671,3 +671,29 @@ export const renameStaff = (uid: number, kind: NameKind, name: string | null) =>
  */
 export const nationalCoach = (uid: number, kind: number, staff: number, check: boolean) =>
   call<{ replaces: string }>("national_coach", { uid, kind, staff, check });
+
+/** What to set of a sponsorship deal: pounds, the end as a number like 20340612, and the kind; what is left out stays. */
+export interface DealValues {
+  perSeason?: number;
+  total?: number;
+  end?: number;
+  kind?: number;
+}
+
+/**
+ * Changes the sponsorship deal at `index` of the club's list, told by the kind and total it was shown with. Each value
+ * is logged and undone like any change.
+ */
+export const setSponsorship = (club: number, index: number, kind: number, total: number, values: DealValues) =>
+  call<LoggedChange[]>("set_sponsorship", { club, index, kind, total, values });
+
+/**
+ * Sets items of the club's income and expenditure over `period`, in pounds; with `balance`, the club's balance takes the
+ * differences, as if the money had come or gone. Each is logged and undone like any change.
+ */
+export const setFinanceItems = (
+  club: number,
+  period: string,
+  items: { key: string; value: number }[],
+  balance: boolean,
+) => call<LoggedChange[]>("set_finance_items", { club, period, items, balance });
