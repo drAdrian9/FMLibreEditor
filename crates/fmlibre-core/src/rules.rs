@@ -79,6 +79,9 @@ const START_YEAR: u32 = key(b"styr");
 const END_YEAR: u32 = key(b"enyr");
 const INFO: u32 = key(b"info");
 const TEAMS_FROM: u32 = key(b"tfrd");
+/// Conditions a rule's record holds as a flag of its own (true), not in `info`: `teams_in_continental_comp`, which
+/// Indonesia's BRI Super League gives its largest squad size (Steam 27.2.0).
+const FLAGS: [u32; 1] = [key(b"ticc")];
 const COMPETITIONS: u32 = key(b"cmps");
 const COMPETITION: u32 = key(b"comp");
 const DATABASE_ID: u32 = key(b"DBID");
@@ -1189,7 +1192,8 @@ fn recorded_rules(records: &Records, set: u64) -> Vec<Recorded> {
                 None => {
                     let info = records.list(rule, INFO).map(|info| records.records_of(&info)).unwrap_or_default();
                     let first = info.first().and_then(|&info| records.number(info, KIND));
-                    (first.map_or(0, |key| key as u32), None)
+                    let flag = || FLAGS.into_iter().find(|&flag| records.number(rule, flag) == Some(1));
+                    (first.map(|key| key as u32).or_else(flag).unwrap_or(0), None)
                 }
             };
             Some(Recorded {

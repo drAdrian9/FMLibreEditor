@@ -645,7 +645,7 @@ function RuleRow(props: RuleRowProps) {
     const division = rule.conditionCompetition === null ? undefined : names.get(rule.conditionCompetition);
     tags.push({ key: "teams", label: division ? text.teamsFrom(division) : text.teamsFromUnknown });
   } else if (rule.condition !== null) {
-    tags.push({ key: "condition", label: text.condition(rule.condition), title: text.conditionTitle });
+    tags.push({ key: "condition", label: rule.condition === "ticc" ? text.continentalTeams : text.condition(rule.condition), title: rule.condition === "ticc" ? text.continentalTeamsTitle : text.conditionTitle });
   }
   if (source && (source.fromYear !== null || source.toYear !== null)) {
     tags.push({ key: "years", label: text.years(source.fromYear, source.toYear), title: text.yearsTitle });

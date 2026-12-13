@@ -1661,6 +1661,8 @@ export const tr: Strings = {
     gameKey: (key) => `Oyunun bu kurala verdiği ad: ${key}`,
     teamsFrom: (competition) => `${competition} takımları`,
     teamsFromUnknown: "Başka bir ligin takımları",
+    continentalTeams: "Kıta kupasındaki kulüpler",
+    continentalTeamsTitle: "Oyun bu kuralı kıta kupasında oynayan kulüplere uygular.",
     condition: (code) => `Koşullu (${code})`,
     conditionTitle: "Oyun bu kuralı kendi belirlediği bir koşulla uygular; editör bu koşulu henüz açıklamıyor.",
     years: (from, to) => {

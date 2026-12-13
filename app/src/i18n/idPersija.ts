@@ -72,6 +72,10 @@ export const PERSIJA_ID: DeepPartial<Strings> = {
     balanceNote:
       "Ini catatan game tentang uang yang masuk dan keluar. Tanpa centang ini, hanya laporannya yang berubah. Item bulan ini ikut terhitung di musim ini.",
   },
+  competitions: {
+    continentalTeams: "Klub di kompetisi benua",
+    continentalTeamsTitle: "Game menerapkan aturan ini untuk klub yang main di kompetisi benua.",
+  },
   national: {
     coach: {
       button: "Ganti pelatih kepala",

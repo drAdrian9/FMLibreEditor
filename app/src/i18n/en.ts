@@ -1830,6 +1830,9 @@ export const en = {
     /** The small tag under a rule that holds for some teams, or under a condition of the game's. */
     teamsFrom: (competition: string) => `Teams from ${competition}`,
     teamsFromUnknown: "Teams from another division",
+    /** The condition of a rule for the clubs in a continental competition only (the game's `teams_in_continental_comp`). */
+    continentalTeams: "Clubs in continental competition",
+    continentalTeamsTitle: "The game applies this rule to the clubs that play in a continental competition.",
     condition: (code: string) => `Conditional (${code})`,
     conditionTitle: "The game applies this rule under a condition of its own, which the editor does not explain yet.",
     /** The years the nation's rules give a rule, where they give any. */

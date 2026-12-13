@@ -82,6 +82,7 @@ container of a nation's women's teams has records of its own, at the same places
 | `valu` | the value |
 | `styr`, `enyr` | the years it is good for, either or both missing |
 | `info` | a list of conditions, each a record whose `type` is a key: `1yol` (players of last season may be a year older), `Tk24` (players of Turkic nations who joined in 2023/24 count as domestic) |
+| `ticc` | `teams_in_continental_comp`, a flag (bool) on the rule itself: it is for the clubs in a continental competition (the BRI Super League's largest squad size, 33); the list's rule has the key as its condition |
 | `tfrd` | in a cup's rules: the division whose teams the rule is for, a record holding its competition |
 
 The Süper Lig's (set 0), as the files give them:

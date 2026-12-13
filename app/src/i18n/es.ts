@@ -1682,6 +1682,8 @@ export const es: Strings = {
     gameKey: (key) => `Nombre de esta regla en el juego: ${key}`,
     teamsFrom: (competition) => `Equipos de ${competition}`,
     teamsFromUnknown: "Equipos de otra división",
+    continentalTeams: "Clubes en competición continental",
+    continentalTeamsTitle: "El juego aplica esta regla a los clubes que juegan una competición continental.",
     condition: (code) => `Condicional (${code})`,
     conditionTitle: "El juego aplica esta regla bajo una condición propia que el editor aún no explica.",
     years: (from, to) => {

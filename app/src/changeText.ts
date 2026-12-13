@@ -169,7 +169,7 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
     if (condition === "tfrd") {
       about.push(conditionCompetition ? competitionsText.teamsFrom(conditionCompetition) : competitionsText.teamsFromUnknown);
     } else if (condition !== null) {
-      about.push(competitionsText.condition(condition));
+      about.push(condition === "ticc" ? competitionsText.continentalTeams : competitionsText.condition(condition));
     }
     if (nation !== null) {
       about.push(nation);
