@@ -4,7 +4,14 @@
 import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue, youthStaffJob } from "../editing";
 import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
-import { scoutingOpportunities, scoutingOverview, scoutingSimilar, scoutingSuggest, youthIntakes } from "./mockScouting";
+import {
+  bestEleven,
+  scoutingOpportunities,
+  scoutingOverview,
+  scoutingSimilar,
+  scoutingSuggest,
+  youthIntakes,
+} from "./mockScouting";
 import type {
   PlayerSeason,
   SeasonLine,
@@ -43,8 +50,11 @@ import type {
   SquadPlayer,
   TeamAction,
   MatchDay,
+  NextMatch,
   TeamFreeze,
   TeamReport,
+  Template,
+  TemplatePlan,
   FreezeKind,
   ClubDetails,
   ClubFilter,
@@ -91,6 +101,11 @@ import type {
   PersonNames,
   Refrozen,
   ReloadInfo,
+  CareerCleared,
+  CareerInfo,
+  CareerOpened,
+  Kept,
+  KeptLists,
   StaffDetails,
   StaffFilter,
   StaffOrder,
@@ -101,7 +116,8 @@ import type {
   ExportReport,
   FieldEdit,
   FieldValues,
-  LoggedChange,
+  LoggedChange as ListedChange,
+  MarkInfo,
   BatchUndo,
   MassFilters,
   MassOperation,
@@ -121,7 +137,13 @@ import type {
   RoomMaker,
   StadiumName,
   SkippedField,
+  Line,
+  Phase,
+  RoleFit,
 } from "../types";
+
+/** A change as the mock keeps it: whether it can be written again is worked out when the log is listed (see `listed`). */
+type LoggedChange = Omit<ListedChange, "redoable">;
 
 const GAME_DATE: FmDate = { year: 2026, month: 7, day: 18 };
 
@@ -366,6 +388,76 @@ const GK_ONLY = new Set([
 const PERSONALITY = [
   "adaptability", "ambition", "loyalty", "pressure", "professionalism", "sportsmanship", "temperament", "controversy",
 ];
+
+/**
+ * A handful of roles for `role_fit`, two a phase for each line, with the attributes the core gives them: key, phase,
+ * line, key attributes, others.
+ */
+const FIT_ROLES: [string, Phase, Line, string[], string[]][] = [
+  ["gk", "inPossession", "goalkeeper", ["handling", "reflexes", "positioning", "one_on_ones"], ["communication", "passing"]],
+  ["bgk", "inPossession", "goalkeeper", ["passing", "kicking", "first_touch", "composure"], ["vision", "decisions"]],
+  ["cb", "inPossession", "centreBack", ["marking", "tackling", "heading", "positioning"], ["concentration", "pace"]],
+  ["bcb", "inPossession", "centreBack", ["passing", "composure", "marking", "tackling"], ["vision", "technique"]],
+  ["fb", "inPossession", "fullBack", ["tackling", "marking", "positioning", "crossing"], ["pace", "stamina"]],
+  ["ifb", "inPossession", "fullBack", ["passing", "tackling", "positioning", "decisions"], ["composure", "teamwork"]],
+  ["wb", "inPossession", "wingBack", ["crossing", "stamina", "work_rate", "pace"], ["dribbling", "tackling"]],
+  ["dm", "inPossession", "defensiveMidfield", ["tackling", "positioning", "anticipation", "passing"], ["teamwork", "stamina"]],
+  ["ap", "inPossession", "centralMidfield", ["passing", "vision", "first_touch", "technique"], ["decisions", "composure"]],
+  ["chm", "inPossession", "centralMidfield", ["passing", "decisions", "teamwork", "work_rate"], ["stamina", "tackling"]],
+  ["am", "inPossession", "attackingMidfield", ["passing", "vision", "technique", "off_the_ball"], ["long_shots", "flair"]],
+  ["w", "inPossession", "wide", ["crossing", "dribbling", "pace", "acceleration"], ["technique", "stamina"]],
+  ["if", "inPossession", "wide", ["dribbling", "finishing", "acceleration", "off_the_ball"], ["first_touch", "composure"]],
+  ["p", "inPossession", "striker", ["finishing", "off_the_ball", "composure", "anticipation"], ["acceleration", "first_touch"]],
+  ["dlf", "inPossession", "striker", ["first_touch", "passing", "strength", "decisions"], ["vision", "teamwork"]],
+  ["sk", "outOfPossession", "goalkeeper", ["rushing_out", "one_on_ones", "reflexes", "command_of_area"], ["acceleration"]],
+  ["cb", "outOfPossession", "centreBack", ["marking", "tackling", "positioning", "heading"], ["strength", "bravery"]],
+  ["scb", "outOfPossession", "centreBack", ["tackling", "aggression", "bravery", "jumping_reach"], ["strength"]],
+  ["fb", "outOfPossession", "fullBack", ["tackling", "marking", "positioning", "concentration"], ["pace", "teamwork"]],
+  ["pfb", "outOfPossession", "fullBack", ["tackling", "work_rate", "acceleration", "aggression"], ["stamina"]],
+  ["wb", "outOfPossession", "wingBack", ["tackling", "stamina", "work_rate", "pace"], ["positioning"]],
+  ["dm", "outOfPossession", "defensiveMidfield", ["tackling", "positioning", "concentration", "anticipation"], ["strength"]],
+  ["cm", "outOfPossession", "centralMidfield", ["tackling", "work_rate", "teamwork", "positioning"], ["stamina"]],
+  ["pcm", "outOfPossession", "centralMidfield", ["work_rate", "stamina", "aggression", "acceleration"], ["teamwork"]],
+  ["oam", "outOfPossession", "attackingMidfield", ["work_rate", "teamwork", "anticipation", "decisions"], ["stamina"]],
+  ["w", "outOfPossession", "wide", ["work_rate", "stamina", "teamwork", "tackling"], ["pace"]],
+  ["tw", "outOfPossession", "wide", ["work_rate", "tackling", "marking", "positioning"], ["stamina"]],
+  ["cfd", "outOfPossession", "striker", ["work_rate", "aggression", "stamina", "acceleration"], ["teamwork"]],
+  ["tcf", "outOfPossession", "striker", ["anticipation", "off_the_ball", "teamwork", "decisions"], ["stamina"]],
+];
+
+/** The positions of a line, on either side, as the core has them. */
+const FIT_POSITIONS: Record<Line, string[]> = {
+  goalkeeper: ["gk"],
+  centreBack: ["dc"],
+  fullBack: ["dr", "dl", "wbr", "wbl"],
+  wingBack: ["wbr", "wbl", "dr", "dl"],
+  defensiveMidfield: ["dm", "mc"],
+  centralMidfield: ["mc", "dm"],
+  attackingMidfield: ["amc", "mc"],
+  wide: ["amr", "aml", "mr", "ml"],
+  striker: ["st"],
+};
+
+/** What `role_fit` gives for a fixture player's profile, worked out as the core does. */
+function roleFit(player: PlayerDetails): RoleFit[] {
+  const ratings = player.positionRatings;
+  const bestAt = (line: Line) => Math.max(0, ...FIT_POSITIONS[line].map((key) => ratings[key] ?? 0));
+  const keeper = (ratings.gk ?? 0) >= 10 && Object.values(ratings).every((rating) => rating <= (ratings.gk ?? 0));
+  const factor = (rating: number) =>
+    rating >= 18 ? 1 : rating >= 15 ? 0.97 : rating >= 13 ? 0.88 : rating >= 10 ? 0.75 : 0;
+  const tenth = (value: number) => Math.round(value * 10) / 10;
+  return FIT_ROLES.filter(([, , line]) => (line === "goalkeeper") === keeper && bestAt(line) >= 10).map(
+    ([key, phase, line, keys, others]) => {
+      const attributes = [
+        ...keys.map((attribute) => ({ key: attribute, value: player.attributes[attribute]?.value ?? 1, weight: 3 })),
+        ...others.map((attribute) => ({ key: attribute, value: player.attributes[attribute]?.value ?? 1, weight: 1 })),
+      ];
+      const total = attributes.reduce((sum, { weight }) => sum + weight, 0);
+      const rating = attributes.reduce((sum, { value, weight }) => sum + value * weight, 0) / total;
+      return { key, phase, line, rating: tenth(rating), fit: tenth(rating * factor(bestAt(line))), attributes };
+    },
+  );
+}
 
 /** The teammate a made-up reason to be unhappy is about: the first other player of his club, so groups form. */
 function teammateOf(player: PlayerSummary): { uid: number; name: string } | null {
@@ -1234,6 +1326,11 @@ staff.push(
   },
 );
 
+/** The clubs the fixture's human managers run: the player list leaves their players out by default, as the real one. */
+const humanClubs = new Set(
+  staff.flatMap((member) => (member.isHuman && member.clubUid !== null ? [member.clubUid] : [])),
+);
+
 /** Made-up but self-consistent profile for a fixture member of staff. */
 function staffDetails(member: StaffSummary): StaffDetails {
   const next = random(member.uid);
@@ -1687,6 +1784,178 @@ const changes: LoggedChange[] = (() => {
   return entries.map((entry, index): LoggedChange => ({ ...entry, id: index + 1 }));
 })();
 
+/**
+ * Whether `change` is of a plain field: a value written back as it was, with nothing the game's memory had to hold (a
+ * move, a tie, a clause, a name and the like).
+ */
+const isPlainChange = (change: LoggedChange): boolean =>
+  change.batch === null &&
+  !change.moved &&
+  !change.tie &&
+  !change.clause &&
+  !change.stadium &&
+  !change.personName &&
+  !change.objects &&
+  !change.captaincy &&
+  !change.prize &&
+  !change.rule &&
+  !change.substitutes &&
+  !change.recall &&
+  !["injuries", "bans", "retirement", "cohesion", "tactics"].includes(change.field);
+
+/** `change` as `change_log` lists it: an undone change of a plain field can be written again. */
+const listed = (change: LoggedChange): ListedChange => ({
+  ...change,
+  redoable: change.undoneAt !== null && isPlainChange(change) && !redone.has(change.id),
+});
+
+/** The undone changes whose value was written again: they are not written again twice. */
+const redone = new Set<number>();
+
+/** The marks put in the history, oldest first: one between the earlier changes, so that the row can be seen. */
+let nextMarkId = 2;
+const marks: { id: number; at: number; name: string }[] = [
+  { id: 1, at: Date.now() - 3.5 * 86_400_000, name: "Before the derby" },
+];
+
+/** The templates the user made, oldest first: one of a player's three attributes to begin with. */
+const templateList: Template[] = [
+  {
+    name: "Winger",
+    entity: "player",
+    values: [
+      { field: "attribute.crossing", value: 80 },
+      { field: "attribute.dribbling", value: 85 },
+      { field: "attribute.pace", value: 80 },
+    ],
+  },
+];
+
+/** The most templates there may be, as the real command keeps. */
+const TEMPLATE_LIMIT = 50;
+
+/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, which it replaces. */
+function saveTemplate(name: string, ids: readonly number[]): Template[] {
+  const trimmed = name.trim().slice(0, 50);
+  if (trimmed === "") {
+    throw failure("template.name", "A template needs a name.");
+  }
+  // A change of a mass edit holds a value as one made on its own does.
+  const picked = changes.filter(
+    (c) => ids.includes(c.id) && isPlainChange({ ...c, batch: null }) && c.entity !== "competition",
+  );
+  if (picked.length === 0) {
+    throw failure("template.empty", "None of the changes is a value of a field.");
+  }
+  const entity = picked[0].entity;
+  if (picked.some((c) => c.entity !== entity) || !["player", "staff", "club"].includes(entity)) {
+    throw failure("template.mixed", "The changes are not all values of fields of one kind of thing.");
+  }
+  const at = templateList.findIndex((t) => t.name === trimmed);
+  if (at < 0 && templateList.length >= TEMPLATE_LIMIT) {
+    throw failure("template.full", `There are ${TEMPLATE_LIMIT} templates already.`, { limit: TEMPLATE_LIMIT });
+  }
+  const values = new Map<string, number>();
+  for (const change of picked) {
+    values.set(change.field, change.new);
+  }
+  const template: Template = { name: trimmed, entity, values: [...values].map(([field, value]) => ({ field, value })) };
+  if (at < 0) {
+    templateList.push(template);
+  } else {
+    templateList[at] = template;
+  }
+  return [...templateList];
+}
+
+function findTemplate(name: string): Template {
+  const template = templateList.find((t) => t.name === name);
+  if (!template) {
+    throw failure("app.notFound", `No template ${name}`, { name });
+  }
+  return template;
+}
+
+/** `plan_template`: what each value of the template is now for `uid`, and what it would get; nothing is written. */
+function planTemplate(name: string, uid: number): TemplatePlan {
+  const template = findTemplate(name);
+  const now = currentValues(template.entity, uid);
+  const table = fieldTable(template.entity);
+  return {
+    name,
+    rows: template.values.map(({ field, value }) => {
+      const old: number | undefined = now[field];
+      const known = table.find((f) => f.key === field);
+      if (!known) {
+        return { field, old: null, new: value, error: failure("edit.unknownField", `No field ${field}`, { field }) };
+      }
+      if (old === undefined) {
+        return { field, old: null, new: value, error: failure("edit.noRecord", `No record for ${field}`, { field }) };
+      }
+      return { field, old, new: value };
+    }),
+  };
+}
+
+/** `apply_template`: the values the plan would write, each as a change of its own. */
+function applyTemplate(name: string, uid: number): ApplyReport {
+  const template = findTemplate(name);
+  const edits = planTemplate(name, uid)
+    .rows.filter((row) => !row.error && row.old !== row.new)
+    .map((row) => ({ field: row.field, value: row.new }));
+  return applyEdits(template.entity, uid, edits);
+}
+
+/** The marks as `change_marks` lists them, newest first, with how many changes since each can still be undone. */
+const listedMarks = (): MarkInfo[] =>
+  [...marks].reverse().map((mark) => ({
+    ...mark,
+    changes: changes.filter((c) => c.at > mark.at && c.undoneAt === null && c.undoable).length,
+  }));
+
+/** Undoes the changes `ids` that are not undone, newest first, as `undo_changes` does. */
+function undoChangeIds(ids: readonly number[]): BatchUndo {
+  const report: BatchUndo = { undone: 0, failed: [] };
+  const wanted = new Set(ids);
+  for (const entry of [...changes].reverse()) {
+    if (!wanted.has(entry.id) || entry.undoneAt !== null) {
+      continue;
+    }
+    try {
+      undoChange(entry.id);
+      report.undone++;
+    } catch (e) {
+      report.failed.push({ id: entry.id, error: e as Failure });
+    }
+  }
+  return report;
+}
+
+/** Writes the value of the undone change `id` again, as a new change on top of the log. */
+function redoChange(id: number): ListedChange {
+  const entry = changes.find((c) => c.id === id);
+  if (!entry) {
+    throw failure("app.noChange", `No change ${id}`, { id });
+  }
+  if (entry.undoneAt === null || !isPlainChange(entry) || redone.has(id)) {
+    throw failure("app.notRedoable", "This change cannot be written again.");
+  }
+  writeValue(entry.entity, entry.uid, entry.field, entry.new);
+  const { note: _note, inGame: _inGame, ...rest } = entry;
+  const logged: LoggedChange = {
+    ...rest,
+    id: changes.length + 1,
+    at: Date.now(),
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+  };
+  changes.push(logged);
+  redone.add(id);
+  return listed(logged);
+}
+
 /** A generated profile with the values written through the editor on top. */
 function withWritten<D extends PlayerDetails | StaffDetails>(entity: Entity, d: D): D {
   for (const [key, value] of Object.entries(written.get(`${entity}:${d.uid}`) ?? {})) {
@@ -2077,7 +2346,7 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       batch: null,
     };
     changes.push(logged);
-    report.applied.push({ ...logged });
+    report.applied.push(listed(logged));
   }
   return report;
 }
@@ -3408,9 +3677,14 @@ function freezeTeam(clubUid: number, index: number, kind: FreezeKind, frozen: bo
       { field: "attribute.corners", check: "attributes" },
     );
   }
+  return freezePlayers(team.players, kind, frozen);
+}
+
+/** What `kind` names frozen, or unfrozen, for every one of `players`: what `freeze_team` and its national one share. */
+function freezePlayers(players: readonly SquadPlayer[], kind: FreezeKind, frozen: boolean): TeamFreeze {
   const held = kind === "attributes" ? frozenAttributes : kind === "fitness" ? frozenFitness : frozenPositions;
   let changed = 0;
-  for (const player of team.players) {
+  for (const player of players) {
     if (held.has(player.uid) !== frozen) {
       if (frozen) {
         held.add(player.uid);
@@ -3446,6 +3720,31 @@ function matchDay(clubUid: number, index: number): MatchDay {
     return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
   };
   return { today: days.includes(daysOn), next: next === undefined ? null : dayAfter(next) };
+}
+
+/** How many days after the fixture's date the first team's next match is played: away at FC Lindenau. */
+const NEXT_MATCH_DAYS = 9;
+
+/**
+ * `next_match`: the first team of the fixture club plays FC Lindenau away nine days after the fixture's date (another
+ * club when it is FC Lindenau itself); its other teams have no match. Refused without the game's date, as `match_day`.
+ */
+function nextMatch(clubUid: number, index: number): NextMatch | null {
+  fixtureTeam(clubUid, index);
+  if (gameDate === null || failedChecks) {
+    throw failure("boost.noDate", "the editor cannot read the game's date, so it cannot tell the day is over");
+  }
+  const other =
+    clubs.find((c) => c.name === "FC Lindenau" && c.uid !== clubUid) ?? clubs.find((c) => c.uid !== clubUid);
+  if (index !== 0 || NEXT_MATCH_DAYS < daysOn || !other) {
+    return null;
+  }
+  const date = new Date(Date.UTC(gameDate.year, gameDate.month - 1, gameDate.day + NEXT_MATCH_DAYS));
+  return {
+    day: { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() },
+    home: false,
+    opponent: { uid: other.uid, name: other.name, club: true },
+  };
 }
 
 /**
@@ -3583,12 +3882,51 @@ function teamAction(clubUid: number, index: number, action: TeamAction): TeamRep
   return report;
 }
 
-/** `national_team_action`: Heal all, Inspire all or Refresh all for the players the senior team lists. */
-function nationalTeamAction(uid: number, action: TeamAction): MassReport {
-  if (action !== "heal" && action !== "inspire" && action !== "refresh") {
-    throw failure("national.action", "A national team has Heal all, Inspire all and Refresh all only.");
+/** Team at its best for a national team, as the app's `NATIONAL_AT_ITS_BEST`: cohesion and tactics are a club's. */
+const NATIONAL_AT_ITS_BEST: readonly TeamAction[] = ["heal", "inspire", "refresh"];
+
+/** The kind of national team a command asks for, or null for none: its senior team. */
+const optionalKind = (kind: unknown) => (kind === undefined || kind === null ? null : Number(kind));
+
+/** The actions `national_team_action` takes; it refuses the others. */
+const NATIONAL_ACTIONS: readonly TeamAction[] = [
+  "heal",
+  "liftBans",
+  "inspire",
+  "refresh",
+  "maxAttributes",
+  "atItsBest",
+];
+
+/**
+ * `national_team_action`: the action for the players the team of kind `kind` (the senior team for none) lists; Team at
+ * its best is Heal all, Inspire all and Refresh all under one batch, a step that cannot run left out and named.
+ */
+function nationalTeamAction(uid: number, action: TeamAction, kind: number | null): TeamReport {
+  if (!NATIONAL_ACTIONS.includes(action)) {
+    throw failure("national.action", "A national team has no such action.");
   }
-  return actOnPlayers(nationalProfile(uid, 0).squad.players, action);
+  const players = nationalProfile(uid, kind ?? 0).squad.players;
+  if (action !== "atItsBest") {
+    return { ...actOnPlayers(players, action), skipped: [] };
+  }
+  const batch = nextMassId++;
+  const report: TeamReport = { batch, applied: 0, failed: [], skipped: [] };
+  for (const step of NATIONAL_AT_ITS_BEST) {
+    if (step === "heal" && !players.some((player) => player.injuries > 0)) {
+      report.skipped.push({ action: step, reason: failure("team.nobodyInjured", "nobody in the team is injured") });
+      continue;
+    }
+    const done = actOnPlayers(players, step, batch);
+    report.applied += done.applied;
+    report.failed.push(...done.failed);
+  }
+  return report;
+}
+
+/** `freeze_national_team`: what `freeze` names frozen, or unfrozen, for every player the team of kind `kind` lists. */
+function freezeNationalTeam(uid: number, kind: number | null, freeze: FreezeKind, frozen: boolean): TeamFreeze {
+  return freezePlayers(nationalProfile(uid, kind ?? 0).squad.players, freeze, frozen);
 }
 
 /** `batch_traits_team`: adds or removes preferred moves for players in a fixture team. */
@@ -3881,12 +4219,23 @@ function operate(field: EditField, operation: MassOperationKind, old: number): n
   }
 }
 
-/** `plan_mass_edit`, with the real command's checks and messages. */
-function planMass(entity: Entity, query: string, filters: MassFilters, operations: MassOperation[]): MassPreview {
+/**
+ * `plan_mass_edit`, with the real command's checks and messages; with `uids`, only for those of them the search and the
+ * filter still select.
+ */
+function planMass(
+  entity: Entity,
+  query: string,
+  filters: MassFilters,
+  operations: MassOperation[],
+  uids?: number[],
+): MassPreview {
   if (operations.length === 0) {
     throw failure("mass.noOperations", "Choose at least one field to change.");
   }
-  const targets = selectTargets(entity, query, filters);
+  const selected = selectTargets(entity, query, filters);
+  const only = uids === undefined ? null : new Set(uids);
+  const targets = only === null ? selected : selected.filter((target) => only.has(target.uid));
   if (targets.length > MASS_LIMIT) {
     const message = `${targets.length} match. Narrow the search or the filters to ${MASS_LIMIT} or fewer for a mass edit.`;
     throw failure("mass.tooMany", message, { count: targets.length, limit: MASS_LIMIT });
@@ -4398,10 +4747,10 @@ function nationalProfile(uid: number, kind: number | null): NationalProfile {
       concernedTeammates: 0,
       injuries: d.injuries.length,
       bans: d.bans.length,
-      attributesFrozen: false,
-      fitnessFrozen: false,
-      positionsFrozen: false,
-      boosted: false,
+      attributesFrozen: frozenAttributes.has(row.uid),
+      fitnessFrozen: frozenFitness.has(row.uid),
+      positionsFrozen: frozenPositions.has(row.uid),
+      boosted: boostedPlayers.has(row.uid),
       developmentSpeed: developmentSpeeds.get(row.uid) ?? null,
     };
   });
@@ -4592,7 +4941,7 @@ function setLeaguePrizes(uid: number, index: number, amounts: PrizeInput[]): Lea
   const club = clubs.find((c) => c.uid === uid)!;
   const league = mockLeague(club)!;
   const stage = league.stages[index];
-  const logged: LoggedChange[] = [];
+  const logged: ListedChange[] = [];
   const batch = amounts.length > 1 ? 900 + changes.length : null;
   for (const amount of amounts) {
     const field = amount.kind === "place" ? `prize.place.${amount.place}` : `prize.${amount.kind}`;
@@ -4619,7 +4968,7 @@ function setLeaguePrizes(uid: number, index: number, amounts: PrizeInput[]): Lea
     };
     changes.push(change);
     prizeUndo.set(change.id, stage);
-    logged.push({ ...change });
+    logged.push(listed(change));
   }
   return { changes: logged, league: structuredClone(league) };
 }
@@ -4830,7 +5179,7 @@ function setCompetitionRules(uid: number, inputs: RuleInput[]): CompetitionRules
     throw failure("rule.notRead", "The competition's squad rules have not been read: read them again.");
   }
   const sharing = ruledCompetitions.filter((c) => c.uid === uid || competition.sharedWith.includes(c.uid));
-  const logged: LoggedChange[] = [];
+  const logged: ListedChange[] = [];
   const batch = inputs.length > 1 ? 900 + changes.length : null;
   for (const input of inputs) {
     const listOf = (c: CompetitionRules) => (input.season === "current" ? c.current : c.next);
@@ -4888,7 +5237,7 @@ function setCompetitionRules(uid: number, inputs: RuleInput[]): CompetitionRules
         holdRule(competition, input.season, rule, input.from, input.value);
       }
     });
-    logged.push({ ...change });
+    logged.push(listed(change));
   }
   return { changes: logged, competitions: structuredClone(ruledCompetitions), held: structuredClone(heldRules) };
 }
@@ -5012,23 +5361,46 @@ function holds(bound: AttributeBound, value: number | undefined): boolean {
 
 /** The player filter of the real command: fields that are not set match everyone. */
 function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
-  // The listings and the attributes are in the profile, made only when a filter asks for them.
+  // The listings, the attributes and the values a filter asks for are in the profile, made only when one asks for them.
   const needsDetails =
     f.transferListed ||
     f.loanListed ||
     (f.attributes?.length ?? 0) > 0 ||
-    [f.minWage, f.maxWage, f.minAskingPrice, f.maxAskingPrice, f.minValue, f.maxValue].some(
-      (bound) => bound !== undefined,
-    );
+    f.minHeight !== undefined ||
+    f.maxHeight !== undefined ||
+    f.minWage !== undefined ||
+    f.maxWage !== undefined ||
+    f.minAskingPrice !== undefined ||
+    f.maxAskingPrice !== undefined ||
+    f.minValue !== undefined ||
+    f.maxValue !== undefined ||
+    f.injured !== undefined ||
+    f.banned !== undefined ||
+    (f.traits?.length ?? 0) > 0 ||
+    f.strongFoot !== undefined ||
+    f.homegrownNation !== undefined ||
+    f.homegrownClub !== undefined;
   const d = needsDetails ? details(p) : null;
+  const height = d?.heightCm;
+  const wage = d?.contract?.wage ?? null;
+  const trained = (kind: TieKind) => (d?.ties ?? []).filter((tie) => tie.tie === kind);
+  const leftFoot = d?.attributes.left_foot?.value ?? 0;
+  const rightFoot = d?.attributes.right_foot?.value ?? 0;
   return (
+    (f.uids === undefined || f.uids.includes(p.uid)) &&
     (f.position === undefined || p.positions.includes(f.position)) &&
     (f.minAge === undefined || (p.age !== null && p.age >= f.minAge)) &&
     (f.maxAge === undefined || (p.age !== null && p.age <= f.maxAge)) &&
     (f.minCurrentAbility === undefined || p.currentAbility >= f.minCurrentAbility) &&
+    (f.maxCurrentAbility === undefined || p.currentAbility <= f.maxCurrentAbility) &&
     (f.minPotentialAbility === undefined || p.potentialAbility >= f.minPotentialAbility) &&
+    (f.maxPotentialAbility === undefined || p.potentialAbility <= f.maxPotentialAbility) &&
     (f.minValue === undefined || (p.value !== null && p.value >= f.minValue)) &&
     (f.maxValue === undefined || (p.value !== null && p.value <= f.maxValue)) &&
+    (f.minHeight === undefined || (height !== undefined && height >= f.minHeight)) &&
+    (f.maxHeight === undefined || (height !== undefined && height <= f.maxHeight)) &&
+    (f.minWage === undefined || (wage !== null && wage >= f.minWage)) &&
+    (f.maxWage === undefined || (wage !== null && wage <= f.maxWage)) &&
     ((f.nation ?? "").split(", ").some((nation) => contains(p.nation, nation)) ||
       (f.nationSecondary === true &&
         details(p).ties.some((tie) => tie.tie === "nationality" && contains(tie.name, f.nation)))) &&
@@ -5039,15 +5411,31 @@ function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
     !(f.excludeNation?.trim() && p.nation !== null && contains(p.nation, f.excludeNation)) &&
     contains(p.club, f.club) &&
     (f.clubUid === undefined || p.clubUid === f.clubUid) &&
+    (f.excludeOwnClub !== true || p.clubUid === null || !humanClubs.has(p.clubUid)) &&
     (!f.freeAgents || p.club === null) &&
     (f.contractExpiresBy === undefined ||
       (p.contractExpires !== null && dayNumber(p.contractExpires) <= dayNumber(f.contractExpiresBy))) &&
     (!f.transferListed || d?.contract?.transferListed === true) &&
     (!f.loanListed || d?.contract?.loanListed === true) &&
+    (f.homegrownNation === undefined || trained("trainedInNation").some((tie) => contains(tie.name, f.homegrownNation))) &&
+    (f.homegrownClub === undefined || trained("trainedAtClub").some((tie) => contains(tie.name, f.homegrownClub))) &&
+    (f.strongFoot === undefined ||
+      (f.strongFoot === "left" ? leftFoot > rightFoot : f.strongFoot === "right" && rightFoot > leftFoot)) &&
+    (f.injured === undefined || ((d?.injuries.length ?? 0) > 0) === f.injured) &&
+    (f.banned === undefined || ((d?.bans.length ?? 0) > 0) === f.banned) &&
+    (f.traits === undefined || f.traits.length === 0 || f.traits.some((bit) => (d?.traits ?? []).includes(bit))) &&
     (f.women === undefined || isWoman(p.uid) === f.women) &&
     (f.madeByGame === undefined || madeByGame(p.uid) === f.madeByGame) &&
     (f.attributes ?? []).every((bound) => holds(bound, d?.attributes[bound.key]?.value))
   );
+}
+
+/**
+ * The rows of a search's page from `offset` on, as the real commands answer: at most `limit` of them, and at most 500
+ * when an offset is asked for.
+ */
+function pageOf<Row>(hits: Row[], offset: number, limit: number, args: Record<string, unknown> | undefined): Row[] {
+  return hits.slice(offset, offset + (args?.offset === undefined ? limit : Math.min(limit, 500)));
 }
 
 /** The search's own order, as the real index has it: best current ability first, then by name without accents or case. */
@@ -5058,10 +5446,52 @@ function bySearchRank(a: PlayerSummary, b: PlayerSummary): number {
 }
 
 /**
+ * The value the real search gives a player for the added column `id` (see columns.rs): a rating, his height, wage or
+ * listings, from his profile; null where there is none, and for the full name, a text the row has.
+ */
+function playerColumnValue(p: PlayerSummary, id: string): number | null {
+  const d = details(p);
+  switch (id) {
+    case "height":
+      return d.heightCm > 0 ? d.heightCm : null;
+    case "wage":
+      return d.contract?.wage ?? null;
+    case "transferListed":
+      return d.contract ? Number(d.contract.transferListed) : null;
+    case "loanListed":
+      return d.contract ? Number(d.contract.loanListed) : null;
+  }
+  const [group, key = ""] = id.split(".");
+  const rating = group === "attribute" ? d.attributes[key]?.value : group === "position" ? d.positionRatings[key] : 0;
+  return rating ? rating : null;
+}
+
+/** The same for a member of staff: an attribute, or the end of the contract as the number 20270630. */
+function staffColumnValue(s: StaffSummary, id: string): number | null {
+  const d = staffDetails(s);
+  if (id === "contractExpires") {
+    const end = d.contract?.expires;
+    return end ? end.year * 10_000 + end.month * 100 + end.day : null;
+  }
+  const key = id.startsWith("attribute.") ? id.slice("attribute.".length) : "";
+  return STAFF_ATTRIBUTES.includes(key) ? (d.attributes[key]?.value ?? null) : null;
+}
+
+/** Each row's values of the added columns `ids` the search was asked for, as `extra`; none when it asked for none. */
+function extraOf<Row>(rows: Row[], ids: unknown, value: (row: Row, id: string) => number | null) {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return {};
+  }
+  return { extra: rows.map((row) => ids.map((id) => value(row, String(id)))) };
+}
+
+/**
  * The sort of the real command: unknown values (no age, no club, no contract) go last either way and text
  * compares without accents or case. Like the real one it is stable, so equals keep the search's order.
  */
 function playerComparator({ by, ascending }: PlayerOrder): (a: PlayerSummary, b: PlayerSummary) => number {
+  // An added column's value is read from the profile, once a player.
+  const added = new Map<number, number | null>();
   const value = (p: PlayerSummary): string | number | null => {
     switch (by) {
       case "currentAbility":
@@ -5080,6 +5510,13 @@ function playerComparator({ by, ascending }: PlayerOrder): (a: PlayerSummary, b:
         return p.contractExpires && dayNumber(p.contractExpires);
       case "value":
         return p.value;
+      case "fullName":
+        return p.fullName && fold(p.fullName);
+      default:
+        if (!added.has(p.uid)) {
+          added.set(p.uid, playerColumnValue(p, by));
+        }
+        return added.get(p.uid) ?? null;
     }
   };
   return (a, b) => {
@@ -5092,8 +5529,30 @@ function playerComparator({ by, ascending }: PlayerOrder): (a: PlayerSummary, b:
   };
 }
 
+/** The keys a search is asked to sort by, as the real command takes them: `orders`, or the one `order`. */
+function sortKeys<Order>(args: Record<string, unknown> | undefined): Order[] {
+  if (Array.isArray(args?.orders) && args.orders.length > 0) {
+    return args.orders as Order[];
+  }
+  return args?.order ? [args.order as Order] : [];
+}
+
+/** Compares by the first of `comparators`, then by the next where it ties, and so on, as the real sort's keys do. */
+function byKeys<Row>(comparators: ((a: Row, b: Row) => number)[]): (a: Row, b: Row) => number {
+  return (a, b) => {
+    for (const compare of comparators) {
+      const decided = compare(a, b);
+      if (decided !== 0) {
+        return decided;
+      }
+    }
+    return 0;
+  };
+}
+
 /** The sort of the real staff command, like `playerComparator`: unknowns last, text without accents or case. */
 function staffComparator({ by, ascending }: StaffOrder): (a: StaffSummary, b: StaffSummary) => number {
+  const added = new Map<number, number | null>();
   const value = (s: StaffSummary): string | number | null => {
     switch (by) {
       case "currentAbility":
@@ -5108,6 +5567,13 @@ function staffComparator({ by, ascending }: StaffOrder): (a: StaffSummary, b: St
         return s.nation && fold(s.nation);
       case "club":
         return s.club && fold(s.club);
+      case "fullName":
+        return s.fullName && fold(s.fullName);
+      default:
+        if (!added.has(s.uid)) {
+          added.set(s.uid, staffColumnValue(s, by));
+        }
+        return added.get(s.uid) ?? null;
     }
   };
   return (a, b) => {
@@ -5126,11 +5592,14 @@ function matchesStaffFilter(s: StaffSummary, f: StaffFilter): boolean {
   const d = f.contractExpiresBy !== undefined || (f.attributes?.length ?? 0) > 0 ? staffDetails(s) : null;
   const expires = d?.contract?.expires ?? null;
   return (
+    (f.uids === undefined || f.uids.includes(s.uid)) &&
     (f.job === undefined || (s.job !== null && (s.job === f.job || s.job === f.job + 1))) &&
     (f.minAge === undefined || (s.age !== null && s.age >= f.minAge)) &&
     (f.maxAge === undefined || (s.age !== null && s.age <= f.maxAge)) &&
     (f.minCurrentAbility === undefined || s.currentAbility >= f.minCurrentAbility) &&
+    (f.maxCurrentAbility === undefined || s.currentAbility <= f.maxCurrentAbility) &&
     (f.minPotentialAbility === undefined || s.potentialAbility >= f.minPotentialAbility) &&
+    (f.maxPotentialAbility === undefined || s.potentialAbility <= f.maxPotentialAbility) &&
     contains(s.nation, f.nation) &&
     contains(s.club, f.club) &&
     (f.clubUid === undefined || s.clubUid === f.clubUid) &&
@@ -5159,18 +5628,24 @@ const frozenPositions = new Set<number>();
 /** The players boosted for the match of the day in this page, likewise. */
 const boostedPlayers = new Set<number>();
 
-/** The development speed of each player the page speeds up, by UID; the fixtures have no game days to speed up. */
+/**
+ * The development pace of each player the page paces, by UID, in hundredths of a point of current ability a month;
+ * the fixtures have no game days for a line to rise over.
+ */
 const developmentSpeeds = new Map<number, number>();
 
+/** The fastest pace there is, as in development.rs: +20 a month. */
+const MOST_PACE = 2000;
+
 /**
- * `set_development_speed`: each of `uids` (those the fixtures have) at `speed`, 1 taking it away. Under `?failedchecks`
- * the abilities do not check out, so it is refused, as the real command refuses it.
+ * `set_development_speed`: each of `uids` (those the fixtures have) at the pace `speed`, 0 taking it away. Under
+ * `?failedchecks` the abilities do not check out, so it is refused, as the real command refuses it.
  */
 function setDevelopmentSpeeds(uids: number[], speed: number): number {
-  if (speed !== 1 && ![2, 3, 5, 10].includes(speed)) {
-    throw failure("development.speed", `No development speed ${speed}.`, { speed });
+  if (speed !== 0 && !(Number.isInteger(speed) && speed >= 1 && speed <= MOST_PACE)) {
+    throw failure("development.speed", `No development pace ${speed}.`, { speed });
   }
-  if (speed !== 1 && failedChecks) {
+  if (speed !== 0 && failedChecks) {
     throw failure(
       "guard.failed",
       "current_ability is left unchanged: players did not check out in this version of the game",
@@ -5179,13 +5654,47 @@ function setDevelopmentSpeeds(uids: number[], speed: number): number {
   }
   const known = uids.filter((uid) => players.some((player) => player.uid === uid));
   for (const uid of known) {
-    if (speed === 1) {
+    if (speed === 0) {
       developmentSpeeds.delete(uid);
     } else {
       developmentSpeeds.set(uid, speed);
     }
   }
   return known.length;
+}
+
+/**
+ * `set_development_target`: the pace that takes the player `uid` from what he has to `ability` by `by`, worked out as
+ * development.rs does (30.44 days a month, rounded up), and set; refused as the real command refuses it.
+ */
+function setDevelopmentTarget(uid: number, ability: number, by: FmDate): number {
+  const player = players.find((p) => p.uid === uid);
+  if (!player) {
+    throw notFound("player", uid);
+  }
+  if (gameDate === null) {
+    throw failure("app.noGameDate", "The game's date cannot be read.");
+  }
+  const day = (date: FmDate) => Math.round(Date.UTC(date.year, date.month - 1, date.day) / 86_400_000);
+  const days = day(by) - day(gameDate);
+  if (days <= 0) {
+    throw failure("development.targetDate", "The date is not after the game's date.");
+  }
+  const now = details(player);
+  if (ability <= now.currentAbility) {
+    throw failure("development.targetLow", "He has that much current ability already.", {
+      ability: now.currentAbility,
+    });
+  }
+  if (ability > Math.min(now.potentialAbility, 200)) {
+    throw failure("development.targetHigh", "That is above his potential.", { potential: now.potentialAbility });
+  }
+  const pace = Math.max(1, Math.ceil(((ability - now.currentAbility) * 3044) / days));
+  if (pace > MOST_PACE) {
+    throw failure("development.targetFast", "That needs more than 20 a month.", { pace });
+  }
+  setDevelopmentSpeeds([uid], pace);
+  return pace;
 }
 
 /** The fixture players of the nation `nation`, the women or the men. */
@@ -5223,6 +5732,80 @@ const noPlayers = new URLSearchParams(window.location.search).has("noplayers");
  * is read again.
  */
 let saveChanged = new URLSearchParams(window.location.search).has("savechanged");
+
+/**
+ * The career the game has loaded, made when it is first asked for. `?career=new` previews a save file the app has not
+ * seen, with two careers it may be; `?career=held` one whose file the app cannot tell, with what was frozen waiting.
+ */
+const careerAsked = new URLSearchParams(window.location.search).get("career");
+let mockCareer: CareerInfo | null = null;
+
+function careerNow(): CareerInfo {
+  if (mockCareer === null) {
+    const held =
+      frozenAttributes.size + frozenStaff.size + frozenFitness.size + frozenPositions.size + frozenMoney.size;
+    mockCareer = {
+      name: "Lindenau - season 3",
+      named: false,
+      test: false,
+      fileKnown: true,
+      heldBack: false,
+      frozen: held || 3,
+      development: 2,
+      earlier: [],
+    };
+    if (careerAsked === "new") {
+      mockCareer.earlier = [
+        { key: "mock:1", name: "Lindenau", test: false, frozen: 12, development: 71, changes: 340 },
+        { key: "mock:1@a", name: "Lindenau test", test: true, frozen: 0, development: 5, changes: 12 },
+      ];
+    } else if (careerAsked === "held") {
+      mockCareer = { ...mockCareer, fileKnown: false, heldBack: true, frozen: 12, development: 71 };
+    }
+  }
+  return mockCareer;
+}
+
+/**
+ * The career's favourites and the profiles it opened last, as `kept_lists` gives them: two favourite players and one
+ * club opened to start with, then what this page marks and opens.
+ */
+const mockKept: KeptLists = {
+  favourites: { players: players.slice(0, 2).map((p) => p.uid), staff: [], clubs: [] },
+  recent: { players: [], staff: [], clubs: clubs.slice(0, 1).map((c) => c.uid) },
+};
+
+/** The most favourites, and the most profiles opened, the career keeps of a kind, as careers.rs keeps them. */
+const MOST_FAVOURITES = 200;
+const MOST_RECENT = 20;
+
+/** The list of a kind in `kept`: `set_favourite` and `note_opened` take players, staff and clubs only. */
+function keptList(kept: Kept, kind: unknown): number[] {
+  if (kind === "player" || kind === "staff" || kind === "club") {
+    return kind === "player" ? kept.players : kind === "staff" ? kept.staff : kept.clubs;
+  }
+  throw failure("app.internal", `A ${String(kind)} cannot be a favourite or opened as a profile.`);
+}
+
+/** The lists now, copied, so that what the window keeps is not changed under it. */
+function keptNow(): KeptLists {
+  const copy = (kept: Kept): Kept => ({ players: [...kept.players], staff: [...kept.staff], clubs: [...kept.clubs] });
+  return { favourites: copy(mockKept.favourites), recent: copy(mockKept.recent) };
+}
+
+/** What `continue_career` and `turn_on_career` freeze again in the fixtures. */
+const CAREER_REFROZEN: Refrozen = {
+  players: ["A. Demir", "B. Kaya"],
+  staff: [],
+  clubs: [],
+  fitness: [],
+  positions: [],
+  stadiums: [],
+  boosted: [],
+  putBack: [],
+  development: ["C. Öz"],
+  waiting: 0,
+};
 const CHECKS: CheckKey[] = [
   "gameDate",
   "players",
@@ -5631,6 +6214,10 @@ function playerProgress(player: PlayerSummary): PlayerProgress {
     // The value follows the ability, steeply.
     value: ability.map((value) => Math.round((value / 100) ** 5 * 900_000)),
   };
+  // A paced player: the app gave most of what he gained, as it did in the game.
+  if (developmentSpeeds.has(player.uid)) {
+    series.development_given = ability.map((value) => Math.max(0, Math.round((value - ability[0]) * 0.8)));
+  }
   for (const key of ATTRIBUTES) {
     const today = now.attributes[key]?.value;
     if (today === undefined) {
@@ -5645,23 +6232,37 @@ function playerProgress(player: PlayerSummary): PlayerProgress {
   return { dates, series, recording: RECORDS !== "off" };
 }
 
-/** What the current ability of each of the players `uids` was at the oldest record of the last year. */
-function squadProgress(uids: number[]): EarlierAbility[] {
+/**
+ * What the current ability of each of the players `uids` was at the oldest record of the last year; with `days`, at the
+ * newest record at least that many days back and at most twice as many.
+ */
+function squadProgress(uids: number[], days?: number): EarlierAbility[] {
   const day = (date: FmDate) => Date.UTC(date.year, date.month - 1, date.day) / 86_400_000;
+  const today = day(GAME_DATE);
   return uids.flatMap((uid) => {
     const player = players.find((p) => p.uid === uid);
     const progress = player && playerProgress(player);
     if (!progress || progress.dates.length < 2) {
       return [];
     }
-    const at = progress.dates.findIndex((date) => day(date) >= day(GAME_DATE) - 365);
+    // The last date is the game's own: what he is now.
+    const records = progress.dates.slice(0, -1);
+    const within = records.map((date) => day(date) <= today - (days ?? 0) && day(date) >= today - 2 * (days ?? 0));
+    const at =
+      days === undefined ? progress.dates.findIndex((date) => day(date) >= today - 365) : within.lastIndexOf(true);
+    if (at < 0) {
+      return [];
+    }
     const currentAbility = progress.series.current_ability[at];
     return currentAbility === null ? [] : [{ uid, date: progress.dates[at], currentAbility }];
   });
 }
 
+/** How long every command takes, in milliseconds; `?slow=2000` previews what shows while something is read. */
+const COMMAND_MS = Math.max(0, Number(new URLSearchParams(window.location.search).get("slow")) || 150);
+
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await new Promise((resolve) => setTimeout(resolve, COMMAND_MS));
   switch (command) {
     case "detect_game": {
       const noBridge: Failure = {
@@ -5724,6 +6325,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         // The fixtures know who is a woman, and whom the game made, as a layout that places those flags does.
         genderKnown: true,
         madeByGameKnown: true,
+        ownsClubs: true,
         arrangesTransfers: true,
         arrangesLoans: true,
         arrangesSellOn: true,
@@ -5749,10 +6351,11 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       stadiumNames.set(clubs[0].uid, `${clubs[0].shortName} Arena`);
       // The game on the day of a boost: the third player's holds again; two others had theirs put back.
       boostedPlayers.add(players[2].uid);
-      // Two players developing five times as fast.
+      // Two players gaining at least 2 current ability a month, and one at a pace a target set.
       for (const player of players.slice(5, 7)) {
-        developmentSpeeds.set(player.uid, 5);
+        developmentSpeeds.set(player.uid, 200);
       }
+      developmentSpeeds.set(players[7].uid, 251);
       const again: Refrozen = {
         players: players.slice(0, 2).map((p) => p.name),
         staff: staff.slice(0, 2).map((s) => s.name),
@@ -5767,6 +6370,9 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       };
       return { ...info, refrozen: again } as T;
     }
+    case "club_accent":
+      // The fixture club's colour is green, as if read from its logo; there is no logo to read here.
+      return [31, 122, 70] as T;
     case "graphics_info":
       // A plain browser has no graphics packs, nor the game's pictures: every picture falls back.
       return {
@@ -5792,6 +6398,81 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return (mockConnection && { ...mockConnection, loadMs: 0 }) as T;
     case "save_changed":
       return (mockConnection !== null && saveChanged) as T;
+    case "career":
+      return (mockConnection === null ? null : careerNow()) as T;
+    case "continue_career":
+    case "turn_on_career": {
+      mockCareer = { ...careerNow(), earlier: [], heldBack: false };
+      const opened: CareerOpened = { career: mockCareer, refrozen: CAREER_REFROZEN };
+      return opened as T;
+    }
+    case "set_career": {
+      const now = careerNow();
+      const next = { ...now };
+      if (typeof args?.name === "string") {
+        const name = args.name.trim();
+        next.name = name === "" ? "Lindenau - season 3" : name;
+        next.named = name !== "";
+      }
+      if (typeof args?.test === "boolean") {
+        next.test = args.test;
+      }
+      mockCareer = next;
+      return mockCareer as T;
+    }
+    case "kept_lists":
+      return keptNow() as T;
+    case "set_favourite": {
+      const list = keptList(mockKept.favourites, args?.kind);
+      const uid = Number(args?.uid);
+      const at = list.indexOf(uid);
+      if (args?.on !== true && at >= 0) {
+        list.splice(at, 1);
+      } else if (args?.on === true && at < 0) {
+        list.push(uid);
+        list.splice(0, Math.max(0, list.length - MOST_FAVOURITES));
+      }
+      return keptNow() as T;
+    }
+    case "note_opened": {
+      const list = keptList(mockKept.recent, args?.kind);
+      const uid = Number(args?.uid);
+      const at = list.indexOf(uid);
+      if (at >= 0) {
+        list.splice(at, 1);
+      }
+      list.unshift(uid);
+      list.splice(MOST_RECENT);
+      return keptNow() as T;
+    }
+    case "players_by_uid": {
+      const uids = (args?.uids ?? []) as number[];
+      return uids.flatMap((uid) => players.filter((p) => p.uid === uid)) as T;
+    }
+    case "staff_by_uid": {
+      const uids = (args?.uids ?? []) as number[];
+      return uids.flatMap((uid) => staff.filter((s) => s.uid === uid)) as T;
+    }
+    case "clubs_by_uid": {
+      const uids = (args?.uids ?? []) as number[];
+      return uids.flatMap((uid) => clubs.filter((c) => c.uid === uid)) as T;
+    }
+    case "unfreeze_all": {
+      const now = careerNow();
+      for (const held of [frozenAttributes, frozenStaff, frozenFitness, frozenPositions, frozenMoney]) {
+        held.clear();
+      }
+      mockCareer = { ...now, frozen: 0 };
+      const cleared: CareerCleared = { cleared: now.frozen, career: mockCareer };
+      return cleared as T;
+    }
+    case "normal_development": {
+      const now = careerNow();
+      developmentSpeeds.clear();
+      mockCareer = { ...now, development: 0 };
+      const cleared: CareerCleared = { cleared: now.development, career: mockCareer };
+      return cleared as T;
+    }
     case "reload": {
       saveChanged = false;
       const reloaded: ReloadInfo = {
@@ -5811,21 +6492,25 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "search_players": {
       const query = String(args?.query ?? "");
       const limit = Number(args?.limit ?? 200);
+      const offset = Number(args?.offset ?? 0);
       const filter = (args?.filter ?? {}) as PlayerFilter;
       // Without an order the best current ability comes first, as with the real command.
-      const order = (args?.order ?? { by: "currentAbility", ascending: false }) as PlayerOrder;
+      const keys = sortKeys<PlayerOrder>(args);
+      const orders: PlayerOrder[] = keys.length > 0 ? keys : [{ by: "currentAbility", ascending: false }];
       const words = fold(query).split(/\s+/).filter(Boolean);
       const hits = players
         .filter((p) => String(p.uid) === query.trim() || words.every((w) => fold(`${p.name} ${p.fullName ?? ""}`).includes(w)))
         .filter((p) => matchesPlayerFilter(p, filter))
         .sort(bySearchRank)
-        .sort(playerComparator(order));
-      const page: PlayerPage = { total: hits.length, rows: hits.slice(0, limit) };
+        .sort(byKeys(orders.map(playerComparator)));
+      const rows = pageOf(hits, offset, limit, args);
+      const page: PlayerPage = { total: hits.length, rows, ...extraOf(rows, args?.columns, playerColumnValue) };
       return page as T;
     }
     case "search_clubs": {
       const query = String(args?.query ?? "");
       const limit = Number(args?.limit ?? 200);
+      const offset = Number(args?.offset ?? 0);
       const filter = (args?.filter ?? {}) as ClubFilter;
       const kindOf = clubs.find((c) => c.uid === args?.kindOf);
       // A free agent's kind is his own, and so is that of a member of staff with no club.
@@ -5837,7 +6522,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         .filter((c) => String(c.uid) === query.trim() || words.every((w) => fold(`${c.name} ${c.shortName ?? ""}`).includes(w)))
         .filter((c) => clubMatches(c, { ...filter, women }))
         .sort((a, b) => (b.reputation ?? -1) - (a.reputation ?? -1) || a.name.localeCompare(b.name));
-      const page: ClubPage = { total: hits.length, rows: hits.slice(0, limit) };
+      const page: ClubPage = { total: hits.length, rows: pageOf(hits, offset, limit, args) };
       return page as T;
     }
     case "national_status":
@@ -5845,12 +6530,13 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "search_national_teams": {
       const query = String(args?.query ?? "");
       const limit = Number(args?.limit ?? 200);
+      const offset = Number(args?.offset ?? 0);
       const words = fold(query).split(/\s+/).filter(Boolean);
       const hits = nationals
         .filter((n) => String(n.uid) === query.trim() || words.every((w) => fold(`${n.name} ${n.code ?? ""}`).includes(w)))
         .filter((n) => args?.women === undefined || args?.women === null || n.women === args.women)
         .sort((a, b) => (b.reputation ?? -1) - (a.reputation ?? -1) || a.name.localeCompare(b.name));
-      return { total: hits.length, rows: hits.slice(0, limit) } as T;
+      return { total: hits.length, rows: pageOf(hits, offset, limit, args) } as T;
     }
     case "national_squad":
       return nationalProfile(Number(args?.uid), args?.kind === undefined || args?.kind === null ? null : Number(args.kind)) as T;
@@ -5883,18 +6569,20 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "search_staff": {
       const query = String(args?.query ?? "");
       const limit = Number(args?.limit ?? 200);
+      const offset = Number(args?.offset ?? 0);
       const filter = (args?.filter ?? {}) as StaffFilter;
       // Without an order the human manager comes first, then the best current ability, as with the real command.
-      const order = args?.order as StaffOrder | undefined;
+      const orders = sortKeys<StaffOrder>(args);
       const words = fold(query).split(/\s+/).filter(Boolean);
       const hits = staff
         .filter((s) => String(s.uid) === query.trim() || words.every((w) => fold(`${s.name} ${s.fullName ?? ""}`).includes(w)))
         .filter((s) => matchesStaffFilter(s, filter))
         .sort((a, b) => Number(b.isHuman) - Number(a.isHuman) || b.currentAbility - a.currentAbility || a.name.localeCompare(b.name));
-      if (order) {
-        hits.sort(staffComparator(order));
+      if (orders.length > 0) {
+        hits.sort(byKeys(orders.map(staffComparator)));
       }
-      const page: StaffPage = { total: hits.length, rows: hits.slice(0, limit) };
+      const rows = pageOf(hits, offset, limit, args);
+      const page: StaffPage = { total: hits.length, rows, ...extraOf(rows, args?.columns, staffColumnValue) };
       return page as T;
     }
     case "staff_details": {
@@ -5913,6 +6601,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       }
       return details(player) as T;
     }
+    case "role_fit": {
+      const uid = Number(args?.uid);
+      const player = players.find((p) => p.uid === uid);
+      if (!player) {
+        throw notFound("player", uid);
+      }
+      return roleFit(details(player)) as T;
+    }
     case "player_progress": {
       const uid = Number(args?.uid);
       const player = players.find((p) => p.uid === uid);
@@ -5922,7 +6618,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return playerProgress(player) as T;
     }
     case "squad_progress":
-      return squadProgress((args?.uids as number[] | undefined) ?? []) as T;
+      return squadProgress((args?.uids as number[] | undefined) ?? [], args?.days as number | undefined) as T;
     case "edit_fields":
       return fieldTable(args?.entity as EditEntity) as T;
     case "freeze_money": {
@@ -5986,6 +6682,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return boostTeam(Number(args?.club), Number(args?.team), Boolean(args?.on)) as T;
     case "match_day":
       return matchDay(Number(args?.club), Number(args?.team)) as T;
+    case "next_match":
+      return nextMatch(Number(args?.club), Number(args?.team)) as T;
     case "development_speeds": {
       const uids = (args?.uids as number[] | undefined) ?? [];
       return Object.fromEntries(
@@ -5994,6 +6692,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "set_development_speed":
       return setDevelopmentSpeeds((args?.uids as number[] | undefined) ?? [], Number(args?.speed)) as T;
+    case "set_development_target":
+      return setDevelopmentTarget(Number(args?.uid), Number(args?.ability), args?.by as FmDate) as T;
     case "nation_development": {
       const uids = nationPlayers(Number(args?.nation), Boolean(args?.women));
       const speeds: Record<string, number> = {};
@@ -6090,11 +6790,66 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "extend_contract":
       return extendContract(args?.entity as Entity, Number(args?.uid), Number(args?.years)) as T;
     case "change_log":
-      return changes.map((c) => ({ ...c })).reverse() as T;
+      return changes.map(listed).reverse() as T;
+    case "note_change": {
+      const entry = changes.find((c) => c.id === Number(args?.id));
+      if (!entry) {
+        throw failure("app.noChange", `No change ${String(args?.id)}`, { id: Number(args?.id) });
+      }
+      const note = String(args?.note ?? "").trim().slice(0, 80);
+      if (note === "") {
+        delete entry.note;
+      } else {
+        entry.note = note;
+      }
+      return listed(entry) as T;
+    }
+    case "undo_changes":
+      return undoChangeIds(((args?.ids ?? []) as number[]).map(Number)) as T;
+    case "redo_change":
+      return redoChange(Number(args?.id)) as T;
+    case "change_marks":
+      return listedMarks() as T;
+    case "add_mark":
+      marks.push({ id: nextMarkId++, at: Date.now(), name: String(args?.name ?? "").trim().slice(0, 60) });
+      return listedMarks() as T;
+    case "remove_mark": {
+      const at = marks.findIndex((mark) => mark.id === Number(args?.id));
+      if (at >= 0) {
+        marks.splice(at, 1);
+      }
+      return listedMarks() as T;
+    }
+    case "templates": {
+      const entity = args?.entity as string | undefined;
+      return templateList.filter((t) => entity === undefined || t.entity === entity) as T;
+    }
+    case "save_template":
+      return saveTemplate(String(args?.name ?? ""), ((args?.ids ?? []) as number[]).map(Number)) as T;
+    case "delete_template": {
+      const at = templateList.findIndex((t) => t.name === String(args?.name ?? ""));
+      if (at >= 0) {
+        templateList.splice(at, 1);
+      }
+      return [...templateList] as T;
+    }
+    case "plan_template":
+      return planTemplate(String(args?.name ?? ""), Number(args?.uid)) as T;
+    case "apply_template":
+      return applyTemplate(String(args?.name ?? ""), Number(args?.uid)) as T;
+    case "undo_since_mark": {
+      const mark = marks.find((m) => m.id === Number(args?.id));
+      if (!mark) {
+        throw failure("app.noMark", `No mark ${String(args?.id)}`, { id: Number(args?.id) });
+      }
+      return undoChangeIds(changes.filter((c) => c.at > mark.at && c.undoable).map((c) => c.id)) as T;
+    }
     case "undo_change":
       return undoChange(Number(args?.id)) as T;
     case "clear_history":
       changes.length = 0;
+      marks.length = 0;
+      redone.clear();
       // The undo notes of the changes are keyed by their ids, which start from 1 again.
       for (const notes of [staffUndo, tieUndo, clauseUndo, captainUndo]) {
         notes.clear();
@@ -6106,6 +6861,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         String(args?.query ?? ""),
         (args?.filters ?? {}) as MassFilters,
         (args?.operations ?? []) as MassOperation[],
+        args?.uids as number[] | undefined,
       ) as T;
     case "apply_mass_edit":
       return applyMass(Number(args?.id)) as T;
@@ -6269,6 +7025,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return scoutingOverview({ players, clubs, ratings, women }) as T;
     case "scouting_suggest":
       return scoutingSuggest({ players, clubs, ratings, women }, (args?.request ?? {}) as ScoutRequest) as T;
+    case "best_eleven":
+      return bestEleven({ players, clubs, ratings, women }, args?.withUnavailable === true) as T;
     case "scouting_opportunities":
       return scoutingOpportunities({ players, clubs, ratings, women }, (args?.request ?? {}) as OpportunityRequest) as T;
     case "scouting_similar":
@@ -6317,7 +7075,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "set_team_tactics":
       return setTeamTacticsMock(Number(args?.club), Number(args?.team), Number(args?.percent)) as T;
     case "national_team_action":
-      return nationalTeamAction(Number(args?.uid), args?.action as TeamAction) as T;
+      return nationalTeamAction(Number(args?.uid), args?.action as TeamAction, optionalKind(args?.kind)) as T;
+    case "freeze_national_team":
+      return freezeNationalTeam(
+        Number(args?.uid),
+        optionalKind(args?.kind),
+        args?.freeze as FreezeKind,
+        Boolean(args?.frozen),
+      ) as T;
     case "swap_players":
       return swapPlayers(Number(args?.uid), Number(args?.other)) as T;
     default:

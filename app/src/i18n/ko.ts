@@ -260,6 +260,12 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "이 교체 규칙은 선택할 수 없습니다.",
   "subs.noSettings": () => "이 대회에는 교체 설정이 있는 시작된 단계가 없습니다.",
   "team.nobodyInjured": () => "이 팀에는 부상 선수가 없습니다.",
+  "development.targetDate": () => "게임 날짜 이후의 날짜를 고르세요.",
+  "development.targetLow": (p) =>
+    p.ability ? `현재 능력이 이미 ${p.ability}입니다. 더 높은 값을 고르세요.` : "현재 능력이 이미 그만큼입니다.",
+  "development.targetHigh": (p) =>
+    p.potential ? `잠재력(${p.potential})보다 높습니다.` : "잠재력보다 높습니다.",
+  "development.targetFast": () => "월 +20보다 빠른 속도가 필요합니다. 더 늦은 날짜나 더 낮은 목표를 고르세요.",
   "team.noCohesion": () => "이 팀의 결속력을 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 구단에 대한 결속력 항목이 있는 선수가 없습니다.",
   "boost.noDate": () =>
     "게임 날짜를 읽을 수 없어 경기일이 언제 끝나는지 알 수 없습니다.",
@@ -269,6 +275,10 @@ const errors: ErrorTexts = {
       : "이 팀은 오늘 경기가 없습니다. 강화는 경기일에만 쓸 수 있습니다.",
   "boost.noFixtures": () =>
     "이 버전의 게임에서는 경기를 읽을 수 없어 경기일을 알 수 없습니다.",
+  "template.name": () => "템플릿 이름을 입력하세요.",
+  "template.empty": () => "고른 변경 사항 중 템플릿에 담을 수 있는 값이 없습니다.",
+  "template.mixed": () => "템플릿에는 한 종류의 값만 담을 수 있습니다. 선수, 스태프, 구단 중 하나의 변경 사항만 고르세요.",
+  "template.full": () => "템플릿을 더 만들 수 없습니다. 먼저 하나를 삭제하세요.",
   "team.noTactics": () => "이 팀이 전술을 얼마나 익혔는지 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 팀이 직접 고른 전술을 쓰지 않습니다.",
   "guard.unknownBuild": () =>
     "FMLibreEditor는 이 게임 버전에서 아직 확인되지 않아 게임에 쓰지 않습니다. 위쪽 알림의 '그래도 편집'을 누르면 " +
@@ -297,6 +307,8 @@ const errors: ErrorTexts = {
   "move.sameClub": () => "선수가 이미 이 구단 소속입니다.",
   "move.onLoan": () =>
     "선수가 임대 중입니다. 먼저 프로필의 임대 항목에서 임대 복귀시키거나 완전 이적으로 전환하세요.",
+  "move.bTeam": () =>
+    "이 선수는 소속 구단의 B팀에서 뜁니다. 게임은 B팀을 별도의 구단으로 다룹니다. 이적을 다음 날로 예약하세요. 게임이 직접 처리합니다.",
   "move.notOnLoan": () => "선수가 임대 중이 아닙니다.",
   "move.playerCoach": () => "플레잉 코치는 이적시킬 수 없습니다. 스태프로도 일하고 있기 때문입니다.",
   "move.unusualContract": () => "이 선수의 계약은 일반적인 선수 계약이 아닙니다.",
@@ -420,6 +432,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "이 세이브에서는 감독하는 구단이 없어 스카우트할 대상 구단이 없습니다.",
   "scout.noTactic": (p) => `게임에서 ${p.club}의 전술을 읽을 수 없습니다.`,
   "scout.notPlaced": () => "선수가 전술의 어느 자리에도 배치되어 있지 않습니다.",
+  "scouting.noTactic": () => "게임에 이 팀의 전술이 없습니다.",
   "scout.unknownRole": (p) => `에디터가 모르는 역할입니다: ${p.role}.`,
   "setup.steamRunning": () =>
     "Steam이 실행 중이어서 FM27의 시작 옵션은 건드리지 않았습니다. 브리지 자체는 설치되었습니다. Steam을 종료한 뒤 " +
@@ -758,6 +771,8 @@ export const ko: Strings = withEnglish({
 
   profile: {
     close: "프로필 닫기",
+    addFavourite: "즐겨찾기에 추가",
+    removeFavourite: "즐겨찾기에서 제거",
     loading: "프로필 불러오는 중…",
     resize: "프로필 패널 크기 조절",
     resizeHint: "드래그하여 패널 너비를 조절합니다. 더블 클릭하면 원래 크기로 돌아갑니다",
@@ -991,14 +1006,11 @@ export const ko: Strings = withEnglish({
     nav: "선수",
     count: (total) => playerCount(total),
     search: "이름 또는 UID로 선수 검색",
-    summary: (total, shown, sorted) => {
+    summary: (total, sorted) => {
       const count = playerCount(total);
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · 현재 능력 상위 ${shown}명 표시`
-        : `${count} · ${sorted.by} ${sorted.ascending ? "오름차순" : "내림차순"}으로 처음 ${shown}명 표시`;
+        ? `${count} · 현재 능력순`
+        : `${count} · ${sorted.by} ${sorted.ascending ? "오름차순" : "내림차순"}`;
     },
     empty: (query, filtered) => {
       if (query === "") {
@@ -1036,9 +1048,19 @@ export const ko: Strings = withEnglish({
       toggleActive: (count) => `필터, ${count}개 적용 중`,
       nationSecondary: "두 번째 국적도 일치",
       nationSecondaryActive: "두 번째 국적 포함됨",
+      more: "필터 더 보기",
+      fewer: "필터 접기",
+      chips: "적용 중인 필터",
+      removeChip: (label) => `필터 제거: ${label}`,
+      chipValue: (label, value) => `${label}: ${value}`,
+      noMatch: "일치 항목 없음",
       clear: "지우기",
       any: "전체",
       position: "포지션",
+      show: "표시",
+      everyone: "전체",
+      favourites: "즐겨찾기",
+      recent: "최근 연 항목",
       gender: "성별",
       men: "남자",
       women: "여자",
@@ -1047,13 +1069,31 @@ export const ko: Strings = withEnglish({
       maxAge: "최대 나이",
       minPlaceholder: "최소",
       maxPlaceholder: "최대",
-      minCurrentAbility: "최소 CA",
-      minCurrentAbilityTitle: "최소 현재 능력",
-      minPotentialAbility: "최소 PA",
-      minPotentialAbilityTitle: "최소 잠재 능력",
-      minValue: "최소 몸값",
-      maxValue: "최대 몸값",
-      abilityPlaceholder: "1–200",
+      currentAbility: "CA",
+      currentAbilityTitle: "현재 능력",
+      potentialAbility: "PA",
+      potentialAbilityTitle: "잠재 능력",
+      height: "신장",
+      minHeight: "최소 신장",
+      maxHeight: "최대 신장",
+      wage: "주급",
+      homegrownNation: "육성 국가",
+      homegrownClub: "육성 구단",
+      hideOwnClub: "내 구단 숨기기",
+      strongFoot: "주발",
+      footLeft: "왼발",
+      footRight: "오른발",
+      injured: "부상",
+      injuredOnly: "부상자만",
+      notInjuredOnly: "부상자 제외",
+      banned: "출장 정지",
+      bannedOnly: "출장 정지 선수만",
+      notBannedOnly: "출장 정지 선수 제외",
+      traits: "특성",
+      traitsTitle: "선호 플레이: 선택한 것 중 하나 이상을 가진 선수",
+      traitsPick: "특성",
+      traitsAdd: "특성 추가",
+      traitsRemove: (name: string) => (name ? `${name} 제거` : "이 행 제거"),
       nation: "국적",
       club: "구단",
       freeAgentsOnly: "자유 계약 선수만",
@@ -1100,14 +1140,11 @@ export const ko: Strings = withEnglish({
     nav: "스태프",
     count: (total) => entityCount("staff", total),
     search: "이름 또는 ID로 스태프 검색",
-    summary: (total, shown, sorted) => {
+    summary: (total, sorted) => {
       const count = entityCount("staff", total);
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · 현재 능력 상위 ${shown}명 표시`
-        : `${count} · ${sorted.by} ${sorted.ascending ? "오름차순" : "내림차순"}으로 처음 ${shown}명 표시`;
+        ? `${count} · 현재 능력순`
+        : `${count} · ${sorted.by} ${sorted.ascending ? "오름차순" : "내림차순"}`;
     },
     empty: (query, filtered) => {
       if (query === "") {
@@ -1342,10 +1379,7 @@ export const ko: Strings = withEnglish({
     nav: "구단",
     count: (total) => entityCount("club", total),
     search: "이름 또는 UID로 구단 검색",
-    summary: (total, shown) =>
-      total > shown
-        ? `${entityCount("club", total)} · 명성 상위 ${shown}개 표시`
-        : entityCount("club", total),
+    summary: (total) => `${entityCount("club", total)} · 명성순`,
     empty: (query, filtered) => {
       if (query === "") {
         return filtered ? "이 필터에 맞는 구단이 없습니다." : "구단을 찾지 못했습니다.";
@@ -1382,8 +1416,7 @@ export const ko: Strings = withEnglish({
     nav: "국가대표",
     switchLabel: "구단 또는 국가대표",
     search: "이름, 코드 또는 UID로 국가대표 검색",
-    summary: (total, shown) =>
-      total > shown ? `국가대표: ${format(total)} · 명성 상위 ${shown}개 표시` : `국가대표: ${format(total)}`,
+    summary: (total) => `국가대표: ${format(total)} · 명성순`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query, filtered) => {
       if (query === "") {
@@ -1449,7 +1482,8 @@ export const ko: Strings = withEnglish({
       team: "팀",
       staffNote: "게임에서 읽은 것이며 여기서 편집하지 않습니다. 직무는 클럽이 아닌 국가대표팀에서의 직무입니다.",
     },
-    actionsHint: "작업은 1군에 올라 있는 모든 선수에게 적용됩니다. 변경 내역 화면에서도 되돌릴 수 있습니다.",
+    actionsHint: "작업은 이 팀에 올라 있는 모든 선수에게 적용됩니다. 변경 내역 화면에서도 되돌릴 수 있습니다.",
+    atItsBestTitle: "모두 치료·사기 진작·회복을 한 번에 실행합니다. '되돌리기' 한 번으로 취소합니다",
     noTeams: "게임에 이 대표팀의 팀이 없어서 보여 줄 선수단이나 명성이 없습니다.",
     reading: "선수단을 읽는 중…",
     noPlayers: "게임이 이 팀에 올려 둔 선수가 없습니다.",
@@ -1663,6 +1697,9 @@ export const ko: Strings = withEnglish({
     themeSystem: "시스템",
     themeLight: "라이트",
     themeDark: "다크",
+    themeNavy: "네이비",
+    themeBlack: "블랙",
+    themeContrast: "고대비",
     settingsBack: "뒤로",
 
     noteEditable: "편집한 내용은 적용해야 게임에 반영됩니다. 먼저 세이브를 백업하세요.",
@@ -1671,6 +1708,7 @@ export const ko: Strings = withEnglish({
     noteNotConnected: "편집하고 적용하기 전까지 게임은 아무것도 바뀌지 않습니다.",
 
     notConnected: "연결되지 않음",
+    connected: "연결됨",
     previewTag: "브라우저 미리보기 · 샘플 데이터",
     noDate: "게임 내 날짜 없음",
     noDateTitle: "게임 내 날짜를 읽지 못해 나이가 표시되지 않고 나이 필터로 아무도 찾을 수 없습니다. 업데이트를 확인하세요.",
@@ -1925,7 +1963,9 @@ export const ko: Strings = withEnglish({
       time: "시간",
       name: "이름",
       field: "항목",
-      change: "변경",
+      before: "이전",
+      after: "이후",
+      lasts: "유지",
       status: "상태",
     },
     kinds: { player: "선수", staff: "스태프", club: "구단", nationalTeam: "국가대표", competition: "대회" },
@@ -1952,7 +1992,7 @@ export const ko: Strings = withEnglish({
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "이름, UID, 항목, 구단으로 변경 사항 검색",
+    searchPlaceholder: "이름, UID, 항목, 구단, 메모로 변경 사항 검색",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "세션",
     sessions: { all: "전체", this: "이번 세션", earlier: "이전 세션" },
@@ -1971,6 +2011,36 @@ export const ko: Strings = withEnglish({
     batchMatching: (matching, total) => `${format(total)}건 중 ${format(matching)}건 일치`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "검색과 필터에 맞는 변경 사항이 없습니다.",
+
+    lasting: { save: "세이브에 유지", season: "이번 시즌", open: "열려 있는 동안" },
+    lastingTitle: {
+      save: "게임이 저장하면 유지됩니다.",
+      season: "게임이 다음 시즌을 준비할 때까지입니다.",
+      open: "게임은 세이브를 불러올 때 자기 값으로 되돌립니다. 앱은 연결된 동안 이 값을 다시 씁니다.",
+    },
+    addNote: "메모 추가",
+    editNote: "메모 편집",
+    pickAll: "보이는 변경 사항 모두 선택",
+    pickChange: "이 변경 사항 선택",
+    picked: (count: number) => `${format(count)}건 선택됨`,
+    undoPicked: "선택한 항목 되돌리기",
+    clearPicked: "선택 해제",
+    redo: "다시 실행",
+    redoTitle: "값을 새 변경 사항으로 다시 씁니다.",
+    mark: "책갈피",
+    markPlaceholder: "책갈피 이름",
+    addMark: "추가",
+    saveTemplate: "템플릿으로 저장",
+    saveTemplateTitle: (menu: string) => `이 값들을 저장해 프로필의 ${menu}에서 다른 대상에 쓸 수 있습니다.`,
+    templatePlaceholder: "템플릿 이름",
+    saveTemplateButton: "저장",
+    templateSaved: (name: string) => `"${name}"(으)로 저장했습니다`,
+    markSince: (count: number) => `이후 ${changes(count)}`,
+    undoSince: "이후 되돌리기",
+    undoSinceTitle: "이 책갈피 이후 에디터가 쓴 것을 되돌립니다. 그동안 게임이 한 일은 남습니다.",
+    removeMark: "책갈피 삭제",
+    undoUntilLoad: "게임이 세이브를 불러오거나 앱을 닫기 전까지 되돌릴 수 있습니다.",
+    undoUntilMove: "다음 날 게임이 실행하기 전까지 되돌릴 수 있습니다.",
   },
 
   export: {
@@ -2063,6 +2133,12 @@ export const ko: Strings = withEnglish({
       "많습니다. 먼저 검색이나 필터로 범위를 좁히세요.",
     loadingFields: "항목을 읽는 중…",
     fieldsFailed: (reason) => `항목을 읽을 수 없습니다: ${reason}`,
+    applyTo: "적용 대상",
+    targetPicked: (count) => `선택한 행 (${format(count)})`,
+    targetView: (count) => `보이는 행 (${format(count)})`,
+    targetAll: (count) => `조건에 맞는 전체 (${format(count)})`,
+    scopePicked: (entity, total) => `목록에서 선택한 ${entityCount(entity, total)}`,
+    scopeView: (entity, total) => `목록에 보이는 ${entityCount(entity, total)}`,
 
     // The fields to change
     groups: {
@@ -2617,6 +2693,8 @@ export const ko: Strings = withEnglish({
     // Above the table
     players: (count) => playerCount(count),
     averageAge: (age) => `평균 연령 ${age}세`,
+    averageEnergy: (value: string) => `평균 컨디션 ${value}`,
+    averageMorale: (value: string) => `평균 사기 ${value}`,
     captains: (captain, viceCaptain) => `주장: ${captain} · 부주장: ${viceCaptain}`,
 
     // The actions on the whole team
@@ -2675,6 +2753,14 @@ export const ko: Strings = withEnglish({
     },
     moreActions: "다른 작업",
     moreActionsTitle: "팀 전체 작업을 하나씩",
+    chooseButtons: "버튼 선택…",
+    chooseButtonsTitle: "줄에 버튼으로 둘 작업 선택",
+    buttonsDialog: {
+      title: "줄의 버튼",
+      note: "체크한 작업은 버튼이 되고, 나머지는 '다른 작업'에 들어갑니다.",
+      reset: "초기화",
+      close: "닫기",
+    },
     destroyDialog: {
       title: "팀을 최악의 상태로 만들까요?",
       doesHeading: "목록의 모든 선수 대상(임대를 떠난 선수 포함)",
@@ -2935,6 +3021,7 @@ export const ko: Strings = withEnglish({
       probability: "가능성",
       fee: "이적료",
       similarity: "유사도",
+      gain: "향상",
     },
     backToScoutOrder: "스카우트 순서로 돌아가기",
     showMore: (count) => `${format(count)}명 더 보기`,
@@ -2953,10 +3040,13 @@ export const ko: Strings = withEnglish({
       wage: "주급",
       note: "스카우트 메모",
       money: "이적료",
+      gain: "향상",
       value: "몸값",
     },
     probabilityInfo: "선수가 내 구단에 올 가능성입니다. 선수의 몸값, 계약, 소속 구단, 명성으로 추정한 값입니다.",
     probabilityInfoLabel: "가능성이란?",
+    /** The hover of the Gain column. */
+    gainTitle: "이 선수가 오면 베스트 11의 총 적합도가 몇 점 오르는지",
     fitTitle: (inPossession, outOfPossession, position) =>
       [
         inPossession !== null && `공 소유 시: ${inPossession}`,
@@ -2996,7 +3086,14 @@ export const ko: Strings = withEnglish({
       attention: "살펴볼 곳:",
       allFine: "모든 라인이 균형 잡혀 있습니다.",
       /** The switch between the pitch and the table. */
-      views: { label: "선수단 보기", pitch: "경기장", table: "표" },
+      views: { label: "선수단 보기", pitch: "경기장", table: "표", eleven: "베스트 11" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "없음",
+        total: (n: string) => `총 적합도 ${n}`,
+        leftOut: (names: string) => `제외: ${names}`,
+        withUnavailable: "부상 선수와 출장 정지 선수도 포함",
+      },
       pitchLabel: "경기장 위의 선수단, 라인별",
       /** Under a line on the pitch: how many players of other lines can play there. */
       coverCount: (count) => `${format(count)}명이 대신 뛸 수 있음`,
@@ -3411,13 +3508,21 @@ export const ko: Strings = withEnglish({
     leftLabel: "레시피가 그대로 두는 것",
     undo: "이 레시피 되돌리기",
     undoTitle: "이 레시피가 바꾼 모든 것을 게임에 다시 씁니다",
+    templates: "템플릿",
+    template: "템플릿",
+    templateValues: (count: number) => `값 ${format(count)}개`,
+    templateNow: "현재",
+    templateAfter: "변경 후",
+    templateTable: "템플릿이 쓸 값",
+    templateNothing: "쓸 것이 없습니다. 값이 이미 같습니다.",
+    deleteTemplate: "템플릿 삭제",
+    cancel: "취소",
+    templateApplied: (written: number, refused: number) => `값 ${format(written)}개 씀, ${format(refused)}개 거부됨`,
   },
 
   /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
   progress: {
     tabsLabel: "선수 프로필 구역",
-    tabs: { overview: "프로필", progress: "성장" },
-    lockedWhileEdited: "이 탭을 열려면 편집을 마치세요",
     openTab: "성장 탭 열기",
     loading: "기록을 읽는 중…",
     failed: (reason: string) => `기록을 읽지 못했습니다: ${reason}`,
@@ -3430,6 +3535,9 @@ export const ko: Strings = withEnglish({
     valueTitle: "가치",
     attributesTitle: "변한 능력치",
     noAttributeChanges: (date: string) => `${date} 이후 변한 능력치가 없습니다.`,
+    gameGave: "게임",
+    editorGave: "에디터",
+    shares: (game: string, editor: string) => `게임 ${game} · 에디터 ${editor}`,
     emptyTitle: "아직 비교할 기록이 없습니다",
     emptyText:
       "앱이 열려 있는 동안 게임 시간으로 일주일에 한 번 모든 선수의 능력, 가치, 능력치를 기록합니다. 앱을 연 채로 게임을 진행하면 이 선수의 성장이 여기에 표시됩니다.",
@@ -3442,19 +3550,25 @@ export const ko: Strings = withEnglish({
   development: {
     label: "성장 속도",
     normal: "보통",
-    times: (speed) => `×${speed}`,
+    perMonth: (amount) => `월 +${amount}`,
     mixed: "혼합",
-    title: "게임이 올려 주는 현재 능력 상승분이 앱이 켜져 있는 동안 PA까지 이 배수로 적용됩니다",
+    title: "앱이 켜져 있는 동안 매달 최소 이만큼 현재 능력이 오릅니다(PA까지)",
     info: {
       label: "성장 속도는 어떻게 작동하나요?",
-      note:
-        "게임이 선수의 현재 능력을 올리면 앱이 그 상승분에 속도를 곱해 잠재력까지 반영합니다. 게임은 다음 성장 단계(월 1회 정도)에 능력치로 나눕니다. 앱이 켜져 있고 연결된 동안만 작동하며, 이 세이브에 대해 기억됩니다.",
+      note: "매달 최소 이만큼 현재 능력이 오릅니다. 게임이 올려 준 만큼도 여기에 포함됩니다. 잠재력에서 멈춥니다.",
     },
-    set: (count, speed) => `${playerCount(count)}의 성장 속도를 ×${speed}로 설정했습니다`,
+    set: (count, amount) => `${playerCount(count)}의 성장을 월 +${amount}로 설정했습니다`,
     normalAgain: (count) => `${playerCount(count)}의 성장을 보통으로 되돌렸습니다`,
-    tagTitle: (speed) => `앱이 켜져 있는 동안 ${speed}배 빠르게 성장합니다`,
+    tagTitle: (amount) => `앱이 켜져 있는 동안 매달 최소 ${amount}만큼 현재 능력이 오릅니다`,
     nationLabel: "소속 선수 성장 속도",
     nationTitle: (count) => `게임 속 이 국가의 ${playerCount(count)}에게 적용(소속팀 무관)`,
+    target: {
+      label: "목표",
+      ability: "도달할 현재 능력",
+      date: "도달할 날짜",
+      set: "설정",
+      title: "이 날짜까지 이 현재 능력에 도달하는 속도를 설정합니다",
+    },
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3464,6 +3578,8 @@ export const ko: Strings = withEnglish({
     placeholder: "선수, 스태프, 구단, 명령 검색",
     placeholderCommands: "명령 검색",
     commands: "명령",
+    recent: "최근 연 항목",
+    favourites: "즐겨찾기",
     goTo: (list: string) => `${list} 탭으로 이동`,
     searchList: "이 목록에서 검색",
     editProfile: "이 프로필 편집",
@@ -3477,7 +3593,20 @@ export const ko: Strings = withEnglish({
     hintMove: "이동",
     hintOpen: "열기",
     hintClose: "닫기",
+    undoLast: "마지막 변경 되돌리기",
+    redo: "다시 실행",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    shortcuts: {
+      menu: "키보드 단축키…",
+      title: "키보드 단축키",
+      action: "동작",
+      keys: "키",
+      press: "새 키를 누르세요",
+      reset: "초기화",
+      resetAll: "모두 초기화",
+      taken: (keys, action) => `${keys}은(는) 이미 “${action}”에 쓰이고 있습니다`,
+      reserved: (keys) => `${keys}은(는) 시스템 단축키입니다`,
+    },
   },
 
   /** "My club", the page the app opens on (see en.ts). */
@@ -3487,6 +3616,12 @@ export const ko: Strings = withEnglish({
     failed: (reason: string) => `구단을 찾을 수 없습니다: ${reason}`,
     manager: (name: string) => `감독: ${name}`,
     following: "팔로우하는 구단",
+    nextMatch: (date: string) => `다음 경기: ${date}`,
+    atHome: "홈",
+    away: "원정",
+    atHomeTitle: "홈 경기",
+    awayTitle: "원정 경기",
+    opponentTitle: "이 구단의 프로필 열기",
     clubsLabel: "내 구단들",
     openProfile: "구단 프로필",
     openProfileTitle: "구단 탭에서 이 구단 열기: 시설, 재정, 경기장 등",
@@ -3505,10 +3640,12 @@ export const ko: Strings = withEnglish({
       bannedHint: "출장 정지 중인 선수",
       lowMoraleHint: (below: string) => `사기가 ${below} 미만인 선수`,
       tiredHint: (below: string) => `컨디션이 ${below} 미만인 선수`,
-      unrestHint: "일부 동료가 불만을 가진 선수",
       contractsHint: (months: number) => `계약이 ${months}개월 안에 끝나는 선수`,
-      none: "없음",
+      development: "성장",
+      developmentHint: "한 달 전과 비교한 현재 능력 (앱의 주간 기록 기준)",
       more: (count: number) => `외 ${format(count)}명`,
+      listed: (title: string, count: number) => `${title}: ${format(count)}명`,
+      showAll: "모두 보기",
     },
   },
 
@@ -3524,6 +3661,44 @@ export const ko: Strings = withEnglish({
     link: "새 기능",
     command: "이 버전의 새 기능",
     versions: {
+      "0.6.0": [
+        {
+          title: "더 빨라지고, 더 이상 멈추지 않습니다.",
+          text: "에디터가 게임을 읽는 동안에도 창이 멈추지 않습니다. 가장 길게 멈추던 시간이 3.5초에서 50분의 1초로 줄었습니다. 검색은 220ms 걸리던 것이 약 60ms 만에 응답하고, 프로필은 170ms 걸리던 것이 60ms 만에 열리며, 시작할 때 앱이 불러오는 양은 예전의 약 7분의 1입니다.",
+        },
+        {
+          title: "표.",
+          text: "목록이 처음 몇백 행이 아니라 모든 행을 보여 줍니다. 열을 옮기고, 너비를 조정하고, 숨기고, 추가할 수 있으며, 여러 열로 정렬하고 레이아웃을 이름을 붙여 저장할 수 있습니다. 여러 행을 선택하고, 행을 오른쪽 클릭해 메뉴를 열고, 셀을 더블클릭해 그 자리에서 값을 편집하세요.",
+        },
+        {
+          title: "프로필.",
+          text: "프로필은 제자리에 머무는 머리글 아래 탭으로 나뉘며, 창 전체를 쓸 수도 있습니다. 여러 프로필을 탭으로 열어 두고, 고정하고, 뒤로·앞으로 이동하거나, 두 개를 나란히 놓으세요. 이름 위에 포인터를 올리면 작은 프로필이 보이고, 즐겨찾기에 별표를 할 수 있습니다.",
+        },
+        {
+          title: "커리어별로 따로.",
+          text: "고정한 항목, 성장 속도, 변경 내역, 주간 기록이 이제 저장 파일별로 관리되므로, 커리어를 다른 이름으로 저장한 사본은 자기만의 것으로 시작합니다.",
+        },
+        {
+          title: "성장 속도.",
+          text: "×2~×10 대신 월 +1, +2, +3 또는 +5의 현재 능력, 또는 날짜까지 도달할 목표 능력을 정합니다. 게임이 올려 주는 만큼도 여기에 포함되므로, 한 달이 지나면 속도에 정한 만큼 오릅니다.",
+        },
+        {
+          title: "변경 사항.",
+          text: "게임에 값을 쓴 직후 알림에 되돌리기가 나타납니다. 변경 내역 화면에서는 변경에 메모를 달고, 여러 개를 한 번에 되돌리고, 되돌린 변경을 다시 쓰고, 기록에 책갈피를 넣고, 값을 템플릿으로 저장해 다른 대상에게 쓸 수 있습니다.",
+        },
+        {
+          title: "내 구단과 스카우트.",
+          text: "내 구단에 다음 경기, 팀의 평균, 최근 성장한 선수가 표시되며, 어떤 팀 작업을 버튼으로 둘지 고를 수 있습니다. 스카우트에는 지금 쓰는 전술의 베스트 11과 어떤 선수를 영입하면 거기에 무엇이 더해지는지가 나오고, 선수의 전술 탭에는 역할별 적합도가 나옵니다.",
+        },
+        {
+          title: "그 밖의 새 기능.",
+          text: "모양 설정(배율, 행 높이, 능력치 색상, 내 구단에서 가져온 강조 색상, 테마 3개 추가), 바꿀 수 있는 키보드 단축키, 더 많은 선수 필터, 그리고 국가대표의 팀 작업과 고정이 생겼습니다.",
+        },
+        {
+          title: "수정 사항.",
+          text: "B팀 선수를 더 이상 임대 선수로 착각하지 않으므로, 그 선수의 이적을 다음 날로 예약할 수 있습니다.",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0.",
@@ -3705,6 +3880,153 @@ export const ko: Strings = withEnglish({
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  career: {
+    heldBack: "앱이 어떤 세이브 파일인지 알 수 없어 아직 아무것도 고정하거나 가속하지 않았습니다.",
+    heldLast: (frozen, development) => {
+      const parts = [
+        frozen > 0 && `고정 ${format(frozen)}건`,
+        development > 0 && `성장 속도 ${format(development)}건`,
+      ].filter(Boolean);
+      return parts.length === 0
+        ? "지난번에 대기 중인 항목이 있었습니다."
+        : `지난번에는 ${parts.join(", ")}이 켜져 있었습니다.`;
+    },
+    turnOn: "켜기",
+    notNow: "나중에",
+    unseen: "앱이 처음 보는 세이브 파일이라 아무것도 고정하거나 가속하지 않았습니다.",
+    continueHint: "앱이 아는 커리어라면 여기서 이어 가세요.",
+    continueNamed: (name) => `'${name}' 이어 가기`,
+    continueEarlier: "이전 세이브 이어 가기",
+    brings: (frozen, development, count) =>
+      [
+        frozen > 0 && `고정 ${format(frozen)}건`,
+        development > 0 && `성장 속도 ${format(development)}건`,
+        count > 0 && changes(count),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    newSave: "새 세이브입니다",
+    test: "테스트",
+    menu: "커리어…",
+    title: "커리어",
+    name: "이름",
+    save: "저장",
+    noFile: "앱이 이 세이브의 파일을 알 수 없어 커리어와 그 복사본을 구별하지 못합니다.",
+    testSave: "테스트 세이브",
+    testNote: "이것저것 시험해 보는 세이브입니다. 상태 줄에 표시됩니다.",
+    frozen: (count) => `고정: ${format(count)}`,
+    development: (count) => `성장 속도: ${format(count)}`,
+    unfreezeAll: "고정 모두 해제",
+    allToNormal: "모두 보통으로",
+    unfrozen: (count) => `${format(count)}건 고정 해제`,
+    normalAgain: (count) => `${format(count)}건 게임 속도로 복귀`,
+    close: "닫기",
+    allSpeedsNormal: "성장 속도 모두 보통으로",
+  },
+
+  tableColumns: {
+    menu: "열",
+    general: "일반",
+    reset: "열 초기화",
+    resize: (name: string) => `${name} 너비 조정`,
+    sortKey: (place: number) => `정렬 키 ${place}`,
+    layout: "레이아웃",
+    layoutDefault: "기본값",
+    layoutCustom: "사용자 지정",
+    saveLayout: "다른 이름으로 레이아웃 저장…",
+    layoutName: "레이아웃 이름",
+    layoutPlaceholder: "레이아웃 이름",
+    deleteLayout: "레이아웃 삭제",
+    replaceLayout: (name: string) => `“${name}”(이)라는 레이아웃이 이미 있습니다. 바꿀까요?`,
+    layoutsFull: (max: number) => `레이아웃은 ${max}개까지 저장할 수 있습니다. 먼저 하나를 삭제하거나, 이름으로 하나를 바꾸세요.`,
+    ready: {
+      wonderkids: "유망주 찾기",
+      contracts: "계약 점검",
+      hidden: "숨겨진 능력치",
+      transfers: "이적 명단",
+      goalkeepers: "골키퍼 분석",
+      physical: "신체 능력",
+    },
+  },
+
+  listRows: {
+    picked: (count) => `${format(count)}개 선택됨`,
+    cut: (max) => `Shift+클릭으로 최대 ${format(max)}행까지 선택됩니다`,
+    clear: "선택 해제",
+    menu: "행 작업",
+    open: "프로필 열기",
+    favourite: "즐겨찾기에 추가",
+    unfavourite: "즐겨찾기에서 제거",
+    copyUid: "UID 복사",
+    copyName: "이름 복사",
+    massEdit: "일괄 편집…",
+    cellChanges: "목록의 변경 사항",
+    cellProblem: (name, problem) => `${name}: ${problem}`,
+  },
+
+  appearance: {
+    menu: "모양…",
+    title: "모양",
+    scale: "인터페이스 배율",
+    density: "표 밀도",
+    compact: "좁게",
+    normal: "보통",
+    comfortable: "넓게",
+    bands: "능력치 색상",
+    bandColour: (from: number, to: number) => `${from}–${to} 색상`,
+    limit: (band: number) => `${band}단계 최고값`,
+    reset: "초기화",
+    clubAccent: "내 구단 강조 색상",
+    clubAccentNote: "내 구단 엠블럼에서 색을 가져옵니다.",
+    close: "닫기",
+  },
+
+  profileTabs: {
+    tabs: {
+      overview: "개요",
+      attributes: "능력치",
+      tactics: "전술",
+      contract: "계약",
+      health: "건강",
+      personal: "개인",
+      progress: "성장",
+      history: "기록",
+    },
+    staffTabsLabel: "스태프 프로필 구역",
+    hasChanges: "변경 있음",
+    fullWindow: "창 전체",
+    besideList: "목록 옆",
+    none: "없음",
+    frozen: "고정됨",
+    frozenParts: { attributes: "능력치", fitness: "컨디션 및 경기력", positions: "포지션" },
+    noHistory: "아직 에디터로 여기에서 바꾼 것이 없습니다",
+    roleFit: {
+      title: "역할 적합도",
+      showAll: (n: number) => `모두 보기 (${format(n)})`,
+      showFewer: "적게 보기",
+      lowestNote: "가장 낮은 핵심 능력치를 올리면 적합도가 가장 많이 오릅니다.",
+    },
+  },
+
+  openProfiles: {
+    label: "열린 프로필",
+    notApplied: "적용하지 않은 변경",
+    close: "탭 닫기",
+    pin: "탭 고정",
+    unpin: "탭 고정 해제",
+    menu: "탭 작업",
+    closeOne: "닫기",
+    closeOthers: "다른 탭 닫기",
+    back: "뒤로",
+    forward: "앞으로",
+    noBack: "이전 프로필이 없습니다",
+    noForward: "다음 프로필이 없습니다",
+    pair: "프로필 두 개를 나란히",
+    single: "프로필 하나",
+    openInTab: "새 탭에서 열기",
+    reopen: "닫은 프로필 다시 열기",
   },
 
   errors,

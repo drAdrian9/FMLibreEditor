@@ -1,28 +1,33 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { call, inTauri } from "./api";
+import { updateClubAccent } from "./appearance";
 import { BridgeSetup } from "./BridgeSetup";
+import { useCareer } from "./career";
+import { CareerNotice } from "./CareerNotice";
 import { ChangesView, useChangeFilter, useChangeLog } from "./ChangesView";
-import { ClubBrowser } from "./ClubBrowser";
-import { NationalBrowser } from "./NationalBrowser";
 import { CommandPalette, Keys, SearchIcon, type Command, type Found, type FoundKind } from "./CommandPalette";
-import { CompetitionBrowser } from "./CompetitionBrowser";
 import { CompatibilityNotice } from "./CompatibilityNotice";
 import { recipeCommand, recipesOnShow } from "./RecipeMenu";
 import { CopyDiagnostics } from "./CopyDiagnostics";
+import { clubsByUid, redoChange, undoChange, undoChanges } from "./editing";
 import { forgetFieldTables } from "./fieldTables";
 import { currencyForSave } from "./currency";
 import { describeError, describeGame, formatDate } from "./format";
 import { FrozenNotice, NOTHING_REFROZEN, useBoostsOver } from "./FrozenNotice";
-import { GraphicsStatus } from "./GraphicsStatus";
+import { useGraphicsNotes } from "./GraphicsStatus";
+import { loadKept } from "./kept";
 import { SettingsMenu } from "./SettingsMenu";
 import {
   appText,
+  careerText,
   changesText,
   clubListText,
+  editText,
   competitionsText,
   nationalText,
   homeText,
+  openProfilesText,
   paletteText,
   playerListText,
   scoutingText,
@@ -30,23 +35,33 @@ import {
   updateText,
   whatsNewText,
 } from "./labels";
-import type { ListRequest } from "./ListBrowser";
+import { profileTabsOnShow, type ListRequest } from "./ListBrowser";
 import { useMastheadFit } from "./mastheadFit";
+import { MiniProfiles } from "./MiniProfile";
+import { ClubOpener, type OpenClub } from "./Picture";
 import { PlayerBrowser } from "./PlayerBrowser";
 import { restored, useSnapshot } from "./restore";
 import { SaveChangedNotice, useSaveChanged } from "./SaveChangedNotice";
+import { SkeletonWorkspace } from "./Skeleton";
 import { MyClub } from "./MyClub";
-import { matches, SHORTCUTS, viewShortcut, withShortcut } from "./shortcuts";
-import { ScoutHub } from "./ScoutHub";
-import { StaffBrowser } from "./StaffBrowser";
+import {
+  isWebViewShortcut,
+  matches,
+  SHORTCUTS,
+  useShortcutsVersion,
+  viewShortcut,
+  withShortcut,
+} from "./shortcuts";
 import { StarRequest, useStarRequest } from "./StarRequest";
 import { readTeams, TeamsSwitch, type Teams } from "./TeamsSwitch";
 import { Tips } from "./Tips";
 import type {
   BridgeInfo,
+  CareerOpened,
   ClubSummary,
   ConnectionInfo,
   Detection,
+  LoggedChange,
   PlayerSummary,
   Refrozen,
   ReloadInfo,
@@ -61,7 +76,20 @@ import { useWhatsNew } from "./whatsNew";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import "./App.css";
 
+// The views behind the tabs that are not where the app opens: each is a file of its own, loaded when its tab is first
+// shown.
+const StaffBrowser = lazy(() => import("./StaffBrowser").then((file) => ({ default: file.StaffBrowser })));
+const ClubBrowser = lazy(() => import("./ClubBrowser").then((file) => ({ default: file.ClubBrowser })));
+const NationalBrowser = lazy(() => import("./NationalBrowser").then((file) => ({ default: file.NationalBrowser })));
+const CompetitionBrowser = lazy(() =>
+  import("./CompetitionBrowser").then((file) => ({ default: file.CompetitionBrowser })),
+);
+const ScoutHub = lazy(() => import("./ScoutHub").then((file) => ({ default: file.ScoutHub })));
+
 type View = "home" | "players" | "staff" | "clubs" | "competitions" | "scouting" | "changes";
+
+/** A view that stays once it was shown: a list, which then keeps its search and selection while another is shown. */
+type Pane = Exclude<View, "home" | "changes"> | "nationals";
 
 // The national teams are listed in the Clubs tab, behind its switch (see `TeamsSwitch`), not in a tab of their own.
 const VIEWS: { id: View; label: string }[] = [
@@ -73,6 +101,9 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "scouting", label: scoutingText.nav },
   { id: "changes", label: changesText.nav },
 ];
+
+/** The names of the tabs, in their order, as the Keyboard shortcuts dialog lists them. */
+const VIEW_LABELS = VIEWS.map(({ label }) => label);
 
 /** The list each kind of thing the command palette finds is in. */
 const VIEW_OF: Record<FoundKind, View> = { player: "players", staff: "staff", club: "clubs" };
@@ -106,6 +137,49 @@ function focusListSearch(): void {
 const readView = (value: unknown): View =>
   value === "advice" ? "scouting" : (VIEWS.find(({ id }) => id === value)?.id ?? "home");
 
+/** How long the notice of what was just written stays, and how soon after a write its changes must be in the log. */
+const WRITTEN_SHOWN_MS = 6000;
+const WRITTEN_WITHIN_MS = 4000;
+
+interface WrittenNoticeProps {
+  /** How many changes were written. */
+  count: number;
+  onUndo: () => void;
+  onGone: () => void;
+}
+
+/**
+ * What was just written, with the button that takes it back, at the foot of the window for a few seconds: longer while
+ * the pointer is on it or the keys are in it. For changes made on their own; a mass edit says what it did where it was
+ * started, with an Undo of its own.
+ */
+function WrittenNotice({ count, onUndo, onGone }: WrittenNoticeProps) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (held) {
+      return;
+    }
+    const timer = window.setTimeout(onGone, WRITTEN_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [held, onGone]);
+
+  return (
+    <div
+      className="written-notice"
+      role="status"
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <span>{editText.applied(count)}</span>
+      <button type="button" onClick={onUndo}>
+        {changesText.undo}
+      </button>
+    </div>
+  );
+}
+
 /** The app's mark, as on its icon: FML over FM's four bands. */
 function BrandMark() {
   return (
@@ -135,6 +209,9 @@ function App() {
   const [dataVersion, setDataVersion] = useState(0);
   // What connecting froze again of what was frozen in the save before, until the notice that says so is dismissed.
   const [refrozen, setRefrozen] = useState<Refrozen | null>(null);
+  // How often the game was read whole: on connecting and on Reload data, not after each edit. A career notice put
+  // aside shows again after the next one.
+  const [readings, setReadings] = useState(0);
   const [view, setView] = useState<View>(() => restored("view", readView));
   useSnapshot("view", () => view);
   // Which teams the Clubs tab lists: the clubs, or the nations' national teams.
@@ -144,6 +221,28 @@ function App() {
   // before the language was switched. Until then the app is where it opened, on My club, and goes to the players
   // instead when the save has no club for that page (see `MyClub`).
   const viewChosen = useRef(restored("view", (value) => value !== undefined));
+  // The lists shown since the app connected. A list is built when its tab is first shown, not when the app connects:
+  // building all six then meant six searches and their rows before anything was asked for.
+  const pane: Pane | null = view === "home" || view === "changes" ? null : view === "clubs" ? teams : view;
+  const [shown, setShown] = useState<ReadonlySet<Pane>>(() => new Set());
+  const connected = connection !== null;
+  useEffect(() => {
+    if (!connected) {
+      setShown((old) => (old.size === 0 ? old : new Set()));
+    } else if (pane !== null) {
+      setShown((old) => (old.has(pane) ? old : new Set(old).add(pane)));
+    }
+  }, [connected, pane]);
+  const built = (id: Pane) => pane === id || shown.has(id);
+  // The accent from the club's logo, where the Appearance dialog asks for it: the user's club may have changed.
+  useEffect(() => updateClubAccent(connected), [connected, dataVersion]);
+  // What a lazily loaded list shows while its code is loaded: the skeleton of a list if its tab is on show.
+  const loadingList = (id: Pane) =>
+    pane === id ? (
+      <div className="workspace">
+        <SkeletonWorkspace />
+      </div>
+    ) : null;
   // The players picked for a comparison: in the player list's profiles and in those opened from a club's squad.
   const comparison = useComparison();
   const { log, error: logError, reload: reloadLog } = useChangeLog();
@@ -164,10 +263,21 @@ function App() {
   const [askedUpdate, setAskedUpdate] = useState(false);
   // Whether the game has loaded a save, or gone back to its main menu, since the data was read.
   const saveChanged = useSaveChanged(connection !== null, dataVersion);
+  // The career the game has loaded: its name and test mark, and whether what was frozen in it waits for the user.
+  const { career, set: setCareer, reload: reloadCareer } = useCareer(connection !== null, dataVersion);
+  // The career's favourites and the profiles it opened last: asked when the app connects and when the game is read
+  // again, which may have found another career.
+  useEffect(() => {
+    if (connected) {
+      void loadKept();
+    }
+  }, [connected, dataVersion]);
   // The command palette: whether it is up, what had focus before it, and what it last asked of a list.
   const [paletteOpen, setPaletteOpen] = useState(false);
   const focusBefore = useRef<Element | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
+  // The keys the user gave the shortcuts: the hover texts and the palette are drawn again when they change.
+  useShortcutsVersion();
 
   const run = useCallback(async (label: string, task: () => Promise<void>) => {
     setBusy(label);
@@ -201,6 +311,7 @@ function App() {
       void call<string | null>("human_club_nation")
         .then(currencyForSave)
         .catch(() => {});
+      setReadings((r) => r + 1);
     });
 
   const reload = () =>
@@ -214,6 +325,7 @@ function App() {
           setRefrozen(again);
         }
         setDataVersion((v) => v + 1);
+        setReadings((r) => r + 1);
       } catch (e) {
         // The Rust side drops the connection when reading fails (e.g. the game was closed).
         setConnection(null);
@@ -254,10 +366,96 @@ function App() {
 
   // Changes were written or undone: the lists and the open profile read the game again, and so does the log.
   // The lists keep their search, filters, sort and selection when they do.
+  const wroteAt = useRef(0);
   const edited = useCallback(() => {
+    wroteAt.current = Date.now();
     setDataVersion((v) => v + 1);
     void reloadLog();
   }, [reloadLog]);
+
+  // What was just written, for the notice that offers to undo it (see `WrittenNotice`): the changes the log has
+  // that it did not have before a write, made on their own and still to be undone. Not in the Changes view, where
+  // each has its Undo beside it.
+  const [written, setWritten] = useState<number[] | null>(null);
+  const loggedBefore = useRef<ReadonlySet<number> | null>(null);
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  useEffect(() => {
+    const before = loggedBefore.current;
+    loggedBefore.current = new Set(log.map((change) => change.id));
+    if (before === null || Date.now() - wroteAt.current > WRITTEN_WITHIN_MS) {
+      return;
+    }
+    const fresh = log
+      .filter(
+        (change) =>
+          !before.has(change.id) &&
+          !change.earlier &&
+          change.batch === null &&
+          change.undoneAt === null &&
+          change.undoable,
+      )
+      .map((change) => change.id);
+    if (fresh.length > 0 && viewNow.current !== "changes") {
+      setWritten(fresh);
+    }
+  }, [log]);
+  const forgetWritten = useCallback(() => setWritten(null), []);
+
+  // What Undo the last change and Redo take, from the palette or the keys while the Changes view is on show: the newest
+  // change of this session that can be undone (one made on its own, not part of a mass edit), and the change undone
+  // most recently that can be written again.
+  const lastUndoable = log.find(
+    (change) => !change.earlier && change.undoneAt === null && change.undoable && change.batch === null,
+  );
+  const lastRedoable = log.reduce<LoggedChange | undefined>(
+    (latest, change) =>
+      change.redoable && change.undoneAt !== null && (latest === undefined || change.undoneAt > (latest.undoneAt ?? 0))
+        ? change
+        : latest,
+    undefined,
+  );
+  // One undo or redo from here at a time: a key held down repeats.
+  const stepping = useRef(false);
+  const step = async (task: () => Promise<unknown>) => {
+    if (stepping.current) {
+      return;
+    }
+    stepping.current = true;
+    setError(null);
+    try {
+      await task();
+      edited();
+    } catch (e) {
+      setError(describeError(e));
+      void reloadLog();
+    } finally {
+      stepping.current = false;
+    }
+  };
+  const undoLast = () => {
+    if (lastUndoable) {
+      void step(() => undoChange(lastUndoable.id));
+    }
+  };
+  // Undo of the notice: the changes it told of go, and what could not be undone is said where errors are.
+  const undoWritten = () => {
+    const ids = written;
+    setWritten(null);
+    if (ids !== null) {
+      void step(async () => {
+        const done = await undoChanges(ids);
+        if (done.failed.length > 0) {
+          throw done.failed[0].error;
+        }
+      });
+    }
+  };
+  const redoLast = () => {
+    if (lastRedoable) {
+      void step(() => redoChange(lastRedoable.id));
+    }
+  };
 
   // A boost for the match that the app put back, the game having moved on from its day: the notice says whose, and the
   // lists and the open profile read the game again.
@@ -269,6 +467,20 @@ function App() {
     [edited],
   );
   useBoostsOver(connection !== null, boostsOver);
+
+  // A career turned on or continued from the career notice: what was frozen again in it is listed as on connecting,
+  // and the lists, the open profile and the change log (another career's history, maybe) read again.
+  const careerOpened = (opened: CareerOpened) => {
+    setCareer(opened.career);
+    setRefrozen(opened.refrozen ?? null);
+    edited();
+  };
+
+  // Freezes or speeds cleared from the frozen notice: the career's counts change, and the game is held differently.
+  const careerCleared = () => {
+    reloadCareer();
+    edited();
+  };
 
   // A version of the game the editor has no profile for is read-only until editing it is allowed.
   const allowEditing = async () => {
@@ -295,6 +507,22 @@ function App() {
       : connection.writable
         ? appText.noteUnknownBuild
         : appText.noteReadOnly;
+  // The status bar's note: what was read, what the pictures come from, and the advice on applying edits. What keeps
+  // the game from being edited is said in the bar itself.
+  const graphicsNotes = useGraphicsNotes(connection?.game.pid ?? null);
+  const statusNote = [
+    ...(connection
+      ? [
+          [
+            playerListText.count(connection.players),
+            staffListText.count(connection.staff),
+            clubListText.count(connection.clubs),
+          ].join(" · "),
+        ]
+      : []),
+    ...graphicsNotes,
+    ...(connection && !editable ? [] : [note]),
+  ].join("\n");
   const arrangesTransfers = connection?.arrangesTransfers ?? false;
   const arrangesLoans = connection?.arrangesLoans ?? false;
   const arrangesSellOn = connection?.arrangesSellOn ?? false;
@@ -331,7 +559,16 @@ function App() {
       });
     }
   };
-  const teamsSwitch = <TeamsSwitch teams={teams} onChange={showTeams} />;
+  // The same element while the choice is the same, so that the lists it is given to are not drawn again for it; it
+  // calls the `showTeams` of the last draw.
+  const latestShowTeams = useRef(showTeams);
+  useLayoutEffect(() => {
+    latestShowTeams.current = showTeams;
+  });
+  const teamsSwitch = useMemo(
+    () => <TeamsSwitch teams={teams} onChange={(next) => latestShowTeams.current(next)} />,
+    [teams],
+  );
 
   // A club's profile, opened from My club: the Clubs tab shows it.
   const openClub = (club: ClubSummary) => {
@@ -340,6 +577,29 @@ function App() {
     setTeams("clubs");
     setRequest({ kind: "club", ask: { row: club } });
   };
+
+  // A club's logo that opens the club (see `ClubLogo`): its row is asked for, and the Clubs tab shows it as `openClub`
+  // does. Edits pending in the open profile ask first. The same function on every draw, so that the lists are not
+  // drawn again for it; it calls the `openClub` of the last draw.
+  const latestOpenClub = useRef(openClub);
+  useLayoutEffect(() => {
+    latestOpenClub.current = openClub;
+  });
+  const clubOpener = useCallback<OpenClub>(
+    (uid, before) =>
+      askToLeave(() => {
+        clubsByUid([uid]).then(
+          ([club]) => {
+            if (club) {
+              before?.();
+              latestOpenClub.current(club);
+            }
+          },
+          (e) => setError(describeError(e)),
+        );
+      }),
+    [],
+  );
 
   // Under a dialog the palette stays shut: the dialog has the keys.
   const openPalette = () => {
@@ -408,6 +668,16 @@ function App() {
         run: profile.toggleEdit,
       });
     }
+    // The profile closed last in the list on show, opened again in a tab of its own.
+    const openTabs = profileTabsOnShow();
+    if (openTabs?.canReopen()) {
+      commands.push({
+        id: "reopen",
+        label: openProfilesText.reopen,
+        shortcut: SHORTCUTS.reopen,
+        run: openTabs.reopen,
+      });
+    }
     // The recipes of the player or the club on show, as its Recipes button offers them: found by typing, not listed.
     const recipes = recipesOnShow();
     recipes?.keys.forEach((key) =>
@@ -427,6 +697,25 @@ function App() {
       label: paletteText.goTo(nationalText.nav),
       run: () => showTeams("nationals"),
     });
+    // Undo and Redo show the Changes view first, where what they did is seen.
+    const inChanges = (then: () => void) => () => {
+      viewChosen.current = true;
+      askToLeave(() => {
+        setView("changes");
+        then();
+      });
+    };
+    if (connection && lastUndoable) {
+      commands.push({
+        id: "undo-last",
+        label: paletteText.undoLast,
+        shortcut: SHORTCUTS.undo,
+        run: inChanges(undoLast),
+      });
+    }
+    if (connection && lastRedoable) {
+      commands.push({ id: "redo", label: paletteText.redo, shortcut: SHORTCUTS.redo, run: inChanges(redoLast) });
+    }
     if (searchable) {
       commands.push({ id: "find", label: paletteText.searchList, shortcut: SHORTCUTS.find, run: focusListSearch });
     }
@@ -462,8 +751,9 @@ function App() {
       }
       return;
     }
-    if (matches(event, SHORTCUTS.apply) || matches(event, SHORTCUTS.reload)) {
-      // Never the web view's own, whatever is up: saving the page, or loading it again.
+    if (isWebViewShortcut(event) || matches(event, SHORTCUTS.apply) || matches(event, SHORTCUTS.reload)) {
+      // Never the web view's own, whatever is up and whatever keys the user gave the shortcuts: searching the page,
+      // printing it, saving it, or loading it again.
       event.preventDefault();
     }
     if (paletteOpen) {
@@ -483,6 +773,29 @@ function App() {
     }
     if (modalOpen()) {
       return;
+    }
+    // The profile closed last in the list on show, opened again.
+    if (matches(event, SHORTCUTS.reopen)) {
+      const openTabs = profileTabsOnShow();
+      if (openTabs?.canReopen()) {
+        event.preventDefault();
+        openTabs.reopen();
+      }
+      return;
+    }
+    // Undo and Redo of the Changes view, but where a box takes the keys for its own text.
+    const typing = document.activeElement?.matches("input, select, textarea") ?? false;
+    if (view === "changes" && connection && !typing) {
+      if (matches(event, SHORTCUTS.undo)) {
+        event.preventDefault();
+        undoLast();
+        return;
+      }
+      if (matches(event, SHORTCUTS.redo) || matches(event, SHORTCUTS.redoOther)) {
+        event.preventDefault();
+        redoLast();
+        return;
+      }
     }
     const tab = VIEWS.findIndex((_, index) => matches(event, viewShortcut(index)));
     if (tab >= 0) {
@@ -557,7 +870,13 @@ function App() {
               {appText.refresh}
             </button>
           )}
-          <SettingsMenu busy={busy !== null} />
+          <SettingsMenu
+            busy={busy !== null}
+            career={connection ? career : null}
+            onCareer={setCareer}
+            onCareerChanged={edited}
+            views={VIEW_LABELS}
+          />
         </div>
       </header>
 
@@ -579,68 +898,103 @@ function App() {
           />
         )}
         {connection && saveChanged && <SaveChangedNotice busy={busy !== null} onReload={reload} />}
-        {connection && refrozen && <FrozenNotice refrozen={refrozen} onDismiss={() => setRefrozen(null)} />}
+        {connection && career && <CareerNotice career={career} version={readings} onOpened={careerOpened} />}
+        {connection && refrozen && (
+          <FrozenNotice refrozen={refrozen} onDismiss={() => setRefrozen(null)} onCleared={careerCleared} />
+        )}
         {error && <div className="banner">{error}</div>}
         {starRequest.shown && <StarRequest onClose={starRequest.close} />}
 
         {connection ? (
-          // All the lists stay mounted, so each keeps its search and selection while another is shown.
+          // A list stays once its tab was shown, so it keeps its search and selection while another is shown.
           <EditorContext.Provider value={editor}>
             <ComparisonContext.Provider value={comparison}>
-              <div className="views">
-                {view === "home" && (
-                  <MyClub
-                    version={dataVersion}
-                    gameDate={connection.gameDate}
-                    onOpenClub={openClub}
-                    onEmpty={() => {
-                      if (!viewChosen.current) {
-                        setView("players");
-                      }
-                    }}
-                  />
-                )}
-                <PlayerBrowser
-                  version={dataVersion}
-                  active={view === "players"}
-                  genderKnown={connection.genderKnown}
-                  madeByGameKnown={connection.madeByGameKnown}
-                  gameDate={connection.gameDate}
-                  comparison={comparison}
-                  request={request?.kind === "player" ? request.ask : null}
-                />
-                <StaffBrowser
-                  version={dataVersion}
-                  active={view === "staff"}
-                  genderKnown={connection.genderKnown}
-                  request={request?.kind === "staff" ? request.ask : null}
-                />
-                <ClubBrowser
-                  version={dataVersion}
-                  active={view === "clubs" && teams === "clubs"}
-                  request={request?.kind === "club" ? request.ask : null}
-                  scope={teamsSwitch}
-                />
-                <NationalBrowser
-                  version={dataVersion}
-                  active={view === "clubs" && teams === "nationals"}
-                  scope={teamsSwitch}
-                />
-                <CompetitionBrowser version={dataVersion} active={view === "competitions"} />
-                <ScoutHub version={dataVersion} active={view === "scouting"} gameDate={connection.gameDate} />
-                {view === "changes" && (
-                  <ChangesView
-                    log={log}
-                    error={logError}
-                    reload={reloadLog}
-                    onUndone={edited}
-                    filter={changeFilter}
-                    onFilter={setChangeFilter}
-                  />
-                )}
-              </div>
+              <ClubOpener.Provider value={clubOpener}>
+                <div className="views">
+                  {view === "home" && (
+                    <MyClub
+                      version={dataVersion}
+                      gameDate={connection.gameDate}
+                      onOpenClub={openClub}
+                      onEmpty={() => {
+                        if (!viewChosen.current) {
+                          setView("players");
+                        }
+                      }}
+                    />
+                  )}
+                  {built("players") && (
+                    <PlayerBrowser
+                      version={dataVersion}
+                      active={view === "players"}
+                      genderKnown={connection.genderKnown}
+                      madeByGameKnown={connection.madeByGameKnown}
+                      ownsClubs={connection.ownsClubs}
+                      gameDate={connection.gameDate}
+                      comparison={comparison}
+                      request={request?.kind === "player" ? request.ask : null}
+                    />
+                  )}
+                  {/* Each of the others in a boundary of its own: one that is being loaded leaves the rest as they
+                      are. */}
+                  {built("staff") && (
+                    <Suspense fallback={loadingList("staff")}>
+                      <StaffBrowser
+                        version={dataVersion}
+                        active={view === "staff"}
+                        genderKnown={connection.genderKnown}
+                        request={request?.kind === "staff" ? request.ask : null}
+                      />
+                    </Suspense>
+                  )}
+                  {built("clubs") && (
+                    <Suspense fallback={loadingList("clubs")}>
+                      <ClubBrowser
+                        version={dataVersion}
+                        active={view === "clubs" && teams === "clubs"}
+                        request={request?.kind === "club" ? request.ask : null}
+                        scope={teamsSwitch}
+                      />
+                    </Suspense>
+                  )}
+                  {built("nationals") && (
+                    <Suspense fallback={loadingList("nationals")}>
+                      <NationalBrowser
+                        version={dataVersion}
+                        active={view === "clubs" && teams === "nationals"}
+                        scope={teamsSwitch}
+                      />
+                    </Suspense>
+                  )}
+                  {built("competitions") && (
+                    <Suspense fallback={loadingList("competitions")}>
+                      <CompetitionBrowser version={dataVersion} active={view === "competitions"} />
+                    </Suspense>
+                  )}
+                  {built("scouting") && (
+                    <Suspense fallback={null}>
+                      <ScoutHub version={dataVersion} active={view === "scouting"} gameDate={connection.gameDate} />
+                    </Suspense>
+                  )}
+                  {view === "changes" && (
+                    <ChangesView
+                      log={log}
+                      error={logError}
+                      reload={reloadLog}
+                      onUndone={edited}
+                      filter={changeFilter}
+                      onFilter={setChangeFilter}
+                    />
+                  )}
+                </div>
+              </ClubOpener.Provider>
             </ComparisonContext.Provider>
           </EditorContext.Provider>
+        ) : busy === appText.connecting ? (
+          // The game is being read: the shape of the list that comes, in place of the connect card.
+          <div className="workspace">
+            <SkeletonWorkspace />
+          </div>
         ) : (
           checked && (
             <ConnectPanel
@@ -651,10 +1005,42 @@ function App() {
             />
           )
         )}
+        {connection && written && (
+          <WrittenNotice key={written[0]} count={written.length} onUndo={undoWritten} onGone={forgetWritten} />
+        )}
       </div>
 
       <footer className="colophon">
-        <div className="colophon-main">
+        <span className={`status ${connection ? "on" : ""}`} data-tip={statusNote}>
+          <span className="dot" />
+          <span className="status-word">{connection ? appText.connected : appText.notConnected}</span>
+          {connection && (
+            <span className="status-text">
+              {/* The career's name first, where it is known, with the tag of a test save after it. */}
+              {career?.name && (
+                <>
+                  {career.name}
+                  {career.test && (
+                    <>
+                      {" "}
+                      <span className="tag">{careerText.test}</span>
+                    </>
+                  )}
+                  {" · "}
+                </>
+              )}
+              {describeGame(connection.game)}
+            </span>
+          )}
+        </span>
+        {/* Why the game cannot be edited is never left to a note. */}
+        {connection && !editable && (
+          <span className="colophon-warning" data-tip={note}>
+            {note}
+          </span>
+        )}
+        {!inTauri && <span className="tag">{appText.previewTag}</span>}
+        <span className="colophon-end">
           <span className="colophon-name">
             FMLibreEditor{update.current && ` ${update.current}`} · {appText.stage}
           </span>
@@ -665,30 +1051,11 @@ function App() {
             </button>
           )}
           {connection && <CopyDiagnostics className="update-link" />}
-          <span className={`status ${connection ? "on" : ""}`}>
-            <span className="dot" />
-            <span className="status-text">
-              {connection
-                ? [
-                    describeGame(connection.game),
-                    playerListText.count(connection.players),
-                    staffListText.count(connection.staff),
-                    clubListText.count(connection.clubs),
-                  ].join(" · ")
-                : appText.notConnected}
-            </span>
-          </span>
-          {!inTauri && <span className="tag">{appText.previewTag}</span>}
-        </div>
-        <div className="colophon-notes">
-          <p className="sidebar-note" data-tip={note}>
-            {note}
-          </p>
-          <GraphicsStatus game={connection?.game.pid ?? null} />
-        </div>
+        </span>
       </footer>
 
       <Tips />
+      {connection && <MiniProfiles version={dataVersion} />}
 
       {whatsNew.shown && (
         <WhatsNewDialog notes={whatsNew.shown} updated={whatsNew.updated} onClose={whatsNew.close} />

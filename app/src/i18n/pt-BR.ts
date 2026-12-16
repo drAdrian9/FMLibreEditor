@@ -118,6 +118,12 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "Esta regra de substituição não pode ser selecionada.",
   "subs.noSettings": () => "Nenhuma fase iniciada desta competição tem regras de substituição.",
   "team.nobodyInjured": () => "Ninguém neste time está lesionado.",
+  "development.targetDate": () => "Escolha uma data depois da data do jogo.",
+  "development.targetLow": (p) =>
+    p.ability ? `Ele já tem ${p.ability} de habilidade atual: escolha mais.` : "Ele já tem essa habilidade atual.",
+  "development.targetHigh": (p) =>
+    p.potential ? `Isso passa do potencial dele, ${p.potential}.` : "Isso passa do potencial dele.",
+  "development.targetFast": () => "Precisaria de mais de +20 por mês: escolha uma data mais distante ou uma meta menor.",
   "team.noCohesion": () =>
     "O editor não consegue ler o entrosamento deste time: esta versão do jogo ainda não foi verificada para isso, ou nenhum jogador tem registro no clube.",
   "boost.noDate": () =>
@@ -129,6 +135,10 @@ const errors: ErrorTexts = {
       : "Este time não joga hoje: o reforço vale só para um dia de partida.",
   "boost.noFixtures": () =>
     "O editor não consegue ler as partidas nesta versão do jogo, então não sabe quando é dia de partida.",
+  "template.name": () => "Dê um nome ao modelo.",
+  "template.empty": () => "Nenhuma das alterações selecionadas é um valor que um modelo possa guardar.",
+  "template.mixed": () => "Um modelo guarda valores de um só tipo. Selecione só alterações de jogadores, de funcionários ou de clubes.",
+  "template.full": () => "Não há espaço para outro modelo. Exclua um antes.",
   "team.noTactics": () =>
     "O editor não consegue ler o quanto este time conhece a tática: esta versão do jogo ainda não foi verificada para isso, ou o time não joga com uma tática que você escolhe.",
   "edit.unknownField": (p) => `Não existe um campo editável “${p.field}” aqui.`,
@@ -193,6 +203,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "Você não treina nenhum clube neste save, então não há para quem observar jogadores.",
   "scout.noTactic": (p) => `Não foi possível ler a tática de ${p.club} no jogo.`,
   "scout.notPlaced": () => "O jogador não está em uma posição da tática.",
+  "scouting.noTactic": () => "O jogo não tem tática para este time.",
   "scout.unknownRole": (p) => `O editor não conhece a função ${p.role}.`,
   "setup.steamRunning": () =>
     "A Steam está aberta, então as opções de inicialização do FM27 foram mantidas; a ponte em si está instalada. Feche a Steam e " +
@@ -641,6 +652,8 @@ export const ptBR: Strings = withEnglish({
 
   profile: {
     close: "Fechar perfil",
+    addFavourite: "Adicionar aos favoritos",
+    removeFavourite: "Remover dos favoritos",
     loading: "Carregando perfil…",
     /** The handle on the left edge of the panel. */
     resize: "Redimensionar o painel do perfil",
@@ -929,14 +942,11 @@ export const ptBR: Strings = withEnglish({
      * The line beside the search box. `sorted` is the order a column header was clicked for, or null while the
      * list is in its default order (best current ability first); its `by` is a name from `sortNames`.
      */
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} jogadores`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · mostrando os ${shown} primeiros por habilidade atual`
-        : `${count} · mostrando os ${shown} primeiros por ${sorted.by}, ordem ${sorted.ascending ? "crescente" : "decrescente"}`;
+        ? `${count} · ordenados por habilidade atual`
+        : `${count} · ordenados por ${sorted.by}, ordem ${sorted.ascending ? "crescente" : "decrescente"}`;
     },
     /** The message under an empty table; `filtered` is whether any filter is in effect. */
     empty: (query: string, filtered: boolean) => {
@@ -980,11 +990,21 @@ export const ptBR: Strings = withEnglish({
       toggleActive: (count: number) => `Filtros ativos: ${count}`,
       nationSecondary: "Combinar também a nacionalidade secundária",
       nationSecondaryActive: "Nacionalidade secundária incluída",
+      more: "Mais filtros",
+      fewer: "Menos filtros",
+      chips: "Filtros ativos",
+      removeChip: (label) => `Remover o filtro: ${label}`,
+      chipValue: (label, value) => `${label}: ${value}`,
+      noMatch: "Nenhuma correspondência",
       clear: "Limpar",
       /** The entry of the position select that is no filter. */
       any: "Qualquer",
       position: "Posição",
       /** Whom the list shows: the select's name, and its choices after `any`. */
+      show: "Mostrar",
+      everyone: "Todos",
+      favourites: "Favoritos",
+      recent: "Abertos recentemente",
       gender: "Gênero",
       men: "Homens",
       women: "Mulheres",
@@ -994,14 +1014,32 @@ export const ptBR: Strings = withEnglish({
       /** The hint in an empty age input. */
       minPlaceholder: "Mín",
       maxPlaceholder: "Máx",
-      minCurrentAbility: "HA mín.",
-      minCurrentAbilityTitle: "Habilidade atual mínima",
-      minPotentialAbility: "POT mín.",
-      minPotentialAbilityTitle: "Habilidade potencial mínima",
-      minValue: "Valor mínimo",
-      maxValue: "Valor máximo",
+      currentAbility: "HA",
+      currentAbilityTitle: "Habilidade atual",
+      potentialAbility: "POT",
+      potentialAbilityTitle: "Habilidade potencial",
+      height: "Altura",
+      minHeight: "Altura mínima",
+      maxHeight: "Altura máxima",
+      wage: "Salário",
+      homegrownNation: "Formado no país",
+      homegrownClub: "Formado no clube",
+      hideOwnClub: "Ocultar meu clube",
+      strongFoot: "Pé preferido",
+      footLeft: "Esquerdo",
+      footRight: "Direito",
+      injured: "Lesionado",
+      injuredOnly: "Somente lesionados",
+      notInjuredOnly: "Somente não lesionados",
+      banned: "Suspenso",
+      bannedOnly: "Somente suspensos",
+      notBannedOnly: "Somente não suspensos",
+      traits: "Traços",
+      traitsTitle: "Movimentos preferidos: jogadores com pelo menos um dos escolhidos",
+      traitsPick: "Traço",
+      traitsAdd: "Adicionar traço",
+      traitsRemove: (name: string) => (name ? `Remover ${name}` : "Remover esta linha"),
       /** The hint in an empty ability input: what it accepts. */
-      abilityPlaceholder: "1–200",
       nation: "País",
       club: "Clube",
       freeAgentsOnly: "Só sem clube",
@@ -1067,14 +1105,11 @@ export const ptBR: Strings = withEnglish({
      * list is in its default order (the human manager first, then the best current ability); its `by` is a name from
      * `sortNames`.
      */
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} funcionários`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · mostrando os ${shown} primeiros por habilidade atual`
-        : `${count} · mostrando os ${shown} primeiros por ${sorted.by}, ordem ${sorted.ascending ? "crescente" : "decrescente"}`;
+        ? `${count} · ordenados por habilidade atual`
+        : `${count} · ordenados por ${sorted.by}, ordem ${sorted.ascending ? "crescente" : "decrescente"}`;
     },
     /** The message under an empty table; `filtered` is whether any filter is in effect. */
     empty: (query: string, filtered: boolean) => {
@@ -1383,10 +1418,7 @@ export const ptBR: Strings = withEnglish({
     /** In the status line, once connected. */
     count: (total: number) => `${format(total)} clubes`,
     search: "Buscar clubes por nome ou UID",
-    summary: (total: number, shown: number) =>
-      total > shown
-        ? `${format(total)} clubes · mostrando os ${shown} primeiros por reputação`
-        : `${format(total)} clubes`,
+    summary: (total: number) => `${format(total)} clubes · ordenados por reputação`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1431,8 +1463,7 @@ export const ptBR: Strings = withEnglish({
     /** The name of the Clubs tab's switch between the clubs and the national teams, for assistive technology. */
     switchLabel: "Clubes ou seleções",
     search: "Buscar países por nome, código ou UID",
-    summary: (total: number, shown: number) =>
-      total > shown ? `${format(total)} seleções · mostrando as ${shown} primeiras por reputação` : `${format(total)} seleções`,
+    summary: (total: number) => `${format(total)} seleções · ordenadas por reputação`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1510,7 +1541,8 @@ export const ptBR: Strings = withEnglish({
       staffNote: "Lido do jogo; não é editado aqui. A função é a que cada um tem na federação, não em um clube.",
     },
     /** Beside Heal all, Inspire all and Refresh all, which the senior team has: whom they cover, and where undoing is. */
-    actionsHint: "As ações valem para todos os jogadores que a seleção principal lista. Também dá para desfazer na tela Alterações.",
+    actionsHint: "As ações valem para todos os jogadores que esta seleção lista. Também dá para desfazer na tela Alterações.",
+    atItsBestTitle: "Curar todos, Motivar todos e Recuperar todos com um clique; um Desfazer reverte tudo",
     /** For a nation the game keeps no team for. */
     noTeams: "O jogo não guarda seleções para este país, então não há elenco nem reputação para mostrar.",
     reading: "Lendo o elenco…",
@@ -1807,6 +1839,9 @@ export const ptBR: Strings = withEnglish({
     themeSystem: "Sistema",
     themeLight: "Claro",
     themeDark: "Escuro",
+    themeNavy: "Azul-marinho",
+    themeBlack: "Preto",
+    themeContrast: "Alto contraste",
     settingsBack: "Voltar",
 
     // The note at the foot of the sidebar; which one shows depends on the connection (see `ConnectionInfo.editable`).
@@ -1820,6 +1855,7 @@ export const ptBR: Strings = withEnglish({
 
     // The status line and the busy texts beside it
     notConnected: "Desconectado",
+    connected: "Conectado",
     /** Beside the status line in a plain browser, where fixtures stand in for the game. */
     previewTag: "prévia no navegador · dados de exemplo",
     /** In place of the game's date when it could not be read, and the note it shows on hover. */
@@ -2164,7 +2200,9 @@ export const ptBR: Strings = withEnglish({
       /** The player, member of staff or club the change was made to. */
       name: "Nome",
       field: "Campo",
-      change: "Alteração",
+      before: "Antes",
+      after: "Depois",
+      lasts: "Duração",
       status: "Status",
     },
     /** The small tag after a name. */
@@ -2208,7 +2246,7 @@ export const ptBR: Strings = withEnglish({
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "Buscar alterações por nome, UID, campo ou clube",
+    searchPlaceholder: "Buscar alterações por nome, UID, campo, clube ou nota",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "Sessão",
     sessions: { all: "Todas", this: "Esta sessão", earlier: "Sessões anteriores" } satisfies Record<SessionChoice, string>,
@@ -2227,6 +2265,36 @@ export const ptBR: Strings = withEnglish({
     batchMatching: (matching: number, total: number) => `${format(matching)} de ${format(total)} correspondem`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "Nenhuma alteração corresponde à busca e aos filtros.",
+
+    lasting: { save: "No save", season: "Nesta temporada", open: "Com o app aberto" },
+    lastingTitle: {
+      save: "Fica depois que o jogo salva.",
+      season: "Até o jogo preparar a próxima temporada.",
+      open: "O jogo põe o próprio valor de volta ao carregar o save; o app escreve este de novo enquanto está conectado.",
+    },
+    addNote: "Adicionar nota",
+    editNote: "Editar a nota",
+    pickAll: "Selecionar todas as alterações mostradas",
+    pickChange: "Selecionar esta alteração",
+    picked: (count: number) => (count === 1 ? "1 selecionada" : `${format(count)} selecionadas`),
+    undoPicked: "Desfazer selecionadas",
+    clearPicked: "Limpar",
+    redo: "Refazer",
+    redoTitle: "Escreve o valor de novo, como uma nova alteração.",
+    mark: "Marca",
+    markPlaceholder: "Nome da marca",
+    addMark: "Adicionar",
+    saveTemplate: "Salvar como modelo",
+    saveTemplateTitle: (menu: string) => `Guarda estes valores para escrever em outros, a partir de ${menu} em um perfil.`,
+    templatePlaceholder: "Nome do modelo",
+    saveTemplateButton: "Salvar",
+    templateSaved: (name: string) => `Salvo como "${name}"`,
+    markSince: (count: number) => `${changeCount(count)} desde então`,
+    undoSince: "Desfazer desde aqui",
+    undoSinceTitle: "Desfaz o que o editor escreveu desde esta marca. O que o jogo fez desde então fica.",
+    removeMark: "Remover a marca",
+    undoUntilLoad: "Dá para desfazer até o jogo carregar um save ou o app fechar.",
+    undoUntilMove: "Dá para desfazer até o jogo fazer a operação, no dia seguinte.",
   },
 
   /** Exporting players or clubs to a file: the button in the toolbar of the player and club lists and its dialog. */
@@ -2340,6 +2408,12 @@ export const ptBR: Strings = withEnglish({
       "Restrinja antes a busca ou os filtros.",
     loadingFields: "Lendo os campos…",
     fieldsFailed: (reason: string) => `Não foi possível ler os campos: ${reason}`,
+    applyTo: "Aplicar a",
+    targetPicked: (count) => `As linhas selecionadas (${format(count)})`,
+    targetView: (count) => `As linhas visíveis (${format(count)})`,
+    targetAll: (count) => `Todas as correspondências (${format(count)})`,
+    scopePicked: (entity, total) => `Selecionados na lista: ${entityCount[entity](total)}`,
+    scopeView: (entity, total) => `Visíveis na lista: ${entityCount[entity](total)}`,
 
     // The fields to change
     /** The groups of the field select, in the order the dialog lists them. */
@@ -2964,6 +3038,8 @@ export const ptBR: Strings = withEnglish({
     // Above the table
     players: (count: number) => (count === 1 ? "1 jogador" : `${format(count)} jogadores`),
     averageAge: (age: string) => `idade média ${age}`,
+    averageEnergy: (value: string) => `energia média ${value}`,
+    averageMorale: (value: string) => `moral média ${value}`,
     captains: (captain: string, viceCaptain: string) => `Capitão: ${captain} · Vice-capitão: ${viceCaptain}`,
 
     // The actions on the whole team
@@ -3027,6 +3103,14 @@ export const ptBR: Strings = withEnglish({
     },
     moreActions: "Mais ações",
     moreActionsTitle: "As ações sobre o time todo, uma de cada vez",
+    chooseButtons: "Escolher botões…",
+    chooseButtonsTitle: "Quais ações ficam como botões na linha",
+    buttonsDialog: {
+      title: "Botões da linha",
+      note: "Uma ação marcada é um botão; as outras ficam em Mais ações.",
+      reset: "Redefinir",
+      close: "Fechar",
+    },
     destroyDialog: {
       title: "Destruir este time?",
       doesHeading: "Para todos os jogadores da lista, inclusive os emprestados",
@@ -3295,6 +3379,7 @@ export const ptBR: Strings = withEnglish({
       probability: "probabilidade",
       fee: "valor",
       similarity: "semelhança",
+      gain: "ganho",
     },
     backToScoutOrder: "Voltar à ordem do olheiro",
     showMore: (count: number) => `Mostrar mais ${format(count)}`,
@@ -3313,11 +3398,14 @@ export const ptBR: Strings = withEnglish({
       wage: "Salário",
       note: "Nota do olheiro",
       money: "Valor",
+      gain: "Ganho",
       value: "Valor de mercado",
     },
     probabilityInfo:
       "Qual a chance de o jogador entrar no seu clube — uma estimativa a partir do valor, do contrato, do clube e da reputação dele.",
     probabilityInfoLabel: "O que é a probabilidade?",
+    /** The hover of the Gain column. */
+    gainTitle: "Quantos pontos o encaixe total do melhor XI subiria com ele",
     fitTitle: (inPossession: string | null, outOfPossession: string | null, position: string) =>
       [
         inPossession !== null && `Com a bola: ${inPossession}`,
@@ -3356,7 +3444,14 @@ export const ptBR: Strings = withEnglish({
       },
       attention: "Merece atenção:",
       allFine: "Todas as linhas parecem equilibradas.",
-      views: { label: "Mostrar o elenco como", pitch: "Campo", table: "Tabela" },
+      views: { label: "Mostrar o elenco como", pitch: "Campo", table: "Tabela", eleven: "Melhor XI" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "ninguém",
+        total: (n: string) => `Encaixe total ${n}`,
+        leftOut: (names: string) => `De fora: ${names}`,
+        withUnavailable: "Contar também lesionados e suspensos",
+      },
       pitchLabel: "O elenco no campo, linha por linha",
       coverCount: (count: number) => `${format(count)} podem cobrir`,
       adviceFor: (position: string) => `Conselho de contratação para ${position}`,
@@ -3729,6 +3824,12 @@ export const ptBR: Strings = withEnglish({
     failed: (reason: string) => `Não foi possível procurar o seu clube: ${reason}`,
     manager: (name: string) => `Treinador: ${name}`,
     following: "Um clube que você acompanha",
+    nextMatch: (date: string) => `Próximo jogo: ${date}`,
+    atHome: "C",
+    away: "F",
+    atHomeTitle: "Em casa",
+    awayTitle: "Fora",
+    opponentTitle: "Abrir o perfil deste clube",
     clubsLabel: "Seus clubes",
     openProfile: "Perfil do clube",
     openProfileTitle: "Abre este clube na aba Clubes: instalações, finanças, estádio e mais",
@@ -3746,10 +3847,12 @@ export const ptBR: Strings = withEnglish({
       bannedHint: "Jogadores com uma suspensão",
       lowMoraleHint: (below: string) => `Jogadores com moral abaixo de ${below}`,
       tiredHint: (below: string) => `Jogadores com energia abaixo de ${below}`,
-      unrestHint: "Jogadores com quem alguns companheiros estão insatisfeitos",
       contractsHint: (months: number) => `Jogadores cujos contratos terminam em até ${months} meses`,
-      none: "Nenhum",
+      development: "Evolução",
+      developmentHint: "Habilidade atual comparada à de um mês atrás, pelos registros semanais do app",
       more: (count: number) => `e mais ${format(count)}`,
+      listed: (title: string, count: number) => `${title}: ${count === 1 ? "1 jogador" : `${format(count)} jogadores`}`,
+      showAll: "Mostrar todos",
     },
   },
 
@@ -3797,6 +3900,16 @@ export const ptBR: Strings = withEnglish({
     leftLabel: "O que a receita mantém",
     undo: "Desfazer esta receita",
     undoTitle: "Grava de volta no jogo tudo o que esta receita alterou",
+    templates: "Modelos",
+    template: "Modelo",
+    templateValues: (count: number) => (count === 1 ? "1 valor" : `${format(count)} valores`),
+    templateNow: "Agora",
+    templateAfter: "Depois",
+    templateTable: "Valores que o modelo gravaria",
+    templateNothing: "Nada a gravar: os valores já são os mesmos.",
+    deleteTemplate: "Excluir modelo",
+    cancel: "Cancelar",
+    templateApplied: (written: number, refused: number) => `${written === 1 ? "1 valor gravado" : `${format(written)} valores gravados`}, ${format(refused)} recusado${refused === 1 ? "" : "s"}`,
   },
 
   /**
@@ -3805,8 +3918,6 @@ export const ptBR: Strings = withEnglish({
    */
   progress: {
     tabsLabel: "Seções do perfil do jogador",
-    tabs: { overview: "Perfil", progress: "Evolução" },
-    lockedWhileEdited: "Termine a edição para abrir esta aba",
     openTab: "Abrir a aba Evolução",
     loading: "Lendo os registros…",
     failed: (reason: string) => `Não foi possível ler os registros: ${reason}`,
@@ -3819,6 +3930,9 @@ export const ptBR: Strings = withEnglish({
     valueTitle: "Valor",
     attributesTitle: "Atributos que mudaram",
     noAttributeChanges: (date: string) => `Nenhum atributo mudou desde ${date}.`,
+    gameGave: "Jogo",
+    editorGave: "Editor",
+    shares: (game: string, editor: string) => `Jogo ${game} · editor ${editor}`,
     emptyTitle: "Nada para comparar ainda",
     emptyText:
       "Enquanto o app está aberto, ele anota as habilidades, o valor e os atributos de cada jogador uma vez por semana do tempo do jogo. Continue jogando com o app aberto e a evolução deste jogador aparece aqui.",
@@ -3835,21 +3949,25 @@ export const ptBR: Strings = withEnglish({
   development: {
     label: "Velocidade de evolução",
     normal: "Normal",
-    times: (speed: number) => `×${speed}`,
+    perMonth: (amount: string) => `+${amount} por mês`,
     mixed: "Misto",
-    title: "Cada aumento de HA dado pelo jogo vale tantas vezes, até a POT, com o app aberto",
+    title: "A HA que ele ganha no mínimo a cada mês, até a POT, com o app aberto",
     info: {
       label: "Como funciona a velocidade de evolução?",
-      note:
-        "Quando o jogo aumenta a habilidade atual de um jogador, o app multiplica o aumento pela velocidade, até o " +
-        "potencial dele. O jogo o distribui pelos atributos no próximo passo de evolução, cerca de uma vez por mês. " +
-        "Funciona com o app aberto e conectado e é lembrado para este save.",
+      note: "Ele ganha pelo menos essa habilidade atual por mês; o que o jogo dá conta para isso. Para no potencial dele.",
     },
-    set: (count: number, speed: number) => `Velocidade de evolução ×${speed} para ${playerCount(count)}`,
+    set: (count: number, amount: string) => `Evolução +${amount} por mês para ${playerCount(count)}`,
     normalAgain: (count: number) => `Evolução normal para ${playerCount(count)}`,
-    tagTitle: (speed: number) => `Evolui ${speed} vezes mais rápido com o app aberto`,
+    tagTitle: (amount: string) => `Ganha pelo menos ${amount} de habilidade atual por mês com o app aberto`,
     nationLabel: "Velocidade de evolução dos jogadores",
     nationTitle: (count: number) => `Vale para ${playerCount(count)} da nação no jogo, onde quer que joguem`,
+    target: {
+      label: "Meta",
+      ability: "Habilidade atual a alcançar",
+      date: "Data para alcançá-la",
+      set: "Definir",
+      title: "Define a velocidade que o leva a essa habilidade atual nessa data",
+    },
   },
 
   palette: {
@@ -3858,6 +3976,8 @@ export const ptBR: Strings = withEnglish({
     placeholder: "Buscar jogadores, funcionários, clubes e comandos",
     placeholderCommands: "Buscar comandos",
     commands: "Comandos",
+    recent: "Abertos recentemente",
+    favourites: "Favoritos",
     goTo: (list: string) => `Ir para ${list}`,
     searchList: "Buscar nesta lista",
     editProfile: "Editar este perfil",
@@ -3871,7 +3991,20 @@ export const ptBR: Strings = withEnglish({
     hintMove: "Mover",
     hintOpen: "Abrir",
     hintClose: "Fechar",
+    undoLast: "Desfazer a última alteração",
+    redo: "Refazer",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    shortcuts: {
+      menu: "Atalhos de teclado…",
+      title: "Atalhos de teclado",
+      action: "Ação",
+      keys: "Teclas",
+      press: "Pressione as novas teclas",
+      reset: "Redefinir",
+      resetAll: "Redefinir tudo",
+      taken: (keys, action) => `${keys} já é usado por ${action}`,
+      reserved: (keys) => `${keys} é um atalho do sistema`,
+    },
   },
 
   /**
@@ -3889,6 +4022,44 @@ export const ptBR: Strings = withEnglish({
     link: "Novidades",
     command: "Novidades desta versão",
     versions: {
+      "0.6.0": [
+        {
+          title: "Mais rápido e sem travamentos.",
+          text: "A janela não para mais enquanto o editor lê o jogo: a espera mais longa caiu de 3,5 segundos para um quinquagésimo de segundo. Uma busca responde em cerca de 60 ms, onde levava 220, um perfil abre em 60, onde levava 170, e o app carrega cerca de um sétimo do que carregava ao iniciar.",
+        },
+        {
+          title: "Tabelas.",
+          text: "As listas mostram todas as linhas, não só as primeiras centenas. Mova, redimensione, oculte e adicione colunas, ordene por várias e salve layouts com um nome. Selecione várias linhas, clique com o botão direito em uma linha para abrir o menu dela e dê um clique duplo em uma célula para editar o valor ali mesmo.",
+        },
+        {
+          title: "Perfis.",
+          text: "Um perfil aparece em abas sob um cabeçalho que não sai do lugar e pode ocupar a janela inteira. Mantenha vários abertos como abas, fixe-os, volte e avance ou coloque dois lado a lado. Pare o ponteiro sobre um nome para ver um perfil pequeno e marque seus favoritos com uma estrela.",
+        },
+        {
+          title: "Carreiras separadas.",
+          text: "O que você congela, as velocidades de evolução, o histórico de alterações e os registros semanais agora seguem o arquivo de save, então a cópia de uma carreira salva com outro nome começa com os seus próprios.",
+        },
+        {
+          title: "Velocidade de evolução.",
+          text: "+1, +2, +3 ou +5 de habilidade atual por mês, ou uma meta de habilidade até uma data, no lugar de ×2 a ×10: o que o jogo dá conta para isso, então um mês traz o que a velocidade diz.",
+        },
+        {
+          title: "Alterações.",
+          text: "Um aviso oferece Desfazer logo depois de uma gravação. Na tela Alterações, dê uma nota a uma alteração, desfaça várias de uma vez, grave de novo uma desfeita, coloque marcas no histórico e salve valores como modelo para gravar em outro.",
+        },
+        {
+          title: "Meu clube e Observação.",
+          text: "Meu clube mostra o próximo jogo, as médias do time e quem evoluiu recentemente, e você escolhe quais ações de time viram botões. A Observação tem o Melhor XI para a tática que você usa e o que uma contratação acrescentaria a ele; a aba Tática de um jogador lista o encaixe dele em cada função.",
+        },
+        {
+          title: "Mais novidades.",
+          text: "Configurações de Aparência (escala, altura das linhas, cores dos atributos, um destaque do seu clube, mais três temas), atalhos de teclado que você pode mudar, mais filtros de jogadores e as ações de time e os congelamentos para uma seleção.",
+        },
+        {
+          title: "Correções.",
+          text: "O jogador de um time B não é mais tomado por um jogador emprestado: a transferência dele pode ser agendada para o dia seguinte.",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0.",
@@ -4070,6 +4241,157 @@ export const ptBR: Strings = withEnglish({
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  career: {
+    heldBack: "O app não sabe qual é este arquivo de save, então nada está congelado ou acelerado ainda.",
+    heldLast: (frozen, development) => {
+      const parts = [
+        frozen > 0 && (frozen === 1 ? "1 congelamento" : `${format(frozen)} congelamentos`),
+        development > 0 &&
+          (development === 1 ? "1 velocidade de evolução" : `${format(development)} velocidades de evolução`),
+      ].filter(Boolean);
+      if (parts.length === 0) {
+        return "Da última vez, algo ficou em espera.";
+      }
+      const one = parts.length === 1 && frozen + development === 1;
+      return `Da última vez, ${parts.join(" e ")} ${one ? (frozen === 1 ? "estava ativo" : "estava ativa") : "estavam ativos"}.`;
+    },
+    turnOn: "Ativar",
+    notNow: "Agora não",
+    unseen: "O app nunca viu este arquivo de save, então nada está congelado ou acelerado nele.",
+    continueHint: "Se for uma carreira que o app conhece, continue-a aqui.",
+    continueNamed: (name) => `Continuar “${name}”`,
+    continueEarlier: "Continuar os saves anteriores",
+    brings: (frozen, development, count) =>
+      [
+        frozen > 0 && (frozen === 1 ? "1 congelamento" : `${format(frozen)} congelamentos`),
+        development > 0 &&
+          (development === 1 ? "1 velocidade de evolução" : `${format(development)} velocidades de evolução`),
+        count > 0 && changeCount(count),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    newSave: "É um save novo",
+    test: "Teste",
+    menu: "Carreira…",
+    title: "Carreira",
+    name: "Nome",
+    save: "Salvar",
+    noFile: "O app não sabe o arquivo deste save, então não distingue a carreira de uma cópia dela.",
+    testSave: "Save de teste",
+    testNote: "Um save para testar coisas. Marcado na linha de status.",
+    frozen: (count) => `Congelados: ${format(count)}`,
+    development: (count) => `Velocidades de evolução: ${format(count)}`,
+    unfreezeAll: "Descongelar tudo",
+    allToNormal: "Tudo no normal",
+    unfrozen: (count) => `${format(count)} descongelados`,
+    normalAgain: (count) => `${format(count)} de volta à velocidade do jogo`,
+    close: "Fechar",
+    allSpeedsNormal: "Todas as velocidades no normal",
+  },
+
+  tableColumns: {
+    menu: "Colunas",
+    general: "Geral",
+    reset: "Redefinir colunas",
+    resize: (name: string) => `Redimensionar ${name}`,
+    sortKey: (place: number) => `Chave de ordenação ${place}`,
+    layout: "Layout",
+    layoutDefault: "Padrão",
+    layoutCustom: "Personalizado",
+    saveLayout: "Salvar layout como…",
+    layoutName: "Nome do layout",
+    layoutPlaceholder: "Nome do layout",
+    deleteLayout: "Excluir layout",
+    replaceLayout: (name: string) => `Já existe um layout chamado “${name}”. Substituir?`,
+    layoutsFull: (max: number) => `Dá para salvar até ${max} layouts. Exclua um antes, ou substitua um pelo nome.`,
+    ready: {
+      wonderkids: "Busca de joias",
+      contracts: "Controle de contratos",
+      hidden: "Atributos ocultos",
+      transfers: "Lista de transferências",
+      goalkeepers: "Análise de goleiros",
+      physical: "Desempenho físico",
+    },
+  },
+
+  listRows: {
+    picked: (count) => count === 1 ? "1 selecionada" : `${format(count)} selecionadas`,
+    cut: (max) => `Shift+clique seleciona até ${format(max)} linhas`,
+    clear: "Limpar",
+    menu: "Ações da linha",
+    open: "Abrir perfil",
+    favourite: "Adicionar aos favoritos",
+    unfavourite: "Remover dos favoritos",
+    copyUid: "Copiar UID",
+    copyName: "Copiar nome",
+    massEdit: "Edição em massa…",
+    cellChanges: "Alterações na lista",
+    cellProblem: (name: string, problem: string) => `${name}: ${problem}`,
+  },
+
+  appearance: {
+    menu: "Aparência…",
+    title: "Aparência",
+    scale: "Escala da interface",
+    density: "Densidade das tabelas",
+    compact: "Compacta",
+    normal: "Normal",
+    comfortable: "Confortável",
+    bands: "Cores dos atributos",
+    bandColour: (from: number, to: number) => `Cor de ${from}–${to}`,
+    limit: (band: number) => `Valor mais alto da faixa ${band}`,
+    reset: "Redefinir",
+    clubAccent: "Destaque do meu clube",
+    clubAccentNote: "Usa a cor do escudo do seu clube.",
+    close: "Fechar",
+  },
+
+  profileTabs: {
+    tabs: {
+      overview: "Visão geral",
+      attributes: "Atributos",
+      tactics: "Tática",
+      contract: "Contrato",
+      health: "Saúde",
+      personal: "Pessoal",
+      progress: "Evolução",
+      history: "Histórico",
+    },
+    staffTabsLabel: "Seções do perfil do funcionário",
+    hasChanges: "tem alterações",
+    fullWindow: "Janela inteira",
+    besideList: "Ao lado da lista",
+    none: "Nenhuma",
+    frozen: "Congelado",
+    frozenParts: { attributes: "Atributos", fitness: "Energia e ritmo de jogo", positions: "Posições" },
+    noHistory: "Nada foi alterado aqui com o editor ainda",
+    roleFit: {
+      title: "Encaixe na função",
+      showAll: (n: number) => `Mostrar tudo (${format(n)})`,
+      showFewer: "Mostrar menos",
+      lowestNote: "Subir os atributos principais mais baixos é o que mais sobe o encaixe.",
+    },
+  },
+
+  openProfiles: {
+    label: "Perfis abertos",
+    notApplied: "alterações não aplicadas",
+    close: "Fechar aba",
+    pin: "Fixar aba",
+    unpin: "Desafixar aba",
+    menu: "Ações da aba",
+    closeOne: "Fechar",
+    closeOthers: "Fechar as outras",
+    back: "Voltar",
+    forward: "Avançar",
+    noBack: "Nenhum perfil anterior",
+    noForward: "Nenhum perfil seguinte",
+    pair: "Dois perfis lado a lado",
+    single: "Um perfil",
+    openInTab: "Abrir em nova aba",
+    reopen: "Reabrir o perfil fechado",
   },
 
   errors,

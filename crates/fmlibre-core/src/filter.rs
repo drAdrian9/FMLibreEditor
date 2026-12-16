@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::clubs::ClubSummary;
+use crate::columns::{PlayerColumn, StaffColumn};
 use crate::date::FmDate;
 use crate::details::{ATTRIBUTE_GROUPS, POSITIONS};
-use crate::player_facts::{Foot, Standing};
+use crate::player_facts::Standing;
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
 use crate::scouting::known_value;
 use crate::staff::{STAFF_ATTRIBUTE_GROUPS, StaffSummary};
@@ -58,6 +59,141 @@ impl AttributeBound {
     }
 }
 
+/// Whether `text` contains `needle`, ignoring accents and case; an empty needle matches anything.
+fn contains(text: Option<&str>, needle: Option<&str>) -> bool {
+    match needle.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(needle) => text.is_some_and(|text| fold(text).contains(&fold(needle))),
+        None => true,
+    }
+}
+
+/// The person-level filters a player and a member of staff share, borrowed from one list filter: both lists match
+/// these fields the same way, so the rules live here once.
+struct PersonFilter<'a> {
+    min_age: Option<u16>,
+    max_age: Option<u16>,
+    min_current_ability: Option<u16>,
+    max_current_ability: Option<u16>,
+    min_potential_ability: Option<i16>,
+    max_potential_ability: Option<i16>,
+    /// Part of the nation's name; with `nation_secondary` a secondary nationality matches too.
+    nation: Option<&'a str>,
+    nation_secondary: bool,
+    /// Part of the club's name, accents and case ignored.
+    club: Option<&'a str>,
+    club_uid: Option<u32>,
+    contract_expires_by: Option<FmDate>,
+    women: Option<bool>,
+    attributes: &'a [AttributeBound],
+}
+
+/// The fields of a player's or a member of staff's summary that [`PersonFilter`] reads.
+struct PersonFields<'a> {
+    age: Option<u16>,
+    current_ability: u16,
+    potential_ability: i16,
+    nation: Option<&'a str>,
+    secondary_nations: &'a [String],
+    club: Option<&'a str>,
+    club_uid: Option<u32>,
+    contract_expires: Option<FmDate>,
+    woman: Option<bool>,
+    attributes: &'a [u8],
+}
+
+impl<'a> PersonFilter<'a> {
+    fn of_player(filter: &'a PlayerFilter) -> Self {
+        Self {
+            min_age: filter.min_age,
+            max_age: filter.max_age,
+            min_current_ability: filter.min_current_ability,
+            max_current_ability: filter.max_current_ability,
+            min_potential_ability: filter.min_potential_ability,
+            max_potential_ability: filter.max_potential_ability,
+            nation: filter.nation.as_deref(),
+            nation_secondary: filter.nation_secondary,
+            club: filter.club.as_deref(),
+            club_uid: filter.club_uid,
+            contract_expires_by: filter.contract_expires_by,
+            women: filter.women,
+            attributes: &filter.attributes,
+        }
+    }
+
+    fn of_staff(filter: &'a StaffFilter) -> Self {
+        Self {
+            min_age: filter.min_age,
+            max_age: filter.max_age,
+            min_current_ability: filter.min_current_ability,
+            max_current_ability: filter.max_current_ability,
+            min_potential_ability: filter.min_potential_ability,
+            max_potential_ability: filter.max_potential_ability,
+            nation: filter.nation.as_deref(),
+            nation_secondary: false,
+            club: filter.club.as_deref(),
+            club_uid: filter.club_uid,
+            contract_expires_by: filter.contract_expires_by,
+            women: filter.women,
+            attributes: &filter.attributes,
+        }
+    }
+
+    /// Whether `person` keeps to the filters. `index` places the entity's attributes, so a bound over one it does
+    /// not have keeps to none.
+    fn matches(&self, person: PersonFields<'_>, index: &HashMap<&'static str, usize>) -> bool {
+        // Several nations parted by commas: any of them will do.
+        let nation = any_of(self.nation, |needle| {
+            let needle = fold(needle);
+            person.nation.is_some_and(|name| fold(name).contains(&needle))
+                || (self.nation_secondary && person.secondary_nations.iter().any(|name| fold(name).contains(&needle)))
+        });
+        self.min_age.is_none_or(|min| person.age.is_some_and(|age| age >= min))
+            && self.max_age.is_none_or(|max| person.age.is_some_and(|age| age <= max))
+            && self.min_current_ability.is_none_or(|min| person.current_ability >= min)
+            && self.max_current_ability.is_none_or(|max| person.current_ability <= max)
+            && self.min_potential_ability.is_none_or(|min| person.potential_ability >= min)
+            && self.max_potential_ability.is_none_or(|max| person.potential_ability <= max)
+            && nation
+            && contains(person.club, self.club)
+            && self.club_uid.is_none_or(|uid| person.club_uid == Some(uid))
+            && self.contract_expires_by.is_none_or(|by| person.contract_expires.is_some_and(|end| end <= by))
+            && self.women.is_none_or(|women| person.woman == Some(women))
+            && self.attributes.iter().all(|bound| bound.holds(index, person.attributes))
+    }
+}
+
+impl<'a> PersonFields<'a> {
+    fn of_player(player: &'a PlayerSummary) -> Self {
+        Self {
+            age: player.age,
+            current_ability: player.current_ability,
+            potential_ability: player.potential_ability,
+            nation: player.nation.as_deref(),
+            secondary_nations: &player.secondary_nations,
+            club: player.club.as_deref(),
+            club_uid: player.club_uid,
+            contract_expires: player.contract_expires,
+            woman: player.woman,
+            attributes: &player.attributes,
+        }
+    }
+
+    fn of_staff(member: &'a StaffSummary) -> Self {
+        Self {
+            age: member.age,
+            current_ability: member.current_ability,
+            potential_ability: member.potential_ability,
+            nation: member.nation.as_deref(),
+            secondary_nations: &[],
+            club: member.club.as_deref(),
+            club_uid: member.club_uid,
+            contract_expires: member.contract_expires,
+            woman: member.woman,
+            attributes: &member.attributes,
+        }
+    }
+}
+
 /// Filters the player list applies on top of a name search. Unset fields match everyone.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -70,9 +206,9 @@ pub struct PlayerFilter {
     pub max_current_ability: Option<u16>,
     pub min_potential_ability: Option<i16>,
     pub max_potential_ability: Option<i16>,
-    /// Bounds on the wage, in pounds a week: a player without a contract matches none.
-    pub min_wage: Option<i32>,
-    pub max_wage: Option<i32>,
+    /// Inclusive bounds on his height in centimetres; a player whose height is not known matches none.
+    pub min_height: Option<u16>,
+    pub max_height: Option<u16>,
     /// Bounds on the asking price, in pounds: a player whose club has set none matches none.
     pub min_asking_price: Option<i32>,
     pub max_asking_price: Option<i32>,
@@ -87,6 +223,12 @@ pub struct PlayerFilter {
     pub club: Option<String>,
     /// Only players of the club with this UID, e.g. those a player can swap with.
     pub club_uid: Option<u32>,
+    /// Leaves out the players of the clubs the user's human managers run; the lists' commands fill `exclude_clubs`
+    /// from the clubs they know.
+    pub exclude_own_club: bool,
+    /// The clubs `exclude_own_club` leaves out, filled by the lists' commands; never read from the window.
+    #[serde(skip)]
+    pub exclude_clubs: Vec<u32>,
     /// Only players without a club.
     pub free_agents: bool,
     /// Only players whose contract ends on or before this date.
@@ -94,6 +236,21 @@ pub struct PlayerFilter {
     /// Only players their club has put on the transfer list, and on the loan list.
     pub transfer_listed: bool,
     pub loan_listed: bool,
+    /// Inclusive bounds on his wage in pounds a week; a player without a contract matches none.
+    pub min_wage: Option<i32>,
+    pub max_wage: Option<i32>,
+    /// Part of the name of a nation he was trained in, and of a club he was trained at (his homegrown status),
+    /// accents and case ignored.
+    pub homegrown_nation: Option<String>,
+    pub homegrown_club: Option<String>,
+    /// The stronger foot to keep.
+    pub strong_foot: Option<StrongFoot>,
+    /// Only players injured now (`Some(true)`), or only those who are not (`Some(false)`).
+    pub injured: Option<bool>,
+    /// The same for bans.
+    pub banned: Option<bool>,
+    /// Bits of traits he must have at least one of, as [`crate::PlayerLayout::traits`] numbers them.
+    pub traits: Vec<u8>,
     /// `Some(true)` for women only, `Some(false)` for men only. Whom the layout cannot tell apart matches neither.
     pub women: Option<bool>,
     /// `Some(true)` for the players the game made (newgens) only, `Some(false)` for the database's own only. Whom the
@@ -101,12 +258,9 @@ pub struct PlayerFilter {
     pub made_by_game: Option<bool>,
     /// Bounds on attributes, every one of which must hold.
     pub attributes: Vec<AttributeBound>,
-    /// Bounds on the height, in centimetres, and on how much he can still grow (potential less current ability).
-    pub min_height: Option<u16>,
-    pub max_height: Option<u16>,
+    /// Bounds on how much he can still grow (potential less current ability).
     pub min_growth: Option<i32>,
     pub max_growth: Option<i32>,
-    pub foot: Option<Foot>,
     /// The keys of the personality types to keep (see [`PlayerSummary::personality_type`]); none keeps them all.
     pub personalities: Vec<String>,
     /// The least positions he plays naturally or nearly so, rated 15 or more.
@@ -118,47 +272,63 @@ pub struct PlayerFilter {
     /// Of the transfer list, the loan list, no club and a release clause, any one asked for is enough; every one
     /// asked for has to hold otherwise.
     pub any_status: bool,
-    /// His standing with a club: the one the user manages, whose UID and nation's the app fills in.
+    /// Whether he is of the nation of the club the user manages, which the app fills in, or not.
     pub standing: Option<Standing>,
     #[serde(skip)]
-    pub standing_club: Option<u32>,
-    #[serde(skip)]
     pub standing_nation: Option<u32>,
+    /// Only the players with these UIDs, e.g. the user's favourites; an empty list matches no one.
+    pub uids: Option<Vec<u32>>,
+}
+
+/// Whether `uid` is among `uids`, where the filter asks for some; every UID is when it does not.
+fn among(uids: Option<&[u32]>, uid: u32) -> bool {
+    uids.is_none_or(|uids| uids.contains(&uid))
+}
+
+/// A player's stronger foot, as his two foot ratings tell it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StrongFoot {
+    Left,
+    Right,
+}
+
+/// What a caller must read into the players' summaries before [`PlayerFilter::matches`] can answer the filter.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlayerFilterNeeds {
+    /// The secondary nationalities and the nations and clubs he was trained in: [`PlayerSummary::secondary_nations`],
+    /// [`PlayerSummary::trained_nations`] and [`PlayerSummary::trained_clubs`].
+    pub relations: bool,
+    /// Whether he is injured and whether he is banned: [`PlayerSummary::injured`] and [`PlayerSummary::banned`].
+    pub medical: bool,
 }
 
 impl PlayerFilter {
-    /// Whether the filter asks for the players' release clauses, and for where they were trained: those are read only
-    /// when one does (see `player_facts.rs`).
-    pub fn asks_release_clause(&self) -> bool {
-        self.release_clause || self.min_release_clause.is_some() || self.max_release_clause.is_some()
+    /// Resolves the filter's derived fields before matching: fills `exclude_clubs` from the clubs the user's human
+    /// managers run, and reports the lazy reads `matches` needs. Call it before every `matches` over summaries that
+    /// a search or export has not filled yet.
+    pub fn prepare(&mut self, own_clubs: &[u32]) -> PlayerFilterNeeds {
+        self.fill_own_clubs(own_clubs);
+        PlayerFilterNeeds { relations: self.asks_relations(), medical: self.asks_medical() }
     }
 
-    pub fn asks_training(&self) -> bool {
-        matches!(self.standing, Some(Standing::TrainedAtClub | Standing::TrainedInNation))
+    /// Whether the filter asks for secondary nationalities or trainings: only alongside a non-blank name, since without
+    /// one they change nothing.
+    pub fn asks_relations(&self) -> bool {
+        self.asks_secondary_nation() || non_blank(&self.homegrown_nation) || non_blank(&self.homegrown_club)
     }
 
-    /// Whether he is available in the ways asked for (see [`PlayerFilter::any_status`]).
-    fn status(&self, p: &PlayerSummary) -> bool {
-        let asked = [
-            (self.transfer_listed, p.transfer_listed),
-            (self.loan_listed, p.loan_listed),
-            (self.free_agents, p.club.is_none()),
-            (self.release_clause, p.facts.release_clause.is_some()),
-        ];
-        let mut asked = asked.into_iter().filter(|&(asked, _)| asked).map(|(_, holds)| holds).peekable();
-        if self.any_status && asked.peek().is_some() { asked.any(|holds| holds) } else { asked.all(|holds| holds) }
+    /// Whether the filter asks for injuries and bans, which the summaries do not hold until read.
+    pub fn asks_medical(&self) -> bool {
+        self.injured.is_some() || self.banned.is_some()
     }
 
-    /// Whether he has the standing asked for; with no club of the user's to have it with, nobody has.
-    fn stands(&self, p: &PlayerSummary) -> bool {
-        let Some(standing) = self.standing else {
-            return true;
-        };
-        match standing {
-            Standing::TrainedAtClub => self.standing_club.is_some_and(|uid| p.facts.trained_clubs.contains(&uid)),
-            Standing::TrainedInNation => self.standing_nation.is_some_and(|uid| p.facts.trained_nations.contains(&uid)),
-            Standing::Domestic => self.standing_nation.is_some_and(|uid| p.nation_uid == Some(uid)),
-            Standing::Foreign => self.standing_nation.is_some_and(|uid| p.nation_uid.is_some_and(|his| his != uid)),
+    /// Fills the clubs `exclude_own_club` leaves out from the clubs the user's human managers run; empties them when
+    /// the filter does not ask for it. Only [`PlayerFilter::prepare`] calls it, so a caller cannot fill the wrong ones.
+    fn fill_own_clubs(&mut self, own: &[u32]) {
+        self.exclude_clubs.clear();
+        if self.exclude_own_club {
+            self.exclude_clubs.extend_from_slice(own);
         }
     }
 
@@ -175,38 +345,23 @@ impl PlayerFilter {
             }
             None => true,
         };
-        let nation = any_of(self.nation.as_deref(), |nation| {
-            contains(p.nation.as_deref(), Some(nation))
-                || (self.nation_secondary
-                    && p.secondary_nations.iter().any(|name| contains(Some(name.as_str()), Some(nation))))
-        });
-        let excluded = self.exclude_nation.as_deref().unwrap_or_default().split(',');
+        let height_known = p.height_cm > 0;
         position
-            && self.min_age.is_none_or(|min| p.age.is_some_and(|age| age >= min))
-            && self.max_age.is_none_or(|max| p.age.is_some_and(|age| age <= max))
-            && self.min_current_ability.is_none_or(|min| p.current_ability >= min)
-            && self.max_current_ability.is_none_or(|max| p.current_ability <= max)
-            && self.min_potential_ability.is_none_or(|min| p.potential_ability >= min)
-            && self.max_potential_ability.is_none_or(|max| p.potential_ability <= max)
-            && within(p.wage, self.min_wage, self.max_wage)
-            && within(p.asking_price, self.min_asking_price, self.max_asking_price)
-            && nation
-            && excluded.map(Some).all(|nation| excludes(p.nation.as_deref(), nation))
-            && contains(p.club.as_deref(), self.club.as_deref())
-            && self.club_uid.is_none_or(|uid| p.club_uid == Some(uid))
-            && self.status(p)
-            && self.contract_expires_by.is_none_or(|by| p.contract_expires.is_some_and(|end| end <= by))
-            && within(p.facts.release_clause, self.min_release_clause, self.max_release_clause)
-            && within(Some(p.facts.height).filter(|&cm| cm > 0), self.min_height, self.max_height)
-            && within(p.growth(), self.min_growth, self.max_growth)
-            && self.foot.is_none_or(|foot| p.prefers(foot))
-            && self.min_positions.is_none_or(|least| p.positions.len() >= least)
-            && self.stands(p)
-            && (self.personalities.is_empty()
-                || p.personality_type().is_some_and(|key| self.personalities.iter().any(|wanted| wanted == key)))
-            && self.women.is_none_or(|women| p.woman == Some(women))
+            && among(self.uids.as_deref(), p.uid)
+            && PersonFilter::of_player(self).matches(PersonFields::of_player(p), &PLAYER_ATTRIBUTES)
+            && self.min_height.is_none_or(|min| height_known && p.height_cm >= min)
+            && self.max_height.is_none_or(|max| height_known && p.height_cm <= max)
+            && !p.club_uid.is_some_and(|uid| self.exclude_clubs.contains(&uid))
+            && self.min_wage.is_none_or(|min| p.wage.is_some_and(|wage| wage >= min))
+            && self.max_wage.is_none_or(|max| p.wage.is_some_and(|wage| wage <= max))
+            && contains_any(&p.trained_nations, self.homegrown_nation.as_deref())
+            && contains_any(&p.trained_clubs, self.homegrown_club.as_deref())
+            && self.strong_foot.is_none_or(|foot| foot_holds(foot, &p.attributes))
+            && self.injured.is_none_or(|injured| p.injured == injured)
+            && self.banned.is_none_or(|banned| p.banned == banned)
+            && (self.traits.is_empty() || self.traits.iter().any(|&bit| bit < 64 && p.traits >> bit & 1 == 1))
+            && self.fork_matches(p)
             && self.made_by_game.is_none_or(|made| p.made_by_game == Some(made))
-            && self.attributes.iter().all(|bound| bound.holds(&PLAYER_ATTRIBUTES, &p.attributes))
     }
 }
 
@@ -222,6 +377,11 @@ pub struct PlayerListFilter {
 }
 
 impl PlayerListFilter {
+    /// Resolves the list's derived fields before matching, as [`PlayerFilter::prepare`] does.
+    pub fn prepare(&mut self, own_clubs: &[u32]) -> PlayerFilterNeeds {
+        self.player.prepare(own_clubs)
+    }
+
     pub fn matches(&self, player: &PlayerSummary) -> bool {
         (self.min_value.is_none() && self.max_value.is_none()
             || known_value(player.transfer_value).map(i64::from).is_some_and(|value| {
@@ -231,7 +391,6 @@ impl PlayerListFilter {
     }
 }
 
-/// Whether `text` contains `needle`, ignoring accents and case; an empty needle matches anything.
 /// Whether `holds` for any of the names in `list`, parted by commas; true for no list, or one with nothing in it.
 fn any_of(list: Option<&str>, holds: impl Fn(&str) -> bool) -> bool {
     let mut names = list.unwrap_or_default().split(',').map(str::trim).filter(|name| !name.is_empty()).peekable();
@@ -246,16 +405,35 @@ fn excludes(text: Option<&str>, needle: Option<&str>) -> bool {
     }
 }
 
-fn contains(text: Option<&str>, needle: Option<&str>) -> bool {
+/// Whether any of `names` contains `needle`, ignoring accents and case; an empty needle matches anything.
+fn contains_any(names: &[String], needle: Option<&str>) -> bool {
     match needle.map(str::trim).filter(|n| !n.is_empty()) {
-        Some(needle) => text.is_some_and(|text| fold(text).contains(&fold(needle))),
+        Some(needle) => {
+            let needle = fold(needle);
+            names.iter().any(|name| fold(name).contains(&needle))
+        }
         None => true,
     }
 }
 
-/// Columns the player list can be sorted by.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Whether `option` holds a text with something in it but spaces.
+fn non_blank(option: &Option<String>) -> bool {
+    option.as_deref().is_some_and(|text| !text.trim().is_empty())
+}
+
+/// Whether a player's foot ratings in `attributes` say his stronger foot is `foot`: the higher of the two, and neither
+/// where they are equal, as FM shows "Either".
+fn foot_holds(foot: StrongFoot, attributes: &[u8]) -> bool {
+    let rating = |key: &str| player_attribute(key).and_then(|i| attributes.get(i)).copied().unwrap_or(0);
+    let (left, right) = (rating("left_foot"), rating("right_foot"));
+    match foot {
+        StrongFoot::Left => left > right,
+        StrongFoot::Right => right > left,
+    }
+}
+
+/// Columns the player list can be sorted by: those every row has, or one it can add (see [`PlayerColumn`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PlayerSort {
     #[default]
     CurrentAbility,
@@ -266,6 +444,31 @@ pub enum PlayerSort {
     Club,
     ContractExpires,
     Value,
+    Column(PlayerColumn),
+}
+
+impl<'de> Deserialize<'de> for PlayerSort {
+    /// A sort as the window names it: "currentAbility", "contractExpires", … or the id of an added column
+    /// ("attribute.pace", "height").
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let by = String::deserialize(deserializer)?;
+        Ok(match by.as_str() {
+            "currentAbility" => Self::CurrentAbility,
+            "potentialAbility" => Self::PotentialAbility,
+            "age" => Self::Age,
+            "name" => Self::Name,
+            "nation" => Self::Nation,
+            "club" => Self::Club,
+            "contractExpires" => Self::ContractExpires,
+            "value" => Self::Value,
+            other => Self::Column(PlayerColumn::parse(other).ok_or_else(|| unknown_sort::<D>(other))?),
+        })
+    }
+}
+
+/// What a sort no list knows fails with.
+fn unknown_sort<'de, D: Deserializer<'de>>(by: &str) -> D::Error {
+    serde::de::Error::custom(format!("unknown sort: {by}"))
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
@@ -279,7 +482,14 @@ pub struct PlayerOrder {
 /// accents or case. The sort is stable: equal players keep their order, which after a
 /// search is best first.
 pub fn sort_players(players: &mut [&PlayerSummary], order: PlayerOrder) {
-    sort_rows(players, order.ascending, |p| match order.by {
+    sort_players_by(players, &[order]);
+}
+
+/// Sorts `players` by the keys `orders`, each its own way: the first decides, the next decides between the players the
+/// first ties, and so on. Equal players keep their order, as with [`sort_players`].
+pub fn sort_players_by(players: &mut [&PlayerSummary], orders: &[PlayerOrder]) {
+    let ascending: Vec<bool> = orders.iter().map(|order| order.ascending).collect();
+    sort_rows(players, &ascending, |p, at| match orders[at].by {
         PlayerSort::CurrentAbility => Some(SortKey::Number(p.current_ability.into())),
         PlayerSort::PotentialAbility => Some(SortKey::Number(p.potential_ability.into())),
         PlayerSort::Age => p.age.map(|age| SortKey::Number(age.into())),
@@ -288,6 +498,8 @@ pub fn sort_players(players: &mut [&PlayerSummary], order: PlayerOrder) {
         PlayerSort::Club => p.club.as_deref().map(SortKey::Text),
         PlayerSort::ContractExpires => p.contract_expires.map(|end| SortKey::Number(end.to_number())),
         PlayerSort::Value => known_value(p.transfer_value).map(|value| SortKey::Number(value.into())),
+        PlayerSort::Column(PlayerColumn::FullName) => p.full_name.as_deref().map(SortKey::Text),
+        PlayerSort::Column(column) => column.value(p).map(SortKey::Number),
     });
 }
 
@@ -297,9 +509,10 @@ enum SortKey<'a> {
     Text(&'a str),
 }
 
-/// Sorts `rows` by what `key` gives each, the lowest first when `ascending`; the rows it gives nothing for go last
-/// either way. The sort is stable: equal rows keep their order.
-fn sort_rows<'a, T>(rows: &mut [&'a T], ascending: bool, key: impl Fn(&'a T) -> Option<SortKey<'a>>) {
+/// Sorts `rows` by the keys `key` gives each, key by key: key `at` the lowest first when `ascending[at]`, and only
+/// between the rows the keys before it tie. The rows a key gives nothing for go last among them either way. The sort is
+/// stable: rows equal in every key keep their order.
+fn sort_rows<'a, T>(rows: &mut [&'a T], ascending: &[bool], key: impl Fn(&'a T, usize) -> Option<SortKey<'a>>) {
     /// A key as it is compared.
     #[derive(PartialEq, Eq, PartialOrd, Ord)]
     enum Compared {
@@ -308,20 +521,31 @@ fn sort_rows<'a, T>(rows: &mut [&'a T], ascending: bool, key: impl Fn(&'a T) -> 
     }
     // Fold each distinct text once rather than on every comparison.
     let mut folded: HashMap<&str, String> = HashMap::new();
-    let mut keyed: Vec<(Option<Compared>, &'a T)> = rows
+    let mut keyed: Vec<(Vec<Option<Compared>>, &'a T)> = rows
         .iter()
         .map(|&row| {
-            let compared = key(row).map(|key| match key {
-                SortKey::Number(number) => Compared::Number(number),
-                SortKey::Text(text) => Compared::Text(folded.entry(text).or_insert_with(|| fold(text)).clone()),
-            });
+            let compared = (0..ascending.len())
+                .map(|at| {
+                    key(row, at).map(|key| match key {
+                        SortKey::Number(number) => Compared::Number(number),
+                        SortKey::Text(text) => Compared::Text(folded.entry(text).or_insert_with(|| fold(text)).clone()),
+                    })
+                })
+                .collect();
             (compared, row)
         })
         .collect();
-    keyed.sort_by(|(a, _), (b, _)| match (a, b) {
-        (Some(a), Some(b)) if ascending => a.cmp(b),
-        (Some(a), Some(b)) => b.cmp(a),
-        _ => b.is_some().cmp(&a.is_some()),
+    keyed.sort_by(|(a, _), (b, _)| {
+        a.iter()
+            .zip(b)
+            .zip(ascending)
+            .map(|((a, b), &ascending)| match (a, b) {
+                (Some(a), Some(b)) if ascending => a.cmp(b),
+                (Some(a), Some(b)) => b.cmp(a),
+                _ => b.is_some().cmp(&a.is_some()),
+            })
+            .find(|ordering| ordering.is_ne())
+            .unwrap_or(std::cmp::Ordering::Equal)
     });
     for (slot, (_, row)) in rows.iter_mut().zip(keyed) {
         *slot = row;
@@ -341,7 +565,9 @@ pub struct StaffFilter {
     pub min_age: Option<u16>,
     pub max_age: Option<u16>,
     pub min_current_ability: Option<u16>,
+    pub max_current_ability: Option<u16>,
     pub min_potential_ability: Option<i16>,
+    pub max_potential_ability: Option<i16>,
     /// Part of the nation's name, accents and case ignored.
     pub nation: Option<String>,
     /// Part of the employer's name, accents and case ignored.
@@ -356,32 +582,26 @@ pub struct StaffFilter {
     pub women: Option<bool>,
     /// Bounds on attributes, every one of which must hold.
     pub attributes: Vec<AttributeBound>,
+    /// Only the staff with these ids, e.g. the user's favourites; an empty list matches no one.
+    pub uids: Option<Vec<u32>>,
 }
 
 impl StaffFilter {
     pub fn matches(&self, s: &StaffSummary) -> bool {
-        self.job.is_none_or(|job| match s.job {
-            Some(code) => code == job || code == job + 1,
-            // Someone without a contract has no job: he matches one he would be fit for, as FM's own search does by
-            // the jobs he would take.
-            None => crate::advice::job_suitability(s, job).is_some_and(|score| score >= FIT_FOR_JOB),
-        }) && self.min_age.is_none_or(|min| s.age.is_some_and(|age| age >= min))
-            && self.max_age.is_none_or(|max| s.age.is_some_and(|age| age <= max))
-            && self.min_current_ability.is_none_or(|min| s.current_ability >= min)
-            && self.min_potential_ability.is_none_or(|min| s.potential_ability >= min)
-            && contains(s.nation.as_deref(), self.nation.as_deref())
-            && contains(s.club.as_deref(), self.club.as_deref())
-            && self.club_uid.is_none_or(|uid| s.club_uid == Some(uid))
+        among(self.uids.as_deref(), s.uid)
+            && self.job.is_none_or(|job| match s.job {
+                Some(code) => code == job || code == job + 1,
+                // Someone without a contract has no job: he matches one he would be fit for, as FM's own search does by
+                // the jobs he would take.
+                None => crate::advice::job_suitability(s, job).is_some_and(|score| score >= FIT_FOR_JOB),
+            })
+            && PersonFilter::of_staff(self).matches(PersonFields::of_staff(s), &STAFF_ATTRIBUTES)
             && (!self.unemployed || s.job.is_none())
-            && self.contract_expires_by.is_none_or(|by| s.contract_expires.is_some_and(|end| end <= by))
-            && self.women.is_none_or(|women| s.woman == Some(women))
-            && self.attributes.iter().all(|bound| bound.holds(&STAFF_ATTRIBUTES, &s.attributes))
     }
 }
 
-/// Columns the staff list can be sorted by.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Columns the staff list can be sorted by: those every row has, or one it can add (see [`StaffColumn`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StaffSort {
     #[default]
     CurrentAbility,
@@ -390,6 +610,23 @@ pub enum StaffSort {
     Name,
     Nation,
     Club,
+    Column(StaffColumn),
+}
+
+impl<'de> Deserialize<'de> for StaffSort {
+    /// A sort as the window names it, as for [`PlayerSort`].
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let by = String::deserialize(deserializer)?;
+        Ok(match by.as_str() {
+            "currentAbility" => Self::CurrentAbility,
+            "potentialAbility" => Self::PotentialAbility,
+            "age" => Self::Age,
+            "name" => Self::Name,
+            "nation" => Self::Nation,
+            "club" => Self::Club,
+            other => Self::Column(StaffColumn::parse(other).ok_or_else(|| unknown_sort::<D>(other))?),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
@@ -402,13 +639,21 @@ pub struct StaffOrder {
 /// Sorts `staff` by `order` as [`sort_players`] sorts players. Unlike the search's own order, it does not put the
 /// human manager first.
 pub fn sort_staff(staff: &mut [&StaffSummary], order: StaffOrder) {
-    sort_rows(staff, order.ascending, |s| match order.by {
+    sort_staff_by(staff, &[order]);
+}
+
+/// Sorts `staff` by the keys `orders` as [`sort_players_by`] sorts players.
+pub fn sort_staff_by(staff: &mut [&StaffSummary], orders: &[StaffOrder]) {
+    let ascending: Vec<bool> = orders.iter().map(|order| order.ascending).collect();
+    sort_rows(staff, &ascending, |s, at| match orders[at].by {
         StaffSort::CurrentAbility => Some(SortKey::Number(s.current_ability.into())),
         StaffSort::PotentialAbility => Some(SortKey::Number(s.potential_ability.into())),
         StaffSort::Age => s.age.map(|age| SortKey::Number(age.into())),
         StaffSort::Name => Some(SortKey::Text(&s.name)),
         StaffSort::Nation => s.nation.as_deref().map(SortKey::Text),
         StaffSort::Club => s.club.as_deref().map(SortKey::Text),
+        StaffSort::Column(StaffColumn::FullName) => s.full_name.as_deref().map(SortKey::Text),
+        StaffSort::Column(column) => column.value(s).map(SortKey::Number),
     });
 }
 
@@ -446,6 +691,52 @@ fn within<T: PartialOrd + Copy>(value: Option<T>, min: Option<T>, max: Option<T>
     value.is_some_and(|value| min.is_none_or(|min| value >= min) && max.is_none_or(|max| value <= max))
 }
 
+/// The players' standing with the club the user manages, and the ways he can be had: what the fork adds to the filter.
+impl PlayerFilter {
+    /// Whether the filter asks for the players' release clauses, which are read only when one does (see
+    /// `player_facts.rs`).
+    pub fn asks_release_clause(&self) -> bool {
+        self.release_clause || self.min_release_clause.is_some() || self.max_release_clause.is_some()
+    }
+
+    /// Whether he is available in the ways asked for (see [`PlayerFilter::any_status`]).
+    fn status(&self, p: &PlayerSummary) -> bool {
+        let asked = [
+            (self.transfer_listed, p.transfer_listed),
+            (self.loan_listed, p.loan_listed),
+            (self.free_agents, p.club.is_none()),
+            (self.release_clause, p.facts.release_clause.is_some()),
+        ];
+        let mut asked = asked.into_iter().filter(|&(asked, _)| asked).map(|(_, holds)| holds).peekable();
+        if self.any_status && asked.peek().is_some() { asked.any(|holds| holds) } else { asked.all(|holds| holds) }
+    }
+
+    /// Whether he is of the nation of the club the user manages, or not, as asked; with no such club nobody is.
+    fn stands(&self, p: &PlayerSummary) -> bool {
+        match self.standing {
+            None => true,
+            Some(Standing::Domestic) => self.standing_nation.is_some_and(|uid| p.nation_uid == Some(uid)),
+            Some(Standing::Foreign) => {
+                self.standing_nation.is_some_and(|uid| p.nation_uid.is_some_and(|his| his != uid))
+            }
+        }
+    }
+
+    /// The fork's own conditions, after upstream's.
+    fn fork_matches(&self, p: &PlayerSummary) -> bool {
+        let excluded = self.exclude_nation.as_deref().unwrap_or_default().split(',');
+        excluded.map(Some).all(|nation| excludes(p.nation.as_deref(), nation))
+            && within(p.asking_price, self.min_asking_price, self.max_asking_price)
+            && self.status(p)
+            && within(p.facts.release_clause, self.min_release_clause, self.max_release_clause)
+            && within(p.growth(), self.min_growth, self.max_growth)
+            && self.min_positions.is_none_or(|least| p.positions.len() >= least)
+            && self.stands(p)
+            && (self.personalities.is_empty()
+                || p.personality_type().is_some_and(|key| self.personalities.iter().any(|wanted| wanted == key)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -457,33 +748,21 @@ mod tests {
             id: None,
             uid: 1,
             name: name.to_owned(),
-            full_name: None,
-            date_of_birth: None,
             age,
             nation: Some("Türkiye".to_owned()),
-            nation_uid: None,
-            secondary_nations: Vec::new(),
             club: club.map(str::to_owned),
-            club_uid: None,
-            positions: Vec::new(),
             contract_expires: Some(FmDate { year: 2027, month: 6, day: 30 }),
             current_ability: ca,
             potential_ability: ca as i16 + 10,
             position_ratings,
-            nation_address: 0,
             attributes: vec![10; PLAYER_ATTRIBUTES.len()],
-            transfer_listed: false,
-            loan_listed: false,
-            transfer_value: None,
             woman: Some(false),
             reputation: 0,
             wage: None,
             asking_price: None,
             value: None,
             made_by_game: Some(false),
-            facts: Default::default(),
-            address: 0,
-            shift: 0,
+            ..PlayerSummary::test(1, name)
         }
     }
 
@@ -649,6 +928,29 @@ mod tests {
     }
 
     #[test]
+    fn only_the_uids_asked_for() {
+        let mut striker = player("Arda", Some(19), 140, Some("Fenerbahçe"), 18);
+        striker.uid = 7;
+        let mut coach = staff("Ten Hag", Some(55), 140, Some("Fenerbahçe"), Some(10));
+        coach.uid = 9;
+        let players = |uids: Option<Vec<u32>>| PlayerFilter { uids, ..Default::default() };
+        let staff = |uids: Option<Vec<u32>>| StaffFilter { uids, ..Default::default() };
+        assert!(players(None).matches(&striker) && staff(None).matches(&coach));
+        assert!(players(Some(vec![3, 7])).matches(&striker) && staff(Some(vec![9])).matches(&coach));
+        assert!(!players(Some(vec![3])).matches(&striker) && !staff(Some(vec![7])).matches(&coach));
+        // An empty list is nobody, not everyone.
+        assert!(!players(Some(Vec::new())).matches(&striker) && !staff(Some(Vec::new())).matches(&coach));
+        // The other filters still hold.
+        let young = PlayerFilter { max_age: Some(18), ..players(Some(vec![7])) };
+        assert!(!young.matches(&striker));
+        // As the window sends it, alongside the list's own fields.
+        let sent: PlayerListFilter = serde_json::from_str(r#"{"uids":[7],"minValue":0}"#).unwrap();
+        assert_eq!(sent.player.uids.as_deref(), Some(&[7][..]));
+        let sent: StaffFilter = serde_json::from_str(r#"{"uids":[]}"#).unwrap();
+        assert!(!sent.matches(&coach));
+    }
+
+    #[test]
     fn secondary_nation() {
         let other = player("Other", None, 100, None, 1);
         let mut player = player("Arda", Some(19), 140, Some("Fenerbahçe"), 18);
@@ -732,6 +1034,140 @@ mod tests {
         let no_age = player("Unknown", None, 100, None, 1);
         assert!(!PlayerFilter { max_age: Some(30), ..PlayerFilter::default() }.matches(&no_age));
         assert!(PlayerFilter { free_agents: true, ..PlayerFilter::default() }.matches(&no_age));
+    }
+
+    #[test]
+    fn player_filters_do_not_leave_out_clubs_unless_asked() {
+        let mut striker = player("Arda", Some(19), 140, Some("Fenerbahçe"), 18);
+        striker.club_uid = Some(1306);
+        let mut filter = PlayerFilter { exclude_own_club: true, ..Default::default() };
+        filter.prepare(&[1306, 44]);
+        assert!(!filter.matches(&striker));
+        filter.prepare(&[44]);
+        assert!(filter.matches(&striker));
+        // Without the flag the clubs are not left out, even where they were filled before.
+        filter.exclude_own_club = false;
+        filter.prepare(&[1306]);
+        assert!(filter.matches(&striker));
+        // A player without a club is never left out.
+        let free = player("Free", None, 100, None, 1);
+        let mut filter = PlayerFilter { exclude_own_club: true, ..Default::default() };
+        filter.prepare(&[1306]);
+        assert!(filter.matches(&free));
+    }
+
+    #[test]
+    fn prepare_fills_own_clubs_and_reports_the_lazy_reads() {
+        let mut filter = PlayerFilter {
+            exclude_own_club: true,
+            homegrown_club: Some("Chelsea".to_owned()),
+            injured: Some(true),
+            ..Default::default()
+        };
+        let needs = filter.prepare(&[1306]);
+        assert!(needs.relations && needs.medical);
+        assert_eq!(filter.exclude_clubs, [1306]);
+
+        // A filter that asks for neither reads nothing, and one that no longer excludes the own club keeps no clubs.
+        let mut filter = PlayerFilter { exclude_own_club: true, ..Default::default() };
+        filter.prepare(&[1306]);
+        filter.exclude_own_club = false;
+        let needs = filter.prepare(&[1306]);
+        assert!(!needs.relations && !needs.medical);
+        assert!(filter.exclude_clubs.is_empty());
+    }
+
+    #[test]
+    fn person_filters_hold_the_same_for_players_and_staff() {
+        let mut player = player("Arda", Some(19), 140, Some("Fenerbahçe"), 18);
+        let mut coach = staff("Ten Hag", Some(19), 140, Some("Fenerbahçe"), Some(10));
+        let held = |min_age: Option<u16>,
+                    max_age: Option<u16>,
+                    min_ca: Option<u16>,
+                    player: &PlayerSummary,
+                    coach: &StaffSummary| {
+            (
+                PlayerFilter { min_age, max_age, min_current_ability: min_ca, ..Default::default() }.matches(player),
+                StaffFilter { min_age, max_age, min_current_ability: min_ca, ..Default::default() }.matches(coach),
+            )
+        };
+        assert_eq!(held(Some(19), Some(19), Some(140), &player, &coach), (true, true));
+        assert_eq!(held(Some(20), None, None, &player, &coach), (false, false));
+        // An unknown age keeps to no age bound, in either list.
+        player.age = None;
+        coach.age = None;
+        assert_eq!(held(None, Some(30), None, &player, &coach), (false, false));
+    }
+
+    #[test]
+    fn ability_height_wage_and_medical_bounds() {
+        let mut player = player("Arda", Some(19), 140, Some("Fenerbahçe"), 18);
+        player.height_cm = 182;
+        player.wage = Some(50_000);
+        let by = |filter: PlayerFilter| filter.matches(&player);
+        assert!(by(PlayerFilter {
+            min_current_ability: Some(140),
+            max_current_ability: Some(140),
+            ..Default::default()
+        }));
+        assert!(!by(PlayerFilter { max_current_ability: Some(139), ..Default::default() }));
+        assert!(by(PlayerFilter { max_potential_ability: Some(150), ..Default::default() }));
+        assert!(!by(PlayerFilter { max_potential_ability: Some(149), ..Default::default() }));
+        assert!(by(PlayerFilter { min_height: Some(180), max_height: Some(185), ..Default::default() }));
+        assert!(!by(PlayerFilter { min_height: Some(183), ..Default::default() }));
+        assert!(by(PlayerFilter { min_wage: Some(50_000), max_wage: Some(50_000), ..Default::default() }));
+        assert!(!by(PlayerFilter { min_wage: Some(50_001), ..Default::default() }));
+        // A height or a wage the editor does not know matches no bound.
+        player.height_cm = 0;
+        player.wage = None;
+        let by = |filter: PlayerFilter| filter.matches(&player);
+        assert!(!by(PlayerFilter { max_height: Some(250), ..Default::default() }));
+        assert!(!by(PlayerFilter { max_wage: Some(1_000_000), ..Default::default() }));
+        // Injured and banned keep the ones the flags say, either way round.
+        assert!(!by(PlayerFilter { injured: Some(true), ..Default::default() }));
+        assert!(by(PlayerFilter { injured: Some(false), ..Default::default() }));
+        assert!(!by(PlayerFilter { banned: Some(true), ..Default::default() }));
+        player.injured = true;
+        let by = |filter: PlayerFilter| filter.matches(&player);
+        assert!(by(PlayerFilter { injured: Some(true), ..Default::default() }));
+        assert!(!by(PlayerFilter { injured: Some(false), ..Default::default() }));
+        assert!(!by(PlayerFilter { banned: Some(true), ..Default::default() }));
+        player.banned = true;
+        let by = |filter: PlayerFilter| filter.matches(&player);
+        assert!(by(PlayerFilter { injured: Some(true), banned: Some(true), ..Default::default() }));
+    }
+
+    #[test]
+    fn homegrown_foot_and_traits() {
+        let mut player = player("Arda", Some(19), 140, Some("Fenerbahçe"), 18);
+        player.trained_nations = vec!["England".to_owned()];
+        player.trained_clubs = vec!["Chelsea".to_owned()];
+        player.attributes[PLAYER_ATTRIBUTES["left_foot"]] = 20;
+        player.attributes[PLAYER_ATTRIBUTES["right_foot"]] = 5;
+        player.traits = 1 << 7 | 1 << 10;
+        let by = |filter: PlayerFilter| filter.matches(&player);
+        // Homegrown by part of the nation's or the club's name, accents and case ignored.
+        assert!(by(PlayerFilter { homegrown_nation: Some("engl".into()), ..Default::default() }));
+        assert!(!by(PlayerFilter { homegrown_nation: Some("spain".into()), ..Default::default() }));
+        assert!(by(PlayerFilter { homegrown_club: Some("chelsea".into()), ..Default::default() }));
+        assert!(!by(PlayerFilter { homegrown_club: Some("arsenal".into()), ..Default::default() }));
+        // The stronger foot; equal feet are neither, as FM shows "Either".
+        let foot = |foot| PlayerFilter { strong_foot: Some(foot), ..Default::default() };
+        assert!(by(foot(StrongFoot::Left)) && !by(foot(StrongFoot::Right)));
+        player.attributes[PLAYER_ATTRIBUTES["right_foot"]] = 20;
+        let by = |filter: PlayerFilter| filter.matches(&player);
+        assert!(!by(foot(StrongFoot::Left)) && !by(foot(StrongFoot::Right)));
+        // At least one of the traits asked for.
+        let traits = |bits| PlayerFilter { traits: bits, ..Default::default() };
+        assert!(by(traits(vec![7])) && by(traits(vec![7, 11])) && !by(traits(vec![11])));
+        assert!(by(traits(Vec::new())));
+        // The lazy reads are asked for only when they can change the match.
+        assert!(PlayerFilter { homegrown_nation: Some("England".into()), ..Default::default() }.asks_relations());
+        assert!(PlayerFilter { homegrown_club: Some("Chelsea".into()), ..Default::default() }.asks_relations());
+        assert!(!PlayerFilter { homegrown_club: Some("  ".into()), ..Default::default() }.asks_relations());
+        assert!(PlayerFilter { injured: Some(true), ..Default::default() }.asks_medical());
+        assert!(PlayerFilter { banned: Some(false), ..Default::default() }.asks_medical());
+        assert!(!PlayerFilter::default().asks_medical());
     }
 
     #[test]
@@ -829,6 +1265,71 @@ mod tests {
     }
 
     #[test]
+    fn sorting_by_an_added_column_takes_its_id() {
+        let order = |json: &str| serde_json::from_str::<PlayerOrder>(json).unwrap();
+        let with_pace = |name, pace| {
+            let mut row = player(name, Some(25), 100, Some("X"), 1);
+            row.attributes[player_attribute("pace").unwrap()] = pace;
+            row
+        };
+        let (slow, fast, unplaced) = (with_pace("Slow", 8), with_pace("Fast", 19), with_pace("Unplaced", 0));
+        let mut list = [&slow, &unplaced, &fast];
+        // The window's first click on a number: the highest first; a rating the layout does not place goes last.
+        sort_players(&mut list, order(r#"{"by":"attribute.pace","ascending":false}"#));
+        assert_eq!(list.map(|p| p.name.as_str()), ["Fast", "Slow", "Unplaced"]);
+        sort_players(&mut list, order(r#"{"by":"attribute.pace","ascending":true}"#));
+        assert_eq!(list.map(|p| p.name.as_str()), ["Slow", "Fast", "Unplaced"]);
+        // A position rating, and the full name, a text.
+        let mut keeper = player("Keeper", Some(25), 100, Some("X"), 1);
+        keeper.position_ratings[0] = 20;
+        keeper.full_name = Some("Ángel Keeper".to_owned());
+        let mut striker = player("Striker", Some(25), 100, Some("X"), 20);
+        striker.full_name = Some("Bruno Striker".to_owned());
+        let mut list = [&striker, &keeper];
+        sort_players(&mut list, order(r#"{"by":"position.gk","ascending":false}"#));
+        assert_eq!(list.map(|p| p.name.as_str()), ["Keeper", "Striker"]);
+        sort_players(&mut list, order(r#"{"by":"fullName","ascending":false}"#));
+        assert_eq!(list.map(|p| p.name.as_str()), ["Striker", "Keeper"]);
+        // The sorts every row has keep their names; a sort no list knows is refused.
+        assert_eq!(order(r#"{"by":"value"}"#).by, PlayerSort::Value);
+        assert!(serde_json::from_str::<PlayerOrder>(r#"{"by":"attribute.nothing"}"#).is_err());
+        let staff_order = serde_json::from_str::<StaffOrder>(r#"{"by":"attribute.tactical","ascending":false}"#);
+        assert!(matches!(staff_order.unwrap().by, StaffSort::Column(StaffColumn::Attribute(_))));
+        assert!(serde_json::from_str::<StaffOrder>(r#"{"by":"attribute.pace"}"#).is_err());
+    }
+
+    #[test]
+    fn sorting_by_two_keys_breaks_the_first_ones_ties_with_the_second() {
+        // Potential ability is current ability + 10 here.
+        let a = player("A", Some(19), 120, Some("X"), 1);
+        let b = player("B", Some(17), 120, Some("X"), 1);
+        let c = player("C", Some(18), 150, Some("X"), 1);
+        let d = player("D", None, 120, Some("X"), 1);
+        let e = player("E", Some(17), 120, Some("X"), 1);
+        let names = |list: &[&PlayerSummary]| list.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let potential = PlayerOrder { by: PlayerSort::PotentialAbility, ascending: false };
+        let age = |ascending| PlayerOrder { by: PlayerSort::Age, ascending };
+        // Potential ability, highest first, then age, youngest first: no age goes last, equal rows keep their order.
+        let mut list = vec![&a, &d, &e, &c, &b];
+        sort_players_by(&mut list, &[potential, age(true)]);
+        assert_eq!(names(&list), ["C", "E", "B", "A", "D"]);
+        // Each key its own way.
+        sort_players_by(&mut list, &[potential, age(false)]);
+        assert_eq!(names(&list), ["C", "A", "E", "B", "D"]);
+        // No keys leave the list as it is.
+        sort_players_by(&mut list, &[]);
+        assert_eq!(names(&list), ["C", "A", "E", "B", "D"]);
+        // The staff list the same way.
+        let x = staff("X", Some(40), 120, None, None);
+        let y = staff("Y", Some(30), 120, None, None);
+        let z = staff("Z", Some(50), 140, None, None);
+        let mut members = vec![&x, &y, &z];
+        let by = |by, ascending| StaffOrder { by, ascending };
+        sort_staff_by(&mut members, &[by(StaffSort::CurrentAbility, false), by(StaffSort::Age, true)]);
+        assert_eq!(members.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Z", "Y", "X"]);
+    }
+
+    #[test]
     fn text_sorts_ignore_accents_and_keep_ties_in_order() {
         let ozil = player("Özil", Some(30), 150, Some("Fenerbahçe"), 1);
         let pele = player("pelé", Some(30), 160, Some("Santos"), 1);
@@ -876,14 +1377,12 @@ mod tests {
     fn the_wider_filters_match_what_they_ask() {
         let mut p = player("A", Some(24), 120, Some("Persija"), 18);
         p.potential_ability = 145;
-        p.facts.height = 187;
         p.positions = vec!["st", "amc"];
         p.nation = Some("Indonesia".to_owned());
         p.nation_uid = Some(113);
         let is = |filter: PlayerFilter| filter.matches(&p);
         let none = PlayerFilter::default;
-        assert!(is(PlayerFilter { min_height: Some(185), min_growth: Some(20), min_positions: Some(2), ..none() }));
-        assert!(!is(PlayerFilter { max_height: Some(180), ..none() }));
+        assert!(is(PlayerFilter { min_growth: Some(20), min_positions: Some(2), ..none() }));
         assert!(!is(PlayerFilter { min_growth: Some(26), ..none() }));
         assert!(!is(PlayerFilter { min_positions: Some(3), ..none() }));
         // Nations parted by commas: any of them, and none of those left out.
@@ -897,7 +1396,6 @@ mod tests {
         assert!(is(standing(Standing::Domestic, Some(113))));
         assert!(!is(standing(Standing::Foreign, Some(113))));
         assert!(!is(standing(Standing::Domestic, None)));
-        assert!(!is(standing(Standing::TrainedInNation, Some(113))));
     }
 
     #[test]
@@ -912,7 +1410,7 @@ mod tests {
     }
 
     #[test]
-    fn a_player_is_kept_by_his_personality_and_foot() {
+    fn a_player_is_kept_by_his_personality() {
         let mut p = player("A", Some(24), 120, Some("Persija"), 18);
         assert_eq!(p.personality_type(), None, "not read");
         // Adaptability, ambition, loyalty, pressure, professionalism, sportsmanship, temperament, controversy.
@@ -925,9 +1423,5 @@ mod tests {
         let wanted = |key: &str| PlayerFilter { personalities: vec![key.to_owned()], ..PlayerFilter::default() };
         assert!(wanted("professional").matches(&p));
         assert!(!wanted("balanced").matches(&p));
-        p.attributes[player_attribute("left_foot").unwrap()] = 20;
-        assert!(p.prefers(Foot::Left) && !p.prefers(Foot::Right) && !p.prefers(Foot::Either));
-        p.attributes[player_attribute("right_foot").unwrap()] = 16;
-        assert!(p.prefers(Foot::Either));
     }
 }

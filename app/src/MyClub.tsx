@@ -1,19 +1,35 @@
 // "My club": the page the app opens on once it is connected. It is about the club the user manages in the save: the
 // club and its money at the head, then its squad as the Squad tab of a club's profile has it (the teams, the actions on
 // a whole team, the boxes that freeze it, the table), with cards between the two that say who in the shown team needs a
-// look: the injured, the banned, those with low morale, the tired, those teammates are unhappy about, and those whose
-// contracts are about to end. A manager with no club picks a club to follow instead, which the app remembers.
+// look: the injured, the banned, those with low morale, the tired, and those whose contracts are about to end; then who
+// rose and fell in the last month. A manager with no club picks a club to follow instead, which the app remembers.
 
 import { useEffect, useId, useState } from "react";
 import { call } from "./api";
+import { updateClubAccent } from "./appearance";
 import { ClubSearch } from "./ClubSearch";
+import { clubsByUid, nextMatch } from "./editing";
 import { describeError, formatDate, formatMoney } from "./format";
 import { clubProfileText, homeText as text, profileText, squadText } from "./labels";
 import { percentText } from "./MedicalGroup";
 import { ClubLogo, PICTURE_SIZE } from "./Picture";
+import { useEarlierAbilities } from "./PlayerProgress";
+import { signed } from "./progress";
 import { ReputationMeter, useProfileDetails } from "./ProfileParts";
-import { SquadTab } from "./SquadTab";
-import type { ClubDetails, ClubPage, ClubSummary, ClubTeam, FmDate, SquadPlayer, StaffPage, StaffSummary } from "./types";
+import { SkeletonBlocks, SkeletonHead } from "./Skeleton";
+import { SquadTab, type ListedPlayers } from "./SquadTab";
+import type {
+  ClubDetails,
+  ClubPage,
+  ClubSummary,
+  ClubTeam,
+  EarlierAbility,
+  FmDate,
+  NextMatch,
+  SquadPlayer,
+  StaffPage,
+  StaffSummary,
+} from "./types";
 
 /** Where the club picked to follow is kept: its UID. */
 const FOLLOW_KEY = "fmlibre.homeClub";
@@ -32,6 +48,15 @@ const CONTRACT_MONTHS = 6;
 
 /** How many players a card names before it says how many more there are. */
 const NAMES_SHOWN = 4;
+
+/** How many cards stand in the page's skeleton while the clubs are read: all of them, with the game's date. */
+const CARD_COUNT = 6;
+
+/** How many days back the development card compares with: about a month. */
+const DEVELOPMENT_DAYS = 31;
+
+/** How many of those who rose, and of those who fell, the development card names while both kinds have as many. */
+const RISERS_SHOWN = 2;
 
 /** The UID of the club picked to follow; null when none is, or the storage cannot be read. */
 function followedUid(): number | null {
@@ -138,15 +163,21 @@ export function MyClub({ version, gameDate, onOpenClub, onEmpty }: MyClubProps) 
     rememberFollowed(club.uid);
     setFollowed(club.uid);
     setPicking(false);
+    // Its logo gives the accent, where the Appearance dialog asks for it.
+    updateClubAccent(true);
   };
 
   return (
     <div className="workspace">
       <section className="home" aria-label={text.nav} aria-busy={found === null || undefined}>
         {found === null && (
-          <p className="profile-status" role="status">
-            {text.loading}
-          </p>
+          <>
+            <SkeletonHead />
+            <SkeletonBlocks count={CARD_COUNT} />
+            <p className="profile-status sr-only" role="status">
+              {text.loading}
+            </p>
+          </>
         )}
         {found?.error !== undefined && (
           <div className="banner" role="alert">
@@ -173,6 +204,7 @@ export function MyClub({ version, gameDate, onOpenClub, onEmpty }: MyClubProps) 
               subject={subject}
               subjects={subjects ?? []}
               version={version}
+              gameDate={gameDate}
               onSubject={(uid) => setChosen(Math.max(0, (subjects ?? []).findIndex((other) => other.uid === uid)))}
               onOpenClub={onOpenClub}
               onPick={() => setPicking(true)}
@@ -183,7 +215,16 @@ export function MyClub({ version, gameDate, onOpenClub, onEmpty }: MyClubProps) 
               clubName={subject.name}
               version={version}
               label={text.squad}
-              overview={(team, open) => <Attention team={team} gameDate={gameDate} onOpen={open} />}
+              overview={(team, { open, listed, onList }) => (
+                <Attention
+                  team={team}
+                  version={version}
+                  gameDate={gameDate}
+                  onOpen={open}
+                  listed={listed}
+                  onList={onList}
+                />
+              )}
             />
           </>
         )}
@@ -197,20 +238,54 @@ interface ClubHeadProps {
   /** All the clubs the page can be about: more than one in a save with several managers of the user's. */
   subjects: readonly Subject[];
   version: number;
+  /** The game's date: the next match is asked for again when it changes. */
+  gameDate: FmDate | null;
   onSubject: (uid: number) => void;
   onOpenClub: (club: ClubSummary) => void;
   /** Opens the search for a club to follow. */
   onPick: () => void;
 }
 
+/** The senior team: the first of the club's teams. */
+const SENIOR_TEAM = 0;
+
 /**
- * The head of the page: the club's logo and name, who manages it, its reputation and its money, and the button that
- * opens it in the Clubs tab. The name is there at once; the rest once the club has been read.
+ * The next match of the club's senior team, asked again whenever the version or the game's day changes; null while it
+ * is asked, when there is none, or when the game's matches cannot be read: the head then says nothing of it.
  */
-function ClubHead({ subject, subjects, version, onSubject, onOpenClub, onPick }: ClubHeadProps) {
+function useNextMatch(clubUid: number, version: number, gameDate: FmDate | null): NextMatch | null {
+  const [found, setFound] = useState<{ club: number; match: NextMatch | null }>({ club: clubUid, match: null });
+  const day = gameDate ? dayNumber(gameDate) : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    nextMatch(clubUid, SENIOR_TEAM).then(
+      (match) => !cancelled && setFound({ club: clubUid, match }),
+      () => !cancelled && setFound({ club: clubUid, match: null }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [clubUid, version, day]);
+
+  return found.club === clubUid ? found.match : null;
+}
+
+/**
+ * The head of the page: the club's logo and name, who manages it and its next match, its reputation and its money,
+ * and the button that opens it in the Clubs tab. The name is there at once; the rest once the club has been read.
+ */
+function ClubHead({ subject, subjects, version, gameDate, onSubject, onOpenClub, onPick }: ClubHeadProps) {
   const loaded = useProfileDetails<ClubDetails>("club_details", subject.uid, version);
   const details = loaded?.details;
   const finances = details?.finances ?? null;
+  const next = useNextMatch(subject.uid, version, gameDate);
+  // The opponent's club is opened by its row, asked for when its name is pressed.
+  const openOpponent = (uid: number) =>
+    clubsByUid([uid]).then(
+      ([club]) => club && onOpenClub(club),
+      () => undefined,
+    );
 
   return (
     <header className="home-head">
@@ -221,6 +296,28 @@ function ClubHead({ subject, subjects, version, onSubject, onOpenClub, onPick }:
           {details?.women && <span className="tag women">{clubProfileText.womensClub}</span>}
         </h2>
         <p>{subject.manager ? text.manager(subject.manager.name) : text.following}</p>
+        {next && (
+          <p className="home-next">
+            {text.nextMatch(formatDate(next.day))}
+            {next.opponent && " · "}
+            {next.opponent?.club ? (
+              <button
+                type="button"
+                className="name-link"
+                title={text.opponentTitle}
+                data-mini={`club:${next.opponent.uid}`}
+                onClick={() => next.opponent && void openOpponent(next.opponent.uid)}
+              >
+                {next.opponent.name}
+              </button>
+            ) : (
+              next.opponent?.name
+            )}{" "}
+            <abbr title={next.home ? text.atHomeTitle : text.awayTitle}>
+              ({next.home ? text.atHome : text.away})
+            </abbr>
+          </p>
+        )}
         {subjects.length > 1 && (
           <div className="squad-teams" role="group" aria-label={text.clubsLabel}>
             {subjects.map((other) => (
@@ -299,20 +396,26 @@ function monthsAfter(date: FmDate, months: number): number {
   return dayNumber({ year: date.year + Math.floor(month / 12), month: (month % 12) + 1, day: date.day });
 }
 
-/** One card: what it is about, the players it counts in the order it names them, and what it says beside each. */
+/** One card about players: what it is about, the players it counts, and what it says beside each. */
 interface Card {
   key: string;
   title: string;
   /** Hover text of the title: what the card counts. */
   hint: string;
+  /** The players it counts, which its title lists in the table; in the order it names them, unless `named` says. */
   players: SquadPlayer[];
   value: (player: SquadPlayer) => string | null;
   /** Whether what it counts is something to keep an eye on rather than something wrong. */
   mild?: boolean;
+  /** The players it names, where they are not the first of `players`: those who rose and fell the most. */
+  named?: SquadPlayer[];
 }
 
-/** The cards of the shown team. The one about contracts needs the game's date, and is left out without it. */
-function cardsOf(team: ClubTeam, gameDate: FmDate | null): Card[] {
+/**
+ * The cards about the shown team's players. The one about contracts needs the game's date, and is left out without
+ * it. The last says who rose and who fell since `month`, what each was about a month ago where the records say.
+ */
+function cardsOf(team: ClubTeam, gameDate: FmDate | null, month: ReadonlyMap<number, EarlierAbility>): Card[] {
   const players = team.players;
   const pick = (wanted: (player: SquadPlayer) => boolean, order: (a: SquadPlayer, b: SquadPlayer) => number) =>
     players.filter(wanted).sort(order);
@@ -358,16 +461,6 @@ function cardsOf(team: ClubTeam, gameDate: FmDate | null): Card[] {
       ),
       value: (player) => percentText(player.condition),
     },
-    {
-      key: "unrest",
-      title: squadText.unrest,
-      hint: text.cards.unrestHint,
-      players: pick(
-        (player) => player.concernedTeammates > 0,
-        (a, b) => b.concernedTeammates - a.concernedTeammates,
-      ),
-      value: (player) => several(player.concernedTeammates),
-    },
   ];
   if (gameDate !== null) {
     const limit = monthsAfter(gameDate, CONTRACT_MONTHS);
@@ -385,41 +478,106 @@ function cardsOf(team: ClubTeam, gameDate: FmDate | null): Card[] {
       mild: true,
     });
   }
+  // How far each moved since about a month ago; nothing for one the records do not hold then.
+  const gain = (player: SquadPlayer) =>
+    player.currentAbility - (month.get(player.uid)?.currentAbility ?? player.currentAbility);
+  const rose = pick(
+    (player) => gain(player) > 0,
+    (a, b) => gain(b) - gain(a),
+  );
+  const fell = pick(
+    (player) => gain(player) < 0,
+    (a, b) => gain(a) - gain(b),
+  );
+  // Two of each, the most first; where one kind has fewer, the other fills the lines.
+  const risers = Math.min(rose.length, Math.max(RISERS_SHOWN, NAMES_SHOWN - fell.length));
+  cards.push({
+    key: "development",
+    title: text.cards.development,
+    hint: text.cards.developmentHint,
+    players: [...rose, ...fell],
+    named: [...rose.slice(0, risers), ...fell.slice(0, NAMES_SHOWN - risers)],
+    value: (player) => signed(gain(player)),
+    mild: true,
+  });
   return cards;
 }
 
 interface AttentionProps {
   team: ClubTeam;
+  version: number;
   gameDate: FmDate | null;
   /** Opens a player's profile over the page; `from` takes focus back once it is closed. */
   onOpen: (player: SquadPlayer, from: HTMLElement) => void;
+  /** The players the squad's table lists alone, from a card; null while it lists everyone. */
+  listed: ListedPlayers | null;
+  /** Lists only these players in the table, or everyone again (null). */
+  onList: (list: ListedPlayers | null) => void;
 }
+
+/** What a card lists in the table: its title and its players. */
+const listOf = (card: Card): ListedPlayers => ({ title: card.title, uids: card.players.map((player) => player.uid) });
 
 /**
  * The cards between the team's summary and its actions: for each thing that needs a look, how many of the shown team's
- * players it is about and who they are, the worst first. A name opens the player's profile over the page.
+ * players it is about and who they are, the worst first; then who rose and fell in the last month. A name opens the
+ * player's profile over the page; the title of a card with players, or its "and N more", lists them alone in the
+ * table, and pressed again lists everyone. A card with nobody shows its head only.
  */
-function Attention({ team, gameDate, onOpen }: AttentionProps) {
+function Attention({ team, version, gameDate, onOpen, listed, onList }: AttentionProps) {
   const base = useId();
+  const month = useEarlierAbilities(
+    team.players.map((player) => player.uid),
+    version,
+    DEVELOPMENT_DAYS,
+  );
+  const cards = cardsOf(team, gameDate, month);
+  // The card whose players the table lists, as read now: once it has nobody left it lists everyone again, and while
+  // it has players the table lists those it has now.
+  const listedCard = listed ? cards.find((card) => card.title === listed.title) : undefined;
+  const listedNow = listedCard?.players.map((player) => player.uid).join(",") ?? "";
+  useEffect(() => {
+    if (listed === null) {
+      return;
+    }
+    if (!listedCard || listedCard.players.length === 0) {
+      onList(null);
+    } else if (listedNow !== listed.uids.join(",")) {
+      onList(listOf(listedCard));
+    }
+    // Only when what the card holds changes: the card and the callback are new on every render.
+  }, [listed, listedNow]);
+  const toggle = (card: Card) => onList(listed?.title === card.title ? null : listOf(card));
+
   return (
     <div className="home-cards" role="group" aria-label={text.cards.label}>
-      {cardsOf(team, gameDate).map((card) => {
+      {cards.map((card) => {
         const count = card.players.length;
-        const more = count - NAMES_SHOWN;
+        const named = (card.named ?? card.players).slice(0, NAMES_SHOWN);
+        const more = count - named.length;
         const tone = count === 0 ? "calm" : card.mild ? "mild" : "alert";
         return (
-          <section key={card.key} className={`home-card ${tone}`} aria-labelledby={`${base}-${card.key}`}>
+          <section
+            key={card.key}
+            className={`home-card ${tone}`}
+            data-card={card.key}
+            aria-labelledby={`${base}-${card.key}`}
+          >
             <div className="home-card-head">
               <h3 id={`${base}-${card.key}`} data-tip={card.hint}>
-                {card.title}
+                {count === 0 ? (
+                  card.title
+                ) : (
+                  <button type="button" aria-pressed={listed?.title === card.title} onClick={() => toggle(card)}>
+                    {card.title}
+                  </button>
+                )}
               </h3>
               <span className="home-card-count figure">{count}</span>
             </div>
-            {count === 0 ? (
-              <p className="home-card-none">{text.cards.none}</p>
-            ) : (
+            {count > 0 && (
               <ul>
-                {card.players.slice(0, NAMES_SHOWN).map((player) => {
+                {named.map((player) => {
                   const value = card.value(player);
                   return (
                     <li key={player.uid}>
@@ -428,6 +586,7 @@ function Attention({ team, gameDate, onOpen }: AttentionProps) {
                         className="name-link"
                         aria-haspopup="dialog"
                         title={squadText.openProfile}
+                        data-mini={`player:${player.uid}`}
                         onClick={(event) => onOpen(player, event.currentTarget)}
                       >
                         {player.name}
@@ -436,7 +595,13 @@ function Attention({ team, gameDate, onOpen }: AttentionProps) {
                     </li>
                   );
                 })}
-                {more > 0 && <li className="home-card-more">{text.cards.more(more)}</li>}
+                {more > 0 && (
+                  <li className="home-card-more">
+                    <button type="button" className="name-link" onClick={() => toggle(card)}>
+                      {text.cards.more(more)}
+                    </button>
+                  </li>
+                )}
               </ul>
             )}
           </section>

@@ -1016,7 +1016,7 @@ impl Session {
 
     /// The tactic in the block at `block`, with the players of `eleven` in its places, and its roles' masks as its
     /// key. `None` for a block that holds something else, as one the game has given up.
-    fn read_tactic(
+    pub(crate) fn read_tactic(
         &self,
         block: u64,
         eleven: &[u32],
@@ -1301,6 +1301,21 @@ pub struct Suggestion {
     /// second team he plays in), which would sell him.
     pub owner_club: Option<String>,
     pub owner_club_uid: Option<u32>,
+    /// How much the total fit of the club's best eleven for its tactic would rise with him in the squad, to one
+    /// decimal (0 when he would not make it), and the index of the place he would take there; none where the caller
+    /// did not hand [`Session::scout`] the tactic's places (see [`crate::eleven_gain`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gain: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gain_slot: Option<usize>,
+}
+
+/// The tactic's places and the squad that fills them, against which [`Session::scout`] weighs what each suggestion
+/// would add to the best eleven.
+#[derive(Debug, Clone, Copy)]
+pub struct ElevenOf<'a> {
+    pub slots: &'a [TacticSlot],
+    pub squad: &'a [&'a PlayerSummary],
 }
 
 /// The recommendations and what they were measured against.
@@ -1350,14 +1365,14 @@ impl<'a> Buyer<'a> {
 }
 
 /// The attribute weights of a role, by place in [`PlayerSummary::attributes`].
-fn weights(role: &Role, places: &HashMap<&str, usize>) -> Vec<(usize, f32)> {
+pub(crate) fn weights(role: &Role, places: &HashMap<&str, usize>) -> Vec<(usize, f32)> {
     let key = role.key_attributes.iter().map(|key| (key, 3.0));
     let other = role.other_attributes.iter().map(|key| (key, 1.0));
     key.chain(other).filter_map(|(key, weight)| places.get(*key).map(|&i| (i, weight))).collect()
 }
 
 /// A player's attributes for a role, 1–20.
-fn role_rating(attributes: &[u8], weights: &[(usize, f32)]) -> Option<f32> {
+pub(crate) fn role_rating(attributes: &[u8], weights: &[(usize, f32)]) -> Option<f32> {
     let (mut sum, mut total) = (0.0, 0.0);
     for &(i, weight) in weights {
         let value = *attributes.get(i)?;
@@ -1369,7 +1384,7 @@ fn role_rating(attributes: &[u8], weights: &[(usize, f32)]) -> Option<f32> {
 
 /// How much of his attributes a player brings to a position rated `rating` (1–20): all of them from 15, where the
 /// game calls him accomplished there, less below.
-fn position_factor(rating: u8) -> f32 {
+pub(crate) fn position_factor(rating: u8) -> f32 {
     match rating {
         18.. => 1.0,
         15..=17 => 0.97,
@@ -1381,6 +1396,68 @@ fn position_factor(rating: u8) -> f32 {
 
 /// The lowest position rating a recommendation may have.
 pub(crate) const LOWEST_RATING: u8 = 10;
+
+/// One attribute a role leans on, with a player's value of it: the profile's list under a role.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleAttribute {
+    pub key: &'static str,
+    /// His value, 1–20.
+    pub value: u8,
+    /// 3 for a key attribute of the role, 1 for one that helps.
+    pub weight: u8,
+}
+
+/// How well a player fits one role of a line he can play: the Role fit section of his profile's Tactics tab.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleFit {
+    pub key: &'static str,
+    pub phase: Phase,
+    pub line: Line,
+    /// His attributes for the role, 1–20 to one decimal: the key attributes weigh 3, the others 1.
+    pub rating: f32,
+    /// The rating less what he lacks at the line's positions (see `position_factor`), to one decimal.
+    pub fit: f32,
+    /// The role's key attributes, then the others, in the role's order.
+    pub attributes: Vec<RoleAttribute>,
+}
+
+/// A number to one decimal.
+pub(crate) fn one_decimal(value: f32) -> f32 {
+    (value * 10.0).round() / 10.0
+}
+
+/// How well `player` fits every role of a line he can play, in the order of [`ROLES`]: a line he rates 10 or more at
+/// one of its positions, on either side. A goalkeeper (his best rating is the goalkeeper's, 10 or more) gets only the
+/// goalkeeper's roles, anyone else none of them. Empty where his attributes are not known.
+pub fn role_fit(player: &PlayerSummary) -> Vec<RoleFit> {
+    let ratings = &player.position_ratings;
+    let best_at = |line: Line| line.positions(None).iter().map(|&i| ratings[i]).max().unwrap_or(0);
+    let goalkeeper = ratings[GK] >= LOWEST_RATING && ratings.iter().all(|&rating| rating <= ratings[GK]);
+    let keys: Vec<&str> = attribute_keys(ATTRIBUTE_GROUPS).collect();
+    let places: HashMap<&str, usize> = keys.iter().enumerate().map(|(i, &key)| (key, i)).collect();
+    ROLES
+        .iter()
+        .filter(|role| (role.line == Line::Goalkeeper) == goalkeeper && best_at(role.line) >= LOWEST_RATING)
+        .filter_map(|role| {
+            let weights = weights(role, &places);
+            let rating = role_rating(&player.attributes, &weights)?;
+            let attributes = weights
+                .iter()
+                .map(|&(i, weight)| RoleAttribute { key: keys[i], value: player.attributes[i], weight: weight as u8 })
+                .collect();
+            Some(RoleFit {
+                key: role.key,
+                phase: role.phase,
+                line: role.line,
+                rating: one_decimal(rating),
+                fit: one_decimal(rating * position_factor(best_at(role.line))),
+                attributes,
+            })
+        })
+        .collect()
+}
 
 /// What a player's measure for a position came to.
 #[derive(Debug, Clone, Copy)]
@@ -1508,7 +1585,8 @@ const PROSPECT_AGE: u16 = 21;
 
 impl Session {
     /// Players to recommend for the position `request` describes, best first, for `buyer`, with the club's own
-    /// players there to compare. Reads the shortlisted players' reputation, ambition and contract from memory.
+    /// players there to compare. Reads the shortlisted players' reputation, ambition and contract from memory. With
+    /// `eleven`, each recommendation says what he would add to the club's best eleven for that tactic.
     pub fn scout(
         &self,
         request: &ScoutRequest,
@@ -1516,6 +1594,7 @@ impl Session {
         players: &PlayerIndex,
         clubs: &SearchIndex<ClubSummary>,
         human_clubs: &[u32],
+        eleven: Option<ElevenOf<'_>>,
     ) -> Result<Scouted, ScoutError> {
         let measure = Measure::new(request)?;
         let today = self.game_date();
@@ -1621,6 +1700,14 @@ impl Session {
             }),
         }
         suggestions.truncate(limit);
+        if let Some(eleven) = eleven {
+            let base = crate::best_eleven::Board::new(eleven.slots, eleven.squad);
+            for suggestion in &mut suggestions {
+                let (gain, slot) = base.gain(&suggestion.fitting.player);
+                suggestion.gain = Some(gain);
+                suggestion.gain_slot = slot;
+            }
+        }
         Ok(Scouted {
             suggestions,
             squad,
@@ -1666,6 +1753,8 @@ impl Session {
             score: score(purpose, m.fit, probability, player),
             owner_club: lent.and_then(|uid| looking.clubs.get(uid)).map(|club| club.name.clone()),
             owner_club_uid: lent,
+            gain: None,
+            gain_slot: None,
         }
     }
 
@@ -2036,6 +2125,48 @@ mod tests {
         let asked = ScoutRequest { position: "dr".to_owned(), in_possession: Some("ifb".to_owned()), ..request };
         assert_eq!(Measure::new(&asked).expect("ifb").ip.len(), 1);
         assert!(Measure::new(&ScoutRequest { position: "xx".to_owned(), ..ScoutRequest::default() }).is_err());
+    }
+
+    #[test]
+    fn role_fit_follows_the_positions_and_weighs_the_key_attributes() {
+        let keys: Vec<&str> = attribute_keys(ATTRIBUTE_GROUPS).collect();
+        let mut player = PlayerSummary {
+            position_ratings: [1; 15],
+            attributes: vec![10; keys.len()],
+            ..PlayerSummary::test(1, "Made Up")
+        };
+        player.position_ratings[DL] = 14;
+        for key in ["tackling", "marking", "positioning", "anticipation", "crossing"] {
+            player.attributes[keys.iter().position(|&k| k == key).expect(key)] = 16;
+        }
+
+        // A left-back of 14 gets the full-backs' and the wing-backs' roles (a wing-back plays at dl too), in the order
+        // of ROLES, and nothing else.
+        let fits = role_fit(&player);
+        let expected: Vec<(&str, Phase)> = ROLES
+            .iter()
+            .filter(|r| matches!(r.line, Line::FullBack | Line::WingBack))
+            .map(|r| (r.key, r.phase))
+            .collect();
+        assert_eq!(fits.iter().map(|f| (f.key, f.phase)).collect::<Vec<_>>(), expected);
+
+        // fb with the ball: five key attributes of 16 weigh 3 each, five others of 10 weigh 1 each:
+        // (15 × 16 + 5 × 10) / 20 = 14.5, and 14.5 × 0.88 (a rating of 14) = 12.76.
+        let fb = fits.iter().find(|f| f.key == "fb" && f.phase == Phase::InPossession).expect("fb");
+        assert_eq!((fb.rating, fb.fit), (14.5, 12.8));
+        assert_eq!(fb.attributes.len(), 10);
+        assert_eq!(fb.attributes[0], RoleAttribute { key: "tackling", value: 16, weight: 3 });
+        assert_eq!(fb.attributes[5], RoleAttribute { key: "concentration", value: 10, weight: 1 });
+        // Without it: concentration (10) is a key attribute, three others of 10: (3 × 74 + 3 × 10) / 18 = 14.
+        let fb = fits.iter().find(|f| f.key == "fb" && f.phase == Phase::OutOfPossession).expect("fb");
+        assert_eq!((fb.rating, fb.fit), (14.0, 12.3));
+
+        // A goalkeeper gets only the goalkeeper's roles; a player rated below 10 everywhere, none.
+        player.position_ratings[GK] = 20;
+        assert!(role_fit(&player).iter().all(|f| f.line == Line::Goalkeeper));
+        assert_eq!(role_fit(&player).len(), ROLES.iter().filter(|r| r.line == Line::Goalkeeper).count());
+        player.position_ratings = [9; 15];
+        assert!(role_fit(&player).is_empty());
     }
 
     #[test]

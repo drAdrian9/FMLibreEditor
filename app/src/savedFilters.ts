@@ -4,12 +4,11 @@
 // field by field, with a default for what is wrong. A list may also have ready-made filters, which the app comes with.
 
 import { useState } from "react";
-import { PLAYER_ATTRIBUTES } from "./AttributeFilters";
-import { isNumberText, readPersonFields, textOr } from "./FilterBar";
+import { PLAYER_ATTRIBUTES, STAFF_ATTRIBUTES } from "./AttributeFilters";
+import { isNumberText, readPersonFields, textOr, type PersonFilterFields } from "./FilterBar";
 import { intlLocale } from "./i18n";
 import { playerListText } from "./labels";
 import {
-  FEET,
   isPersonality,
   NO_PLAYER_FILTERS,
   POSITION_ORDER,
@@ -19,7 +18,7 @@ import {
 import { isRecord } from "./restore";
 import type { ColumnOrder } from "./SortHeader";
 import { NO_STAFF_FILTERS, readStaffFields, type StaffFilterFields } from "./StaffFilters";
-import type { PlayerOrder, PlayerSort, StaffOrder, StaffSort } from "./types";
+import type { PlayerColumnSort, PlayerOrder, PlayerSort, StaffColumnSort, StaffOrder, StaffSort } from "./types";
 
 /** The most filters a list keeps, and the longest name one has. */
 export const MAX_SAVED = 20;
@@ -81,6 +80,41 @@ const STAFF_SORTS: Record<StaffSort, true> = {
 
 const POSITION_KEYS: ReadonlySet<string> = new Set(POSITION_ORDER);
 
+/** The ids of the columns each list can add that sort it (see columns.tsx): a saved sort may be by one of them. */
+const attributeIds = (groups: readonly { keys: readonly string[] }[]) =>
+  groups.flatMap(({ keys }) => keys.map((key) => `attribute.${key}` as const));
+const PLAYER_COLUMN_SORTS: ReadonlySet<string> = new Set([
+  "fullName",
+  "height",
+  "wage",
+  "transferListed",
+  "loanListed",
+  ...attributeIds(PLAYER_ATTRIBUTES.groups),
+  ...POSITION_ORDER.map((key) => `position.${key}` as const),
+] satisfies PlayerColumnSort[]);
+const STAFF_COLUMN_SORTS: ReadonlySet<string> = new Set([
+  "fullName",
+  "contractExpires",
+  ...attributeIds(STAFF_ATTRIBUTES.groups),
+] satisfies StaffColumnSort[]);
+
+/** Trait bits as a stored value holds them: whole numbers 0–63 the game names a trait for, each at most once. */
+function readTraitBits(value: unknown): number[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const bits = value.filter(
+    (bit): bit is number =>
+      typeof bit === "number" && Number.isInteger(bit) && bit >= 0 && bit <= 63 && bit !== 61 && bit !== 62,
+  );
+  return [...new Set(bits)];
+}
+
+/** A stored injury or ban choice: anyone, only those who are, or only those who are not. */
+function healthState(value: unknown): "only" | "excluded" | "" {
+  return value === "only" || value === "excluded" ? value : "";
+}
+
 /**
  * The fields of the player filter bar from a stored value; a field that is missing or is not what the bar holds is
  * empty. It also brings the bar back after the language was switched (see `restore.ts`).
@@ -93,19 +127,23 @@ export function readFields(value: unknown): PlayerFilterFields {
     position: textOr(given.position, none.position, (text) => text === "" || POSITION_KEYS.has(text)),
     minValue: textOr(given.minValue, none.minValue, isNumberText),
     maxValue: textOr(given.maxValue, none.maxValue, isNumberText),
+    minHeight: textOr(given.minHeight, none.minHeight, isNumberText),
+    maxHeight: textOr(given.maxHeight, none.maxHeight, isNumberText),
+    minWage: textOr(given.minWage, none.minWage, isNumberText),
+    maxWage: textOr(given.maxWage, none.maxWage, isNumberText),
+    homegrownNation: textOr(given.homegrownNation, none.homegrownNation),
+    homegrownClub: textOr(given.homegrownClub, none.homegrownClub),
+    hideOwnClub: typeof given.hideOwnClub === "boolean" ? given.hideOwnClub : none.hideOwnClub,
+    strongFoot: given.strongFoot === "left" || given.strongFoot === "right" ? given.strongFoot : none.strongFoot,
+    injured: healthState(given.injured),
+    banned: healthState(given.banned),
+    traits: readTraitBits(given.traits),
     freeAgents: typeof given.freeAgents === "boolean" ? given.freeAgents : none.freeAgents,
     transferListed: typeof given.transferListed === "boolean" ? given.transferListed : none.transferListed,
     loanListed: typeof given.loanListed === "boolean" ? given.loanListed : none.loanListed,
-    maxCurrentAbility: textOr(given.maxCurrentAbility, none.maxCurrentAbility, isNumberText),
-    maxPotentialAbility: textOr(given.maxPotentialAbility, none.maxPotentialAbility, isNumberText),
-    minWage: textOr(given.minWage, none.minWage, isNumberText),
-    maxWage: textOr(given.maxWage, none.maxWage, isNumberText),
     minAskingPrice: textOr(given.minAskingPrice, none.minAskingPrice, isNumberText),
     maxAskingPrice: textOr(given.maxAskingPrice, none.maxAskingPrice, isNumberText),
     excludeNation: textOr(given.excludeNation, none.excludeNation),
-    minHeight: textOr(given.minHeight, none.minHeight, isNumberText),
-    maxHeight: textOr(given.maxHeight, none.maxHeight, isNumberText),
-    foot: FEET.find((foot) => foot === given.foot) ?? none.foot,
     personality: textOr(given.personality, none.personality, isPersonality),
     minPositions: textOr(given.minPositions, none.minPositions, isNumberText),
     minGrowth: textOr(given.minGrowth, none.minGrowth, isNumberText),
@@ -119,12 +157,19 @@ export function readFields(value: unknown): PlayerFilterFields {
   };
 }
 
-/** The sort from a stored value, if it is one of `sorts`; the list's own order when it is missing or is not a sort. */
-function readSort<Sort extends string>(value: unknown, sorts: Record<Sort, true>): ColumnOrder<Sort> | null {
+/**
+ * The sort from a stored value, if it is one of `sorts` or by one of the added columns `columnSorts`; the list's own
+ * order when it is missing or is not a sort.
+ */
+function readSort<Sort extends string>(
+  value: unknown,
+  sorts: Record<string, true>,
+  columnSorts: ReadonlySet<string>,
+): ColumnOrder<Sort> | null {
   if (
     isRecord(value) &&
     typeof value.by === "string" &&
-    Object.prototype.hasOwnProperty.call(sorts, value.by) &&
+    (Object.prototype.hasOwnProperty.call(sorts, value.by) || columnSorts.has(value.by)) &&
     typeof value.ascending === "boolean"
   ) {
     return { by: value.by as Sort, ascending: value.ascending };
@@ -133,10 +178,11 @@ function readSort<Sort extends string>(value: unknown, sorts: Record<Sort, true>
 }
 
 /** The sort of the player list from a stored value. It also brings the sort back after the language was switched. */
-export const readOrder = (value: unknown): PlayerOrder | null => readSort(value, PLAYER_SORTS);
+export const readOrder = (value: unknown): PlayerOrder | null => readSort(value, PLAYER_SORTS, PLAYER_COLUMN_SORTS);
 
 /** The sort of the staff list, likewise. */
-export const readStaffOrder = (value: unknown): StaffOrder | null => readSort(value, STAFF_SORTS);
+export const readStaffOrder = (value: unknown): StaffOrder | null =>
+  readSort(value, STAFF_SORTS, STAFF_COLUMN_SORTS);
 
 /**
  * The wonderkids' filter: the oldest they are (as for the recipe that makes one, in recipes.rs) and the least potential
@@ -144,6 +190,18 @@ export const readStaffOrder = (value: unknown): StaffOrder | null => readSort(va
  */
 const WONDERKID_AGE = 21;
 const WONDERKID_POTENTIAL = 150;
+
+/**
+ * The ready-made filters that keep a list to the career's favourites, and to those whose profiles were opened last:
+ * every other field empty, in the list's own order.
+ */
+function keptFilters<Fields extends PersonFilterFields, Order>(none: Fields): ReadyFilter<Fields, Order>[] {
+  const text = playerListText.filters;
+  return [
+    { key: "favourites", name: text.favourites, fields: { ...none, only: "favourites" }, order: null },
+    { key: "recent", name: text.recent, fields: { ...none, only: "recent" }, order: null },
+  ];
+}
 
 /** The ready-made filters of the player list: the young players with the highest potential first. */
 const PLAYER_READY: readonly ReadyFilter<PlayerFilterFields, PlayerOrder>[] = [
@@ -153,6 +211,7 @@ const PLAYER_READY: readonly ReadyFilter<PlayerFilterFields, PlayerOrder>[] = [
     fields: { ...NO_PLAYER_FILTERS, maxAge: String(WONDERKID_AGE), minPotentialAbility: String(WONDERKID_POTENTIAL) },
     order: { by: "potentialAbility", ascending: false },
   },
+  ...keptFilters<PlayerFilterFields, PlayerOrder>(NO_PLAYER_FILTERS),
 ];
 
 export const PLAYER_FILTERS: SavedFilterKind<PlayerFilterFields, PlayerOrder> = {
@@ -166,7 +225,7 @@ export const PLAYER_FILTERS: SavedFilterKind<PlayerFilterFields, PlayerOrder> = 
 export const STAFF_FILTERS: SavedFilterKind<StaffFilterFields, StaffOrder> = {
   storageKey: "fmlibre.savedStaffFilters",
   none: NO_STAFF_FILTERS,
-  ready: [],
+  ready: keptFilters<StaffFilterFields, StaffOrder>(NO_STAFF_FILTERS),
   readFields: readStaffFields,
   readOrder: readStaffOrder,
 };
@@ -177,7 +236,7 @@ export function cleanName(name: string): string {
 }
 
 /** Whether two names are the same one: names differing in case only are. */
-const sameName = (a: string, b: string) => a.toLocaleLowerCase(intlLocale) === b.toLocaleLowerCase(intlLocale);
+export const sameName = (a: string, b: string) => a.toLocaleLowerCase(intlLocale) === b.toLocaleLowerCase(intlLocale);
 
 /**
  * The saved filters of a list in a stored value. An entry without a name is left out, and so is a second one with a
@@ -208,6 +267,23 @@ export function readSaved<Fields, Order>(
   return saved;
 }
 
+/** Whether two field values are the same: arrays (traits, attribute rows) and their rows by content, not reference. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => sameValue(item, b[i]))
+    );
+  }
+  if (isRecord(a) && isRecord(b)) {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => sameValue(a[key], b[key]));
+  }
+  return a === b;
+}
+
 /** Whether the filter bar and the sort are as `saved` (or a ready-made filter) has them. */
 export function isInEffect<Fields extends object, Order extends ColumnOrder<string>>(
   kind: SavedFilterKind<Fields, Order>,
@@ -220,7 +296,7 @@ export function isInEffect<Fields extends object, Order extends ColumnOrder<stri
     saved.order === null || order === null
       ? saved.order === order
       : saved.order.by === order.by && saved.order.ascending === order.ascending;
-  return sameOrder && keys.every((key) => saved.fields[key] === fields[key]);
+  return sameOrder && keys.every((key) => sameValue(saved.fields[key], fields[key]));
 }
 
 /** The filters kept from earlier; none when nothing is kept or it cannot be read. */

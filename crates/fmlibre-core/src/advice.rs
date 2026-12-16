@@ -1159,36 +1159,16 @@ mod tests {
             position_ratings[POSITIONS.iter().position(|p| *p == key).expect("a position")] = rating;
         }
         PlayerSummary {
-            id: None,
-            uid,
-            name: format!("Player {uid}"),
-            full_name: None,
-            date_of_birth: None,
             age: Some(age),
-            nation: None,
-            nation_uid: None,
-            nation_address: 0,
             club: club.map(|uid| format!("Club {uid}")),
             club_uid: club,
-            positions: Vec::new(),
             contract_expires: Some(FmDate { year: 2028, month: 6, day: 30 }),
             current_ability: ca,
             potential_ability: ca as i16,
             position_ratings,
-            attributes: Vec::new(),
-            transfer_listed: false,
-            loan_listed: false,
-            secondary_nations: Vec::new(),
-            made_by_game: None,
-            facts: Default::default(),
             woman: Some(false),
-            reputation: 0,
             wage: None,
-            asking_price: None,
-            value: None,
-            transfer_value: None,
-            address: 0,
-            shift: 0,
+            ..PlayerSummary::test(uid, &format!("Player {uid}"))
         }
     }
 

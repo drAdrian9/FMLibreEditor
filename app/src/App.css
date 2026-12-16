@@ -5,7 +5,11 @@
  * bands rate a 1–20 value, a highlighter marks an edit not yet applied, brick red is danger, and blue is the keyboard's
  * focus. What is picked is printed in reverse, white on ink. At night the page turns: the night edition.
  */
-:root {
+/* The day edition, the light theme: the variables every theme sets, as the page has them until a theme changes
+   them. A theme sets `data-theme` on the root (see theme.ts); a small swatch of a theme in the settings menu sets it
+   on itself. */
+:root,
+[data-theme="light"] {
   /* The page, one sheet; what sits a step off it (a header, a pressed control); the hover; an input. */
   --bg: #f6f7f9;
   --panel: #f6f7f9;
@@ -72,70 +76,14 @@
   --display: "Archivo Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   color-scheme: light;
-  font-family: var(--display);
-  font-size: 14px;
-  font-stretch: 100%;
-  line-height: 1.45;
-  color: var(--text);
-  background: var(--bg);
-  caret-color: var(--text);
-  -webkit-font-smoothing: antialiased;
 }
 
-/* The night edition: the page turns dark and what was ink is now paper. It follows the system's setting unless a theme
-   is chosen in the settings menu (`data-theme`, see theme.ts). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --bg: #15161a;
-    --panel: #15161a;
-    --raised: #1e2024;
-    --hover: #24262b;
-    --field: #0f1013;
-    --border: #2c2f35;
-    --border-strong: #4b4f58;
-    --text: #ecede8;
-    --muted: #a3a7af;
-
-    --accent: #ecede8;
-    --accent-hover: #ffffff;
-    --accent-soft: rgb(236 237 232 / 0.1);
-    --accent-faint: rgb(236 237 232 / 0.06);
-    --on-accent: #15161a;
-    --strip: #0a0b0d;
-    --accent-text: #8fb1ff;
-
-    --pending: #e8c547;
-    --pending-soft: #e8c547;
-
-    --danger: #f0705f;
-    --danger-soft: rgb(240 112 95 / 0.14);
-    --danger-hover: #f48d7f;
-    --on-danger: #15161a;
-    --ok: #57b784;
-    --scrim: rgb(0 0 0 / 0.6);
-
-    --tier-1: #e8775f;
-    --tier-2: #dca244;
-    --tier-3: #a8c45e;
-    --tier-4: #57b784;
-    --on-tier: #15161a;
-
-    --mix-1: #d4765f;
-    --mix-2: #d6a24a;
-    --mix-3: #a3bd5c;
-    --mix-4: #5bb383;
-    --mix-5: #8d9aab;
-    --mix-6: #b87fa8;
-
-    --scroll: #3d4047;
-
-    color-scheme: dark;
-  }
-}
-
-/* The night edition chosen in the settings menu, whatever the system's setting. Its colours are the ones above: a
-   change to one goes in both. */
-:root[data-theme="dark"] {
+/* The night edition: the page turns dark and what was ink is now paper. Navy, Black and High contrast are night
+   editions too: they take this set and change only what their own blocks below say. */
+[data-theme="dark"],
+[data-theme="navy"],
+[data-theme="black"],
+[data-theme="contrast"] {
   --bg: #15161a;
   --panel: #15161a;
   --raised: #1e2024;
@@ -180,6 +128,117 @@
   --scroll: #3d4047;
 
   color-scheme: dark;
+}
+
+/* Navy: the night edition on a dark blue page. */
+[data-theme="navy"] {
+  --bg: #101a2a;
+  --panel: #101a2a;
+  --raised: #182436;
+  --hover: #1e2c41;
+  --field: #0b1320;
+  --zebra: transparent;
+  --border: #26354b;
+  --border-strong: #42556f;
+  --strip: #08101c;
+  --scroll: #34455d;
+}
+
+/* Black: the night edition on a page as near black as a screen shows, for OLED screens. */
+[data-theme="black"] {
+  --bg: #030303;
+  --panel: #030303;
+  --raised: #111113;
+  --hover: #18181b;
+  --field: #000000;
+  --zebra: transparent;
+  --border: #222226;
+  --border-strong: #3c3d43;
+  --strip: #000000;
+  --scroll: #2e2f34;
+}
+
+/* High contrast: white on a near-black page, with stronger rules and brighter colours; every text keeps 7:1 on the
+   page and on what sits a step off it. */
+[data-theme="contrast"] {
+  --bg: #080808;
+  --panel: #080808;
+  --raised: #171717;
+  --hover: #242424;
+  --field: #000000;
+  --zebra: transparent;
+  --border: #8c8c8c;
+  --border-strong: #d4d4d4;
+  --text: #ffffff;
+  --muted: #d6d6d6;
+
+  --accent: #ffffff;
+  --accent-hover: #ffffff;
+  --accent-soft: rgb(255 255 255 / 0.16);
+  --accent-faint: rgb(255 255 255 / 0.1);
+  --on-accent: #000000;
+  --strip: #000000;
+  --on-strip: #ffffff;
+  --accent-text: #a8c8ff;
+
+  --pending: #ffd84a;
+  --pending-soft: #ffd84a;
+  --on-pending: #000000;
+
+  --danger: #ff9d8f;
+  --danger-soft: rgb(255 157 143 / 0.2);
+  --danger-hover: #ffb3a8;
+  --on-danger: #000000;
+  --ok: #6fe0a0;
+  --scrim: rgb(0 0 0 / 0.75);
+
+  --tier-1: #ff9a85;
+  --tier-2: #ffc24f;
+  --tier-3: #c9e86b;
+  --tier-4: #6fe0a0;
+  --on-tier: #000000;
+
+  --mix-1: #ff9a85;
+  --mix-2: #ffc24f;
+  --mix-3: #c9e86b;
+  --mix-4: #6fe0a0;
+  --mix-5: #b4c2d4;
+  --mix-6: #e3a6d2;
+
+  --scroll: #8c8c8c;
+}
+
+/*
+ * How tall the rows of every table are, and how much room their cells keep above and below the text: the table
+ * density of the Appearance dialog (`data-density`, see appearance.ts). The lists that draw only the rows in view read
+ * the same height.
+ */
+:root {
+  --row-height: 34px;
+  --row-padding: 3px;
+  --row-font-size: 1em;
+}
+
+:root[data-density="compact"] {
+  --row-height: 28px;
+  --row-padding: 1px;
+  --row-font-size: 12.5px;
+}
+
+:root[data-density="comfortable"] {
+  --row-height: 40px;
+  --row-padding: 6px;
+}
+
+:root {
+  font-family: var(--display);
+  font-size: 14px;
+  font-stretch: 100%;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  caret-color: var(--text);
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -298,6 +357,17 @@ dd,
   border: 0;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A grey bar of a skeleton (see Skeleton.tsx), set in the line of text it stands for: shorter than the line, which
+   keeps the line's height. Still: a skeleton never moves. */
+.skeleton-bar {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.6em;
+  border-radius: var(--radius);
+  background: var(--border);
+  vertical-align: middle;
 }
 
 /* Shell: the masthead with the section tabs, the page, and the colophon at the foot. */
@@ -589,6 +659,7 @@ dd,
 
 /* The page under the masthead: whatever the open tab holds. */
 .main {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -596,15 +667,14 @@ dd,
   min-height: 0;
 }
 
-/* The colophon: the game it reads, then the notes, in small print along the foot. One line where both fit, the notes
-   to the right; where they do not, the notes take a second line of their own, so the advice on applying edits is
-   never cut. */
+/* The status bar at the foot of the window, in small print on one line: whether the app is connected and to what at
+   the left, the app's own name and links at the right. What was read, the pictures and the advice on applying edits
+   are the note of the status. */
 .colophon {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 32px;
+  align-items: center;
+  gap: 16px;
   padding: 0 18px;
   border-top: 1px solid var(--border);
   color: var(--muted);
@@ -613,31 +683,21 @@ dd,
   white-space: nowrap;
 }
 
-.colophon-main,
-.colophon-notes {
+/* The app's name and its links keep their room at the right; the status gives way. */
+.colophon-end {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 16px;
-  min-width: 0;
+  margin-left: auto;
 }
 
-/* The notes: the advice on applying edits first, cut at the end only in a window too narrow for it even on a line of
-   its own; the packs' note after it shows whole, or wraps out of sight. */
-.colophon-notes {
-  flex-wrap: wrap;
-  height: 27px;
-  overflow: hidden;
-}
-
-.colophon .sidebar-note {
-  flex: none;
-  margin: 0;
-}
-
-.colophon .sidebar-note:first-child {
+/* Why the game cannot be edited: cut at the end only where the window is too narrow, and whole in its note. */
+.colophon-warning {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+  color: var(--text);
   text-overflow: ellipsis;
 }
 
@@ -663,6 +723,13 @@ dd,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Connected, or not: the word the dot stands for. */
+.status-word {
+  flex: none;
+  color: var(--text);
+  font-weight: 650;
 }
 
 .status .dot {
@@ -763,7 +830,24 @@ dd,
 
 .update-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+/* The career dialog: a count and the button that clears it, on one line. */
+.career-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+
+/* The name beside its Save button takes the rest of the line. */
+.name-input.career-name {
+  flex: 1;
+  width: auto;
 }
 
 /* The note that asks for a star on GitHub, once: a card at the top right of the views, under any notice, over the
@@ -867,6 +951,30 @@ dd,
   max-width: 24em;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* What was just written, with its Undo: a small box over the foot of the views, at the left, where it covers no
+   button of a profile; over everything but the notes. */
+.written-notice {
+  position: absolute;
+  bottom: 12px;
+  left: 18px;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  font-size: 13px;
+}
+
+.written-notice button {
+  min-height: 0;
+  padding: 3px 10px;
+  font-size: 13px;
 }
 
 /* Connect */
@@ -998,6 +1106,8 @@ dd,
   font-family: "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   font-size: 12px;
   overflow-wrap: anywhere;
+  /* The web view of macOS knows this property only with its prefix: both are given wherever it is set. */
+  -webkit-user-select: all;
   user-select: all;
 }
 
@@ -1100,6 +1210,24 @@ input::placeholder {
   font-size: 13px;
 }
 
+/* A list's toolbar while the list is read: the search box as an outline, as tall as the real one. */
+.skeleton-toolbar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+/* The padding of the search box's input inside its own; the left one makes room for the magnifier. */
+.skeleton-search {
+  display: block;
+  width: min(440px, 100%);
+  min-height: 36px;
+  padding: 8px 12px 8px 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
 /* Filters */
 
 /* The filters of a list, between the search box and the table. */
@@ -1166,18 +1294,197 @@ input::placeholder {
   background: var(--hover);
 }
 
-/* The filters as a form: a grid of equal cells, as many to a row as fit, each a label over its control, so no field is
-   left on a line of its own and every input is as wide as its cell. */
+/* The filters in effect, under the buttons of the head, whether the panel is open or not: each shows its value and
+   takes itself away, so the list can be narrowed down without opening the panel. The row wraps across the whole bar,
+   which keeps the saved filters at the end of the row above. */
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 2px 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--panel);
+  font-size: 12.5px;
+}
+
+.filter-chip-text {
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-chip .icon-button {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  border-radius: 3px;
+}
+
+.filter-chip .icon-button svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* A flat list of filters, such as the club list's: a grid of equal cells, as many to a row as fit, each a label over
+   its control. */
 .filter-fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   align-items: end;
-  gap: 10px 14px;
+  gap: 8px 12px;
   font-size: 13px;
+}
+
+/* The player and staff lists lead with the fields used most: one row of content-sized inputs, wrapped when the panel
+   is narrower. */
+.filter-fields:has(> .filter-primary) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.filter-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.filter-primary > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* The rest of the fields, behind More filters: the player list's one flow, or a flat grid (the staff list's). */
+.filter-more-block {
+  display: grid;
+  grid-column: 1 / -1;
+  justify-items: start;
+  gap: 8px;
+}
+
+.filter-more {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  align-items: end;
+  gap: 8px 12px;
+  width: 100%;
+}
+
+/* The player list's rest: one flow of fields, each as wide as what it holds, with no headings between them. */
+.filter-more-flat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.filter-more-flat > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* Traits and attribute bounds: a row of their own under the plain fields, so their rows never crowd a line of boxes. */
+.filter-more-flat > .filter-attribute-row {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.filter-attribute-row > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* Value and wage: a pair that wraps as one piece, so the two money ranges always share a line. */
+.filter-more-flat > .filter-money-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.filter-money-pair > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+/* The button that shows the rest of the fields, quiet under the ones used most. */
+.filter-more-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.filter-more-toggle:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--hover);
+}
+
+.filter-more-toggle svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.filter-more-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* A quiet line under the fields, e.g. that the user's own club is left out, with an action to change it. */
+/* A name or a date: a box of about a dozen characters. */
+.filter-primary .filter-field:has(> input[type="text"]),
+.filter-primary .filter-field:has(> input[type="date"]),
+.filter-more-flat .filter-field:has(> input[type="text"]),
+.filter-more-flat .filter-field:has(> input[type="date"]) {
+  width: 10.5rem;
+}
+
+/* Ranges: two boxes wide enough for three digits. */
+.filter-primary .filter-field[role="group"],
+.filter-more-flat .filter-field[role="group"] {
+  width: 10rem;
+}
+
+/* Money runs to nine digits, so its two boxes are wider. */
+.filter-primary .filter-field.money-field,
+.filter-more-flat .filter-field.money-field {
+  width: 15rem;
+}
+
+/* The nation filter's box also holds its small "2" button. */
+.filter-primary .filter-field[role="group"].nation-field-group,
+.filter-more-flat .filter-field[role="group"].nation-field-group {
+  width: 10.5rem;
 }
 
 /* A label over its input. */
 .filter-field {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
@@ -1229,6 +1536,98 @@ input::placeholder {
 .filter-fields :is(select, input:not([type="checkbox"])) {
   width: 100%;
   min-width: 0;
+}
+
+/* The number inputs hide the browser's steppers: the filters are typed, and the arrows only eat the little room a
+   range's boxes have. */
+.filter-fields input[type="number"] {
+  appearance: textfield;
+}
+
+.filter-fields input[type="number"]::-webkit-inner-spin-button,
+.filter-fields input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* The suggestions under a name box or a picker: a short list over the fields below, its row lit as the arrows move. */
+.suggest-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 2px);
+  left: 0;
+  width: 100%;
+  min-width: 14rem;
+  max-width: min(24rem, calc(100vw - 2.5rem));
+  max-height: 15rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+  list-style: none;
+  font-size: 13px;
+}
+
+.suggest-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: calc(var(--radius) * 0.7);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.suggest-option.active {
+  background: var(--accent-faint);
+  outline: 1px solid var(--accent-text);
+  outline-offset: -1px;
+}
+
+.suggest-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggest-hint {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggest-group {
+  padding: 6px 8px 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.suggest-empty {
+  padding: 5px 8px;
+  color: var(--muted);
+}
+
+/* A picker in a row of attribute bounds takes the row's first cell; its box fills it. */
+.suggest-host {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.suggest-host input {
+  width: 100%;
 }
 
 /* The nation filter's small "2" at the end of its input: pressed, the filter also matches a secondary
@@ -1425,6 +1824,13 @@ input::placeholder {
   color: var(--muted);
 }
 
+/* A block's heading with the button that adds a row beside it. */
+.filter-attributes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .attribute-bound {
   display: grid;
   grid-template-columns: minmax(11rem, 15rem) 4.5rem auto 4.5rem 30px;
@@ -1438,6 +1844,15 @@ input::placeholder {
   padding: 0;
   font-size: 16px;
   line-height: 1;
+}
+
+.bound-add {
+  justify-self: start;
+}
+
+/* A trait needs no bounds: its name and the button that takes the row away. */
+.trait-bound {
+  grid-template-columns: minmax(11rem, 15rem) 30px;
 }
 
 .filter-fields input[type="checkbox"] {
@@ -1511,7 +1926,8 @@ input::placeholder {
   flex-direction: row-reverse;
 }
 
-.grid th[aria-sort] {
+/* The head of a sort key: the first has `aria-sort`, and every key, the later ones too, has `data-sort`. */
+.grid th:is([aria-sort], [data-sort]) {
   color: var(--text);
 }
 
@@ -1529,27 +1945,274 @@ input::placeholder {
 }
 
 /* A hint on the columns that are not the sort, so it is clear they can be clicked. */
-.grid th:not([aria-sort]) .sort:hover .sort-arrow {
+.grid th:not([aria-sort], [data-sort]) .sort:hover .sort-arrow {
   opacity: 0.45;
 }
 
-.grid th[aria-sort] .sort-arrow {
+.grid th:is([aria-sort], [data-sort]) .sort-arrow {
   opacity: 1;
 }
 
-.grid th[aria-sort="descending"] .sort-arrow {
+.grid th:is([aria-sort="descending"], [data-sort="descending"]) .sort-arrow {
   transform: rotate(180deg);
 }
 
+/* Which key a head is, beside its arrow, while the list is sorted by more than one. */
+.sort-rank {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The height, the room and the size of the text of a row go by the table density (see `--row-height`). */
 .grid td {
-  height: 34px;
-  padding: 3px 12px;
+  height: var(--row-height);
+  padding: var(--row-padding) 12px;
   border-bottom: 1px solid var(--border);
+  font-size: var(--row-font-size);
   white-space: nowrap;
 }
 
-.grid tbody tr:nth-child(even) td {
+/* The lists that draw only the rows in view stripe them by their place in the list instead (below). */
+.grid:where(:not(.list-grid)) tbody tr:nth-child(even) td {
   background: var(--zebra);
+}
+
+/*
+ * A list that draws only the rows in view (see `ListBrowser`): every row is one line of the same height, so that a
+ * row's place in the list says where it is. A text too long for its cell is cut short; the cell's hover has it whole.
+ * The stripes go by the row's place in the list, so that they stay put as it scrolls.
+ */
+.list-grid {
+  --list-row-height: var(--row-height);
+}
+
+.list-grid td {
+  height: var(--list-row-height);
+  padding-block: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-grid tbody tr.even td {
+  background: var(--zebra);
+}
+
+/* A row whose page is not loaded yet: empty, and nothing to pick. */
+.list-grid tbody tr.unloaded {
+  cursor: default;
+}
+
+/*
+ * The columns of the player and staff lists, which the user arranges (see columns.tsx). The name stays in view while
+ * the table scrolls sideways, on the row's own background so that nothing shows through; so does the head's last cell,
+ * with the columns menu. A head is dragged to move its column, so its words are not selected.
+ */
+.list-grid th {
+  z-index: 2;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.list-grid .col-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.list-grid th:is(.col-name, .col-menu) {
+  z-index: 3;
+}
+
+.list-grid td.col-name {
+  background: var(--bg);
+}
+
+.list-grid tbody tr.even td.col-name {
+  background: linear-gradient(var(--zebra), var(--zebra)), var(--bg);
+}
+
+.list-grid tbody tr:hover td.col-name {
+  background: var(--hover);
+}
+
+.list-grid tbody tr.selected td.col-name {
+  background: var(--accent);
+}
+
+/* A row picked, of several that can be (see `ListBrowser`): a bar at its start, quieter than the open profile's row. */
+.list-grid tbody tr.picked td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent-text);
+}
+
+.list-grid tbody tr.picked.selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--on-accent);
+}
+
+/* A value kept in its cell and not applied yet (see `useCellEditing`): marked with the highlighter, inside an ink frame,
+   as a changed input is in a profile, whatever the row's stripe or mark. */
+.list-grid tbody tr:is(*, .even, .selected, .picked) td.cell-pending {
+  background: var(--pending-soft);
+  color: var(--on-pending);
+  box-shadow: inset 0 0 0 1px var(--text);
+  font-weight: 600;
+}
+
+/* The cell whose input is open: the input fills it, on one line. */
+.list-grid td.cell-edit {
+  padding-inline: 2px;
+}
+
+.list-grid td.cell-edit :is(.edit-money, .edit-percent) {
+  display: flex;
+  width: 100%;
+}
+
+.list-grid td.cell-edit .edit-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding-block: 0;
+}
+
+/* The bar of the values waiting in a list's cells, between the filters and the table; no room while it is empty. */
+.cell-bar:has(.edit-footer, .edit-report:not(:empty)) {
+  margin-bottom: 12px;
+}
+
+/* Beside the list's summary: how many rows are picked, and Clear as a quiet word. */
+.list-picked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.list-picked-clear {
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.list-picked-clear:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* The head's last cell, at the right end of the row whatever the scroll: the columns button; under it, nothing. In a
+   list the user has arranged it takes the room the columns leave. */
+.list-grid .col-menu {
+  padding: 0 4px;
+}
+
+.list-grid:not(.arranged) .col-menu {
+  width: 1%;
+}
+
+.list-grid th.col-menu {
+  position: sticky;
+  right: 0;
+}
+
+.column-menu-button {
+  margin-left: auto;
+}
+
+/* Once the user has arranged the columns, each is as wide as the user made it: a long head is cut short. */
+.list-grid.arranged {
+  min-width: 100%;
+  table-layout: fixed;
+}
+
+.list-grid.arranged th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An ability takes the room its column has, so that its three digits fit a narrow one. */
+.list-grid.arranged .ability {
+  min-width: 0;
+}
+
+/* The handle on a head's right edge that resizes its column. */
+.col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.col-resize:hover {
+  background: var(--border-strong);
+}
+
+/* Where a column dragged by its head goes: a thin line before the head it goes before, or after the last. */
+.list-grid th.drop-before {
+  box-shadow: inset 2px 0 0 var(--text);
+}
+
+.list-grid th.drop-after {
+  box-shadow: inset -2px 0 0 var(--text);
+}
+
+/* The columns menu: as tall as the window allows, scrolling the rest; a check box before each column's name. */
+.column-menu {
+  overflow-y: auto;
+}
+
+.column-menu > * {
+  flex: none;
+}
+
+.column-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.column-menu input {
+  margin: 0;
+  accent-color: var(--accent);
+  pointer-events: none;
+}
+
+.column-menu button[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* The Layout select at the top of the menu. */
+.column-layout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.column-layout select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The name form of Save layout as… and its question, in the menu: buttons as in the filter bar, not as its items. */
+.column-menu :is(.saved-form, .saved-ask) {
+  max-width: 18rem;
+  padding: 4px 10px;
+}
+
+.column-menu :is(.saved-form, .saved-ask) button {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+}
+
+.column-menu :is(.saved-form, .saved-ask) button.danger {
+  border-color: var(--danger);
 }
 
 .grid tbody tr {
@@ -1577,15 +2240,57 @@ input::placeholder {
   outline-offset: -2px;
 }
 
+/* A table's rows while they are read: laid out as a table, with the cells of `.grid td`, so that they are as tall as
+   the rows that come. Not a table itself, which the smoke tests would take for the rows. */
+.skeleton-rows {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.skeleton-row {
+  display: table-row;
+}
+
+.skeleton-cell {
+  display: table-cell;
+  height: var(--row-height);
+  padding: var(--row-padding) 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+/* The name's column is the widest. */
+.skeleton-cell:first-child {
+  width: 30%;
+}
+
+.skeleton-row:nth-child(even) > .skeleton-cell {
+  background: var(--zebra);
+}
+
+/* A whole list's table while it is read: the head's rule, then the rows; those that do not fit are cut off. */
+.skeleton-table {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.skeleton-table-head {
+  height: 32px;
+  border-bottom: 2px solid var(--border);
+}
+
 /* With a profile open the table is narrow: drop Born and UID, then Nation, once they no longer fit. */
 @container (max-width: 780px) {
-  .with-profile .grid :is(.col-born, .col-uid) {
+  .with-profile .grid:not(.arranged) :is(.col-born, .col-uid) {
     display: none;
   }
 }
 
 @container (max-width: 580px) {
-  .with-profile .grid .col-nation {
+  .with-profile .grid:not(.arranged) .col-nation {
     display: none;
   }
 }
@@ -1597,30 +2302,26 @@ input::placeholder {
  * default window (a table about 1000px wide with no profile open) keeps Positions and Contract: tune by eye.
  */
 @container (max-width: 1200px) {
-  .player-grid :is(.col-born, .col-uid) {
+  .player-grid:not(.arranged) :is(.col-born, .col-uid) {
     display: none;
   }
 }
 
 @container (max-width: 960px) {
-  .player-grid .col-contract {
+  .player-grid:not(.arranged) .col-contract {
     display: none;
   }
 }
 
 @container (max-width: 880px) {
-  .player-grid .col-positions {
+  .player-grid:not(.arranged) .col-positions {
     display: none;
   }
 }
 
-/* Narrower still, as beside an open profile: one line a row. The second name goes, and names and clubs are cut
-   short (their whole text is in the cell's hover) rather than wrap or push CA and PA out of view. */
+/* Narrower still, as beside an open profile: names and clubs are cut short (their whole text is in the cell's hover)
+   rather than push CA and PA out of view. */
 @container (max-width: 560px) {
-  .player-grid .col-name .sub {
-    display: none;
-  }
-
   .player-grid :is(th, td) {
     padding-inline: 8px;
   }
@@ -1638,11 +2339,11 @@ input::placeholder {
   }
 
   /* Beside an open profile the list is for picking the next player: name, positions and CA, the name with the room. */
-  .with-profile .player-grid :is(.col-age, .col-club, .col-pa, .col-value) {
+  .with-profile .player-grid:not(.arranged) :is(.col-age, .col-club, .col-pa, .col-value) {
     display: none;
   }
 
-  .with-profile .player-grid .col-positions {
+  .with-profile .player-grid:not(.arranged) .col-positions {
     display: table-cell;
     color: var(--muted);
   }
@@ -1654,7 +2355,7 @@ input::placeholder {
 
 /* The narrowest list, beside a profile in the smallest window: name and CA. */
 @container (max-width: 320px) {
-  .with-profile .player-grid .col-positions {
+  .with-profile .player-grid:not(.arranged) .col-positions {
     display: none;
   }
 
@@ -1753,7 +2454,7 @@ input::placeholder {
 
 /*
  * The staff table has one more text column, so its columns drop out sooner, whether or not a
- * profile is open: Born and ID, then Nation, then Age and PA, and the text columns wrap.
+ * profile is open: Born and ID, then Nation, then Age and PA. Its text is cut short, never wrapped.
  */
 .staff-grid :is(.col-job, .col-club) {
   max-width: 16rem;
@@ -1799,24 +2500,20 @@ input::placeholder {
 }
 
 @container (max-width: 960px) {
-  .staff-grid :is(.col-born, .col-uid) {
+  .staff-grid:not(.arranged) :is(.col-born, .col-uid) {
     display: none;
   }
 }
 
 @container (max-width: 780px) {
-  .staff-grid .col-nation {
+  .staff-grid:not(.arranged) .col-nation {
     display: none;
   }
 }
 
 @container (max-width: 680px) {
-  .staff-grid :is(.col-age, .col-pa) {
+  .staff-grid:not(.arranged) :is(.col-age, .col-pa) {
     display: none;
-  }
-
-  .staff-grid :is(.col-name, .col-job, .col-club) {
-    white-space: normal;
   }
 }
 
@@ -1896,6 +2593,7 @@ input::placeholder {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -1922,6 +2620,7 @@ input::placeholder {
   font-size: max(8px, calc(var(--picture-h) * 0.48));
   font-weight: 700;
   line-height: 1;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -1938,6 +2637,7 @@ input::placeholder {
   font-size: calc(var(--picture-h) * 0.36);
   font-weight: 600;
   line-height: 1;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -1970,8 +2670,31 @@ input::placeholder {
   display: inline-block;
 }
 
-.picture-text > .picture {
+.picture-text > :is(.picture, .logo-open) {
   margin-right: 6px;
+}
+
+/* A club's logo that opens the club (see ClubLogo): the picture alone, without the frame of a button. */
+.logo-open {
+  display: inline-flex;
+  flex: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  vertical-align: middle;
+  transition: none;
+}
+
+.logo-open:hover:not(:disabled),
+.logo-open:active:not(:disabled) {
+  background: transparent;
+}
+
+/* Never taller than a line of text, as the picture it holds (see .with-picture > .picture). */
+.with-picture > .logo-open {
+  margin-block: -3px;
 }
 
 /* Player profile */
@@ -2017,6 +2740,218 @@ input::placeholder {
 /* Focus goes to the box itself when it opens: no ring around the whole dialog. */
 .profile.popup:focus {
   outline: none;
+}
+
+/* A profile given the whole window (its full-window button): the list beside it is hidden until it is given back. */
+.profile.full {
+  flex: 1 1 auto;
+}
+
+.workspace:has(> .profile.full, > .profile-area.full) > .players {
+  display: none;
+}
+
+/* The area of a list's open profiles (see ListBrowser.tsx): boxes that take no room of their own, so that the profile
+   on show is laid out beside the list as a profile alone is. A tab that is not on show keeps its profile, hidden. */
+.profile-area,
+.profile-slots,
+.profile-slot {
+  display: contents;
+}
+
+.profile-slot[hidden] {
+  display: none;
+}
+
+/* A profile shown again from its tab comes back as it was left, with no entry. */
+.profile-area.tabbed .profile {
+  animation: none;
+}
+
+/* Two profiles side by side: the strip over both, and each profile half of the area, 420px at least. */
+.profile-area.pair {
+  display: flex;
+  flex: 0 1 1120px;
+  flex-direction: column;
+  min-width: 840px;
+  min-height: 0;
+}
+
+.profile-area.pair.full {
+  flex: 1 1 auto;
+}
+
+.profile-area.pair > .profile-slots {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.profile-area.pair > .profile-slots > .profile-slot > .profile {
+  flex: 1 1 0;
+  min-width: 420px;
+}
+
+.profile-area.pair > .open-profiles {
+  border-left: 1px solid var(--border-strong);
+}
+
+/* The strip of a list's open profiles (see OpenProfiles.tsx), over the head of the profile on show: the look of the
+   tabs a profile has inside, a size smaller and on the raised ground, as it is a level above them. The tab on show is
+   underlined in the colour of the text and stands on the panel's ground; the other of two side by side has a quieter
+   line. */
+.open-profiles {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 6px;
+  background: var(--raised);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+.open-profiles-tabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.open-profile {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 180px;
+  border-bottom: 2px solid transparent;
+}
+
+.open-profile:hover:not(.shown, .beside) {
+  border-bottom-color: var(--border-strong);
+}
+
+.open-profile.shown {
+  border-bottom-color: var(--text);
+  background: var(--panel);
+}
+
+.open-profile.beside {
+  border-bottom-color: var(--border-strong);
+}
+
+.open-profile-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 4px 4px 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-stretch: 88%;
+  font-weight: 700;
+}
+
+.open-profile-tab:hover:not(:disabled),
+.open-profile-tab:active:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+
+.open-profile:is(.shown, .beside) .open-profile-tab {
+  color: var(--text);
+}
+
+.open-profile-tab:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.open-profile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-profile-tab .tab-changed {
+  flex: none;
+  margin-left: 5px;
+}
+
+/* A tab's pin and close button: small, quiet until the pointer is on them. */
+.open-profile-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.open-profile-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.open-profile-button svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.open-profile.pinned .open-profile-pin {
+  color: var(--text);
+}
+
+/* Back, forward and Side by side: the head's icon buttons, smaller in the strip. */
+.open-profiles .icon-button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
+
+.open-profiles .icon-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.profile-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.profile-nav-button svg,
+.open-profiles-pair svg {
+  stroke-linejoin: round;
+}
+
+/* At an end, back or forward waits: dimmed, its note says why, and it stays a Tab stop. */
+.profile-nav-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.profile-nav-button[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--muted);
+}
+
+.open-profiles-pair[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
 }
 
 /* The left edge of a profile is a handle (see PanelResizer): drag it to make the panel wider, the list narrower. A
@@ -2079,10 +3014,14 @@ input::placeholder {
   outline: none;
 }
 
-/* While the edge is dragged the pointer keeps its shape over the list and the panel, and no text is selected. */
-:root:has(.panel-resizer.dragging),
-:root:has(.panel-resizer.dragging) * {
+/* While the edge is dragged the pointer keeps its shape over the list and the panel, and no text is selected. The
+   handle says so with a class of the document (see PanelResizer.tsx), not with `:has()` here: a rule for every
+   element that hangs on what the document holds had the style of every element worked out again at each change of
+   the page, which was most of what opening a profile took. */
+:root.resizing-panel,
+:root.resizing-panel * {
   cursor: col-resize !important;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -2130,6 +3069,24 @@ input::placeholder {
   white-space: nowrap;
 }
 
+/* The UID, which a click copies: words like the rest of the line, underlined while the pointer is on them. */
+.profile-vitals .uid-copy {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.profile-vitals .uid-copy:hover {
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* A profile with no line of its own under the names (a club) still wants air above its small print. */
 .profile-id :is(h2, .profile-fullname) + .profile-vitals {
   margin-top: 6px;
@@ -2170,6 +3127,20 @@ input::placeholder {
   stroke-linecap: round;
 }
 
+/* The star of a profile, beside its close button: outlined while it is not a favourite, filled while it is. */
+.favourite-star svg {
+  stroke-linejoin: round;
+}
+
+.favourite-star[aria-pressed="true"],
+.favourite-star[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.favourite-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
 /* Current and potential ability, large, side by side: the two numbers a player reads first. */
 .profile-abilities {
   display: grid;
@@ -2205,6 +3176,51 @@ input::placeholder {
   font-size: 24px;
 }
 
+/* While the body is scrolled away from its top the head is one line: a small picture, the name, the abilities on one
+   line, and Edit, the star and Close. The rest comes back when the body is at its top again. */
+.profile.small-head .profile-head {
+  align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.profile.small-head .profile-head > .picture {
+  --picture-w: 28px !important;
+  --picture-h: 28px !important;
+}
+
+.profile.small-head .profile-id h2 {
+  overflow: hidden;
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile.small-head :is(.profile-fullname, .profile-meta, .profile-vitals, .profile-more-actions, .full-toggle),
+.profile.small-head .profile-side > :not(.profile-actions, .profile-abilities) {
+  display: none;
+}
+
+.profile.small-head .profile-side {
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile.small-head .profile-abilities {
+  grid-template-rows: auto;
+  gap: 0 6px;
+}
+
+.profile.small-head .profile-abilities .ability {
+  font-size: 18px;
+}
+
+.profile.small-head .profile-abilities .ability.range {
+  font-size: 16px;
+}
+
 /* The body is the container the layout of a profile follows as the panel is made wider (see `.profile-pair`). */
 .profile-body {
   flex: 1;
@@ -2228,6 +3244,13 @@ input::placeholder {
   color: var(--muted);
   text-align: center;
   animation: profile-pulse 1.4s ease-in-out infinite;
+}
+
+/* The words, kept for screen readers, beside a skeleton that shows instead (see Skeleton.tsx): out of sight, so they
+   take no room and do not pulse. */
+.profile-status.sr-only {
+  margin: -1px;
+  animation: none;
 }
 
 @keyframes profile-pulse {
@@ -2357,6 +3380,27 @@ input::placeholder {
   color: var(--text);
 }
 
+/* A group of a profile while the profile is read: the head's strip of a group's name and the rows of `.stat`, in grey,
+   with the same heights. */
+.skeleton-group-head {
+  margin: 0 0 2px;
+  padding: 5px 0 4px;
+  border-top: 3px solid var(--border);
+  font-size: 12.5px;
+}
+
+.skeleton-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 27px;
+  padding: 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
 /* The unit of an amount, in small print under its label. */
 .stat dt .unit {
   display: block;
@@ -2365,7 +3409,8 @@ input::placeholder {
 
 /* A 1–20 rating as FM shows it: the number itself in its band's colour, bold, the digits in line. */
 .stat .value,
-.compare-grid .value {
+.compare-grid .value,
+.list-grid .value {
   flex: none;
   min-width: 24px;
   color: var(--muted);
@@ -2645,6 +3690,18 @@ input::placeholder {
   gap: 6px;
 }
 
+/* The buttons a profile adds before Edit (Compare, Transfer, Recipes...) are laid out as the head's own; Edit, the
+   star, the full-window button and Close stay side by side. */
+.profile-more-actions {
+  display: contents;
+}
+
+.profile-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* The Compare button sits before Edit and looks like it: pressed while the player is in the comparison. So does Move to
    another club (see Moving a player), Heal in the Medical group, Max attributes above a player's attributes, and the
    actions on a squad (see Club squad). */
@@ -2861,6 +3918,65 @@ select.edit-input {
   gap: 6px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+}
+
+/* Role fit, under the positions: a table for each phase, side by side once the panel is wide enough for both. */
+.role-fit-tables {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+@container profile (min-width: 560px) {
+  .role-fit-tables {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.role-fit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A role is a row of `.stat` that opens the attributes it leans on under it. */
+.role-fit-list .role-fit-role {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.role-fit-list > li:nth-child(even) > .role-fit-role {
+  background: var(--zebra);
+}
+
+.role-fit-list .role-fit-role:hover,
+.role-fit-list .role-fit-role[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.role-fit-name {
+  min-width: 0;
+}
+
+.role-fit-attributes {
+  padding: 6px 0 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.role-fit-attributes .note {
+  margin: 0 0 4px;
+}
+
+.role-fit-more {
+  display: block;
+  margin: 8px auto 0;
 }
 
 /* In the header, the inputs take the place of the values they change: the abilities stay big, and the nationality,
@@ -3108,6 +4224,196 @@ button.destroy[aria-disabled="true"]:hover {
   font-weight: 400;
 }
 
+/* The columns keep their widths, so that the table fits the window without scrolling sideways: the check box, the time,
+   Lasts and Status are narrow and fixed; Name, Field, Before and After share the rest, a long value wrapping and a long
+   name cut short. */
+.changes-grid {
+  table-layout: fixed;
+}
+
+.changes-grid .col-pick {
+  width: 34px;
+  padding-right: 0;
+}
+
+.changes-grid th.col-time {
+  width: 6.5rem;
+}
+
+.changes-grid th.col-lasts {
+  width: 6.5rem;
+}
+
+.changes-grid th.col-status {
+  width: 11.5rem;
+}
+
+/* A profile's History tab (see ProfileHistory.tsx) has no name column, and less room: the narrow columns narrow. */
+.profile-history .changes-grid :is(th.col-time, th.col-lasts) {
+  width: 5.5rem;
+}
+
+.profile-history .changes-grid th.col-status {
+  width: 8.5rem;
+}
+
+.profile-history .changes-grid .col-status {
+  min-width: 0;
+}
+
+/* An earlier day's change has its date over its time: broken between the two, never within one. */
+.changes-grid td.date {
+  white-space: normal;
+}
+
+.changes-grid .change-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.changes-grid .col-field {
+  overflow-wrap: anywhere;
+}
+
+.changes-grid .col-person:not(.col-batch) :is(.name, .uid) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.changes-grid :is(th, td).col-pick input {
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+
+/* How long a change stays: one or two quiet words, the sentence in their hover text. */
+.changes-grid .col-lasts {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: normal;
+}
+
+/* The pencil at the end of the UID line, and the user's note under it. */
+.changes-grid .note-edit {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.changes-grid .note-edit svg {
+  width: 12px;
+  height: 12px;
+}
+
+.changes-grid .change-note {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.changes-grid .change-note-input {
+  width: 100%;
+  min-height: 24px;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.changes-grid .change-note-input:focus-visible {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* A mark in the history: one quiet line across the table, its count and buttons at the right. */
+.changes-grid tr.mark-row td {
+  height: 30px;
+  white-space: normal;
+}
+
+.mark-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mark-line > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark-line .mark-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark-line .mark-since {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.mark-line button:not(.icon-button) {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 12px;
+}
+
+.mark-line .icon-button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+}
+
+/* What undoing the picked changes did, in the toolbar beside the count. */
+.changes .toolbar .row-note {
+  font-size: 12px;
+}
+
+.changes .toolbar .row-note p {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* What saving the picked changes, or a mass edit's, as a template came to: beside its button. */
+.changes .template-saved {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Save as template under what an open mass edit says of itself, with the box for the name in its place once pressed. */
+.changes-grid .batch-template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.changes-grid .batch-template .template-button {
+  padding: 3px 9px;
+  font-size: 12.5px;
+}
+
 /* Mass edit */
 
 /* The button at the end of a list's toolbar. */
@@ -3153,6 +4459,36 @@ button.destroy[aria-disabled="true"]:hover {
 .whats-new-thanks {
   margin: 12px 0 0;
   color: var(--muted);
+}
+
+/* Apply to, at the top of Mass edit: whom it is for, the choices in a row. */
+.mass-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.mass-target legend {
+  float: left;
+  margin-right: 4px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.mass-target label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.mass-target input {
+  margin: 0;
 }
 
 .export-formats {
@@ -3619,7 +4955,7 @@ button.destroy[aria-disabled="true"]:hover {
   background: var(--accent-faint);
 }
 
-.changes-grid tr.in-batch td:first-child {
+.changes-grid tr.in-batch td.date {
   padding-left: 28px;
 }
 
@@ -4022,6 +5358,75 @@ button.destroy[aria-disabled="true"]:hover {
 /* Narrower than the dialogs that hold tables: a club, a few inputs and a short list. */
 .move-dialog {
   width: min(560px, 100%);
+}
+
+/* The Appearance dialog (see AppearanceDialog.tsx): two choices, the bands' colours with the limits between them, and
+   the club's accent. */
+.appearance-dialog {
+  width: min(440px, 100%);
+}
+
+.appearance-dialog .modal-body {
+  display: grid;
+  gap: 14px;
+}
+
+.appearance-label {
+  font-weight: 600;
+}
+
+.appearance-dialog select,
+.appearance-limit {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+
+.appearance-dialog select {
+  justify-self: start;
+  min-width: 10rem;
+}
+
+/* A band's colour, then the highest value of the band: ■ 5 ■ 10 ■ 15 ■, and Reset at the end of the line. */
+.appearance-bands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.appearance-band {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.appearance-band input[type="color"] {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  cursor: pointer;
+}
+
+.appearance-limit {
+  width: 3.6em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.appearance-reset {
+  margin-left: auto;
+}
+
+.appearance-dialog .freeze-toggle {
+  margin: 0;
 }
 
 .move-player {
@@ -4472,6 +5877,13 @@ button.destroy[aria-disabled="true"]:hover {
   font-size: 13px;
 }
 
+/* Under the note: how long the undo of what the dialog writes lasts. */
+.move-foot-undo {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
 /* A move that failed: a bar across the foot of the dialog. */
 .banner.move-error {
   flex: none;
@@ -4761,19 +6173,35 @@ button.destroy[aria-disabled="true"]:hover {
 
 /* Club squad */
 
-/* The tabs under the header of a club's profile: the body scrolls under them. The open tab is underlined in the accent
-   colour, over the line that is the foot of the tabs. */
+/* The tabs under the header of a profile (see ProfileTabs.tsx): the body scrolls under them. The open tab is underlined
+   in the accent colour, over the line that is the foot of the tabs. */
 .profile-tabs {
   display: flex;
   flex: none;
   gap: 2px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--border);
+  /* The foot of the tabs is a shadow inside the strip, not a border: the strip scrolls sideways where the panel is too
+     narrow for all the tabs (with no scroll bar), and would cut off an underline laid over a border. */
+  box-shadow: inset 0 -1px 0 var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  container-type: inline-size;
 }
 
+.profile-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Where the panel is narrow for all the tabs, each gives up the room at its sides first (by the width of the strip),
+   and then its name is cut short, so that none is out of sight. */
 .profile-tab {
-  margin-bottom: -1px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 8px 14px;
+  padding: 8px clamp(5px, 1.6cqw, 14px);
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
@@ -4797,6 +6225,28 @@ button.destroy[aria-disabled="true"]:hover {
 .profile-tab:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: -2px;
+}
+
+/* After the name of a tab whose panel holds a value being changed: a dot in the highlighter's colour of the values that
+   wait to be applied. */
+.tab-changed {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--pending);
+  vertical-align: middle;
+}
+
+/* The panels of the tabs not on show stay in the page, hidden, whatever display their layout gives them. */
+.profile [role="tabpanel"][hidden] {
+  display: none;
+}
+
+/* The panel on show starts at the top of the body, whatever hidden panels come before it. */
+.profile-body > [role="tabpanel"] {
+  margin-top: 0;
 }
 
 /* The body of a profile on its squad tab: the controls keep their place and the table scrolls in a box of its own. For
@@ -4903,6 +6353,42 @@ button.destroy[aria-disabled="true"]:hover {
   background: transparent;
 }
 
+/* The heading of a later section of a menu, such as Templates under the recipes: a rule above, small muted words. */
+.squad-menu-section {
+  margin-top: 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The only section of a menu, such as the templates of a member of staff, has nothing above it to be ruled off from. */
+.squad-menu-section:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+/* A rule without a heading, such as over Choose buttons at the end of More actions. */
+.squad-menu-rule {
+  margin: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+/* The Choose buttons dialog: the team's actions, one check box a line. */
+.team-buttons-dialog {
+  width: min(360px, 100%);
+}
+
+.team-buttons-list {
+  display: grid;
+  gap: 2px;
+}
+
+/* A value of a template the player or club holds already: nothing is written, so it stays quiet. */
+.template-changes tr.same td {
+  color: var(--muted);
+}
+
 /* The note of a control, while the pointer rests on it or the keys are on it (see Tips): printed in reverse like the
    note of an (i), over everything, dialogs too, and narrow, so that it wraps into a small box that fits a small
    window. A line break in the text is one in the box. */
@@ -4925,6 +6411,70 @@ button.destroy[aria-disabled="true"]:hover {
   white-space: pre-line;
   overflow-wrap: break-word;
   pointer-events: none;
+}
+
+/* A mini profile, while the pointer rests on a name (see MiniProfile): a quiet panel like a menu's, over everything,
+   dialogs too, as a note is. The face or the logo beside a few short lines. */
+.mini-profile {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 8px));
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.25);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.mini-profile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mini-profile-name {
+  font-weight: 700;
+}
+
+.mini-profile-name .tag {
+  margin-left: 6px;
+}
+
+.mini-profile-line {
+  color: var(--muted);
+}
+
+.mini-profile-abilities {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.mini-profile-abilities abbr {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-decoration: none;
+}
+
+.mini-profile-abilities .ability + abbr {
+  margin-left: 6px;
+}
+
+.mini-profile .ability {
+  min-width: 0;
+  font-size: 13px;
 }
 
 /* Destroy's question: the line that says the club is the user's own, and what it leaves alone. */
@@ -5035,6 +6585,38 @@ button.destroy[aria-disabled="true"]:hover {
   min-width: min(340px, 85vw);
 }
 
+/* The target after it in a player's Development tab: a current ability, a date and Set, on one small line. */
+.development-target {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.development-target input {
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+
+.development-target input[type="number"] {
+  width: 64px;
+}
+
+.development-target button {
+  min-height: 26px;
+  padding: 2px 10px;
+}
+
 /* The box that freezes a player's energy and sharpness, under them in the Medical group, and what it does while on. */
 .fitness-freeze {
   margin: 2px 0 10px;
@@ -5081,6 +6663,29 @@ button.destroy[aria-disabled="true"]:hover {
 
 .squad-result p.error {
   color: var(--danger);
+}
+
+/* Over the table while it lists only a card's players (see `MyClub`): which card and how many, and the button that
+   shows everyone. A live region that is always there, and takes no room while it is empty. */
+.squad-listed {
+  flex: none;
+  font-size: 13px;
+}
+
+.squad-listed:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.squad-listed p {
+  margin: 0;
+  font-weight: 600;
 }
 
 /* The table takes the room the controls leave, and scrolls inside its box with its head in view. */
@@ -5248,27 +6853,12 @@ button.destroy[aria-disabled="true"]:hover {
   outline-offset: -2px;
 }
 
-/* The settings menu: on its first page a row for the language and one for the currency, each with the one in use and
-   an arrow to its list, and under them the three themes side by side; on a list, a row back to the first page over
-   the languages, each with its flag and its own name, or the currencies, each with its sign and its name, and a check
-   after the one in use. */
+/* The settings menu: on its first page a row for the language, one for the currency and one for the theme, each with
+   the one in use and an arrow to its list; on a list, a row back to the first page over the languages, each with its
+   flag and its own name, the currencies, each with its sign and its name, or the themes, each with its swatch, and a
+   check after the one in use. */
 .settings-menu {
   min-width: 16rem;
-}
-
-.settings-menu > [role="group"]:not(:first-child) {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-}
-
-.settings-heading {
-  padding: 6px 10px 4px;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .settings-menu button {
@@ -5315,38 +6905,22 @@ button.destroy[aria-disabled="true"]:hover {
   color: var(--text);
 }
 
-/* The themes: three choices in one bar, the one in use filled, as the scouting tab's segmented choices are. */
-.settings-themes {
+/* A theme's swatch, as big as a flag so that the names line up: its page, with its accent along the foot. Each half
+   carries its theme as `data-theme`, and so has that theme's colours; the system's swatch is half light, half dark. */
+.theme-swatch {
   display: flex;
-  margin: 2px 6px 6px;
+  flex: none;
+  width: 21px;
+  height: 14px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: 1px;
 }
 
-.settings-menu .settings-themes button {
+.theme-swatch > span {
   flex: 1;
-  justify-content: center;
-  min-width: 0;
-  padding: 5px 8px;
-  border-radius: 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.settings-menu .settings-themes button + button {
-  border-left: 1px solid var(--border-strong);
-}
-
-.settings-menu .settings-themes button:hover {
-  color: var(--text);
-}
-
-.settings-menu .settings-themes button[aria-checked="true"],
-.settings-menu .settings-themes button[aria-checked="true"]:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--bg);
+  box-shadow: inset 0 -4px var(--accent);
 }
 
 /* A currency's sign, in a box as wide as a flag so that the names line up. */
@@ -7136,6 +8710,93 @@ button.destroy[aria-disabled="true"]:hover {
   line-height: 1.3;
 }
 
+/* Best XI: the places of the tactic where their positions are, two of one position side by side. */
+.scout-big-pitch.scout-eleven-pitch {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(6, auto);
+  width: min(760px, 100%);
+}
+
+.scout-eleven-cell {
+  display: flex;
+  align-self: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scout-eleven-place {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 190px;
+  padding: 6px 8px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  font-size: 12.5px;
+}
+
+.scout-eleven-place[data-empty="true"] {
+  border-style: dashed;
+}
+
+.scout-eleven-roles {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scout-eleven-first,
+.scout-eleven-second {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.scout-eleven-first .value {
+  font-weight: 750;
+}
+
+.scout-eleven-second {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.scout-eleven-name {
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scout-eleven-second .name-link {
+  color: inherit;
+}
+
+.scout-eleven-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 10px;
+}
+
+.scout-eleven-total {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
 .scout-line-detail {
   flex: 1;
   min-width: 280px;
@@ -7431,6 +9092,46 @@ kbd {
   display: inline-flex;
   flex: none;
   gap: 3px;
+}
+
+/* The Keyboard shortcuts dialog: each action's keys in a button, and Reset beside it once they differ. */
+.shortcuts-grid td:last-child {
+  width: 1%;
+}
+
+.shortcuts-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Fourteen rows fit a small window: the rows stand close, and the buttons are no taller than their key caps need. */
+.shortcuts-grid td {
+  padding-block: 3px;
+}
+
+.shortcuts-button {
+  min-width: 9rem;
+  min-height: 28px;
+  padding-block: 2px;
+  text-align: left;
+}
+
+.shortcuts-refusal {
+  margin: 0;
+  padding: 8px 20px;
+  border-top: 1px solid var(--border);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.shortcuts-button[aria-pressed="true"] {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+.shortcuts-reset {
+  font-size: 12px;
 }
 
 /* The masthead's Search button: a quiet search field on the strip, with the keys that open the palette at its end. */
@@ -7873,26 +9574,20 @@ kbd {
   overflow: visible;
 }
 
-/* The cards: who in the shown team needs a look. One row of them, each as wide as the others; three to a row where
-   the window is narrow. */
+/* The cards: who in the shown team needs a look. A row of them that wraps where they do not fit: the cards with players
+   share the width, at least 140px each (six fit the 924px of a 960px window), and a card with nobody is as narrow as
+   its head. */
 .home-cards {
-  display: grid;
+  display: flex;
   flex: none;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  flex-wrap: wrap;
   gap: 10px;
-}
-
-@media (max-width: 900px) {
-  .home-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-flow: row;
-  }
 }
 
 .home-card {
   --tone: var(--border-strong);
 
+  flex: 1 1 140px;
   min-width: 0;
   padding: 9px 12px 10px;
   border: 1px solid var(--border);
@@ -7907,6 +9602,11 @@ kbd {
 
 .home-card.mild {
   --tone: var(--tier-2);
+}
+
+.home-card.calm {
+  flex: none;
+  align-self: flex-start;
 }
 
 .home-card-head {
@@ -7924,6 +9624,33 @@ kbd {
   letter-spacing: 0.4px;
   text-transform: uppercase;
   cursor: help;
+}
+
+/* The title of a card with players lists them in the table: it reads as the title until the pointer or the keyboard is
+   on it, and stays underlined while its players are listed. */
+.home-card h3 button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: left;
+  text-decoration: underline transparent;
+  text-transform: inherit;
+  text-underline-offset: 3px;
+}
+
+.home-card h3 button:is(:hover, :focus-visible) {
+  background: none;
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
+}
+
+.home-card h3 button[aria-pressed="true"] {
+  text-decoration-color: currentColor;
 }
 
 .home-card-count {
@@ -7953,8 +9680,10 @@ kbd {
   padding: 2px 0;
 }
 
-/* A player's name reads as text until the pointer or the keyboard is on it, then as a link, as in the squad's table. */
-.home-card button.name-link {
+/* A player's name reads as text until the pointer or the keyboard is on it, then as a link, as in the squad's table;
+   so does the next match's opponent in the head. */
+.home-card button.name-link,
+.home-next button.name-link {
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -7970,7 +9699,8 @@ kbd {
   white-space: nowrap;
 }
 
-.home-card button.name-link:is(:hover, :focus-visible) {
+.home-card button.name-link:is(:hover, :focus-visible),
+.home-next button.name-link:is(:hover, :focus-visible) {
   background: none;
   color: var(--accent-text);
   text-decoration-color: currentColor;
@@ -7982,14 +9712,73 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.home-card-none,
 .home-card-more {
   color: var(--muted);
 }
 
-.home-card-none {
-  margin: 6px 0 0;
+.home-card-more button.name-link {
+  font-weight: inherit;
+}
+
+/* The next match, under the manager's line: the opponent's name in the ink of the page's text. */
+.home-id .home-next button.name-link {
+  color: var(--text);
+}
+
+.home-id .home-next button.name-link:is(:hover, :focus-visible) {
+  color: var(--accent-text);
+}
+
+.home-next abbr {
+  text-decoration: none;
+}
+
+/* The blocks of the My club page while they are read, in the row of `.home-cards`: a card's outline, its head as tall
+   as the count in it, and its lines of names. */
+.skeleton-block {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.skeleton-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.skeleton-block-line {
+  padding: 2px 0;
   font-size: 13px;
+}
+
+.skeleton-block-head + .skeleton-block-line {
+  margin-top: 6px;
+}
+
+/* The head of the My club page while it is read: the logo's square as large as the logo, and the two lines of the
+   names beside it, over the same rule. */
+.skeleton-head {
+  border-bottom-color: var(--border);
+}
+
+.skeleton-logo {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: var(--radius);
+  background: var(--border);
+}
+
+.skeleton-head-name {
+  display: flex;
+  align-items: center;
+  height: 34px;
 }
 
 /* With no club of the user's: the note and the search for a club to follow, in a card as the connect panel is. */
@@ -8250,8 +10039,8 @@ kbd {
 
 /* A player's development (see PlayerProgress.tsx): the records the app keeps of a career. */
 
-/* The two tab panels of a player's profile set their groups apart as the body of a profile does. */
-.profile-overview > * + *,
+/* The tab panels of a profile set their groups apart as the body of a profile does. */
+.profile-panel > * + *,
 .progress-tab > * + * {
   margin-top: 22px;
 }
@@ -8419,6 +10208,37 @@ kbd {
 
 .progress-line.potential polyline {
   stroke-dasharray: 5 4;
+}
+
+/* What the game gave, under the current ability of a paced player: a quiet line; the editor's share is the band
+   between the two. */
+.progress-line.game,
+.progress-key.game {
+  --line: var(--muted);
+}
+
+.progress-line.game polyline {
+  stroke-width: 1.5;
+}
+
+.progress-band {
+  fill: var(--accent-text);
+  opacity: 0.14;
+}
+
+.progress-key.editor .progress-swatch {
+  height: 10px;
+  border-top: 0;
+  background: var(--accent-text);
+  opacity: 0.3;
+}
+
+.progress-shares {
+  margin: 4px 0 0;
+  padding-left: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .progress-chart figcaption {

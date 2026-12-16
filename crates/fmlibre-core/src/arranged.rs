@@ -675,8 +675,7 @@ impl Session {
         {
             return self.plan_arranged_signing(player, club, terms, fee, today, move_day);
         }
-        // A player of his club's B team too: the game ends that team's contract as it makes the move.
-        let leaving = self.departure_from(player, human_clubs, true)?;
+        let leaving = self.departure_for_deal(player, human_clubs)?;
         if process.read_u32(club.address + layout.club.uid)? != club.uid {
             return Err(MoveError::NotAClub { uid: club.uid });
         }

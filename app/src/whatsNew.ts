@@ -8,8 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { inTauri } from "./api";
-import { intlLocale, strings } from "./i18n";
-import { en } from "./i18n/en";
+import { english as en, intlLocale, strings } from "./i18n";
 import { isNewer } from "./update";
 
 /** Where the version whose notes the user has seen is kept. */
@@ -32,6 +31,7 @@ const MOST_VERSIONS = 3;
 
 /** The people each version thanks, by their names on GitHub. */
 const THANKS: Record<string, string[]> = {
+  "0.6.0": ["allababbot", "RootTourist", "pdalu", "keyboard1011-dev"],
   "0.5.7": ["RootTourist", "pdalu", "allababbot", "Kerfire", "w44643233"],
   "0.5.6": ["pdalu", "RootTourist", "brdantas26", "dawidbak", "jeotma", "2100787035-code", "emircanapps"],
   "0.5.5": ["pdalu", "xyypt21"],

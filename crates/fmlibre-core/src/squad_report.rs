@@ -125,6 +125,13 @@ pub struct SquadReport {
     pub average_age: Option<f32>,
 }
 
+/// The senior squad's players and its lines, and the squad's level (see [`SquadReport::level`]).
+struct Depth<'a> {
+    members: Vec<Member<'a>>,
+    lines: Vec<DepthLine>,
+    level: u16,
+}
+
 /// How a player stands in the squad.
 struct Member<'a> {
     player: &'a PlayerSummary,
@@ -179,9 +186,21 @@ fn starters(target: usize) -> usize {
 impl Session {
     /// The senior squad of `club` line by line, and the players a scout would let go. Reads the players' contracts.
     pub fn squad_report(&self, club: &ClubSummary, players: &PlayerIndex) -> Result<SquadReport, ScoutError> {
+        let Some(Depth { members, lines, level }) = self.depth(club, players)? else {
+            return Ok(SquadReport { lines: Vec::new(), departures: Vec::new(), level: 0, size: 0, average_age: None });
+        };
+        let ages: Vec<u16> = members.iter().filter_map(|m| m.player.age).collect();
+        let average_age =
+            (!ages.is_empty()).then(|| ages.iter().map(|&a| f32::from(a)).sum::<f32>() / ages.len() as f32);
+        let departures = self.departures(&members, &lines, level);
+        Ok(SquadReport { lines, departures, level, size: members.len(), average_age })
+    }
+
+    /// The senior squad of `club` line by line; none where the club has no senior team.
+    fn depth<'a>(&self, club: &ClubSummary, players: &'a PlayerIndex) -> Result<Option<Depth<'a>>, ScoutError> {
         let teams = self.club_teams(club, players)?;
         let Some(senior) = teams.iter().find(|team| team.index == 0) else {
-            return Ok(SquadReport { lines: Vec::new(), departures: Vec::new(), level: 0, size: 0, average_age: None });
+            return Ok(None);
         };
         let members: Vec<Member<'_>> = senior
             .players
@@ -202,9 +221,6 @@ impl Session {
         } else {
             (best.iter().map(|&a| u32::from(a)).sum::<u32>() / best.len() as u32) as u16
         };
-        let ages: Vec<u16> = members.iter().filter_map(|m| m.player.age).collect();
-        let average_age =
-            (!ages.is_empty()).then(|| ages.iter().map(|&a| f32::from(a)).sum::<f32>() / ages.len() as f32);
 
         let by_ability = |a: &DepthPlayer, b: &DepthPlayer| {
             b.player.current_ability.cmp(&a.player.current_ability).then(b.rating.cmp(&a.rating))
@@ -241,9 +257,7 @@ impl Session {
                 }
             })
             .collect();
-
-        let departures = self.departures(&members, &lines, level);
-        Ok(SquadReport { lines, departures, level, size: members.len(), average_age })
+        Ok(Some(Depth { members, lines, level }))
     }
 
     /// The players a scout would let go, most pressing first.

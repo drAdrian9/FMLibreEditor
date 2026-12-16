@@ -115,6 +115,12 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "この交代ルールは選択できません。",
   "subs.noSettings": () => "この大会には交代設定のある開始済みステージがありません。",
   "team.nobodyInjured": () => "このチームに負傷者はいません。",
+  "development.targetDate": () => "ゲームの日付より後の日付を選んでください。",
+  "development.targetLow": (p) =>
+    p.ability ? `現在能力はすでに${p.ability}です。もっと高い値を選んでください。` : "現在能力はすでにその値です。",
+  "development.targetHigh": (p) =>
+    p.potential ? `潜在能力（${p.potential}）を超えています。` : "潜在能力を超えています。",
+  "development.targetFast": () => "月+20を超える速度が必要です。もっと後の日付か低い目標を選んでください。",
   "team.noCohesion": () => "エディターはこのチームの連携を読み取れません：このバージョンのゲームで未確認か、どの選手にもクラブとの連携の記録がありません。",
   "boost.noDate": () =>
     "ゲーム内の日付を読み取れないため、試合日がいつ終わるか判断できません。",
@@ -124,6 +130,10 @@ const errors: ErrorTexts = {
       : "このチームは今日試合がありません。強化は試合日だけのものです。",
   "boost.noFixtures": () =>
     "このバージョンのゲームでは試合を読み取れないため、試合日を判断できません。",
+  "template.name": () => "テンプレートに名前を付けてください。",
+  "template.empty": () => "選んだ変更に、テンプレートに入れられる値はありません。",
+  "template.mixed": () => "テンプレートには1種類の値しか入れられません。選手だけ、スタッフだけ、またはクラブだけの変更を選んでください。",
+  "template.full": () => "これ以上テンプレートを作れません。先に1つ削除してください。",
   "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>
     "このバージョンのゲームは FMLibreEditor で未確認のため、ゲームへの書き込みは行いません。上部のお知らせの" +
@@ -150,6 +160,8 @@ const errors: ErrorTexts = {
   "move.sameClub": () => "この選手はすでにこのクラブに所属しています。",
   "move.onLoan": () =>
     "この選手はローン移籍中です。先にプロフィールのローン欄で呼び戻すか、完全移籍にしてください。",
+  "move.bTeam": () =>
+    "この選手はクラブのBチームでプレーしています。ゲームはBチームを独立したクラブとして扱うため、移籍は翌日に手配してください。移籍はゲーム自身が行います。",
   "move.notOnLoan": () => "この選手はローン移籍中ではありません。",
   "move.playerCoach": () => "選手兼コーチは移籍させられません：スタッフとしても働いているためです。",
   "move.unusualContract": () => "この選手の契約は通常の選手契約ではありません。",
@@ -272,6 +284,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "このセーブではクラブを率いていないため、スカウトする対象がありません。",
   "scout.noTactic": (p) => `${p.club} の戦術をゲームから読み取れませんでした。`,
   "scout.notPlaced": () => "この選手は戦術のどのポジションにも配置されていません。",
+  "scouting.noTactic": () => "このチームの戦術がゲームにありません。",
   "scout.unknownRole": (p) => `エディターが知らない役割です：${p.role}。`,
   "setup.steamRunning": () =>
     "Steam が起動中のため、FM27 の起動オプションは変更しませんでした。ブリッジ自体はインストール済みです。Steam を終了して" +
@@ -728,6 +741,8 @@ export const ja: Strings = withEnglish({
 
   profile: {
     close: "プロフィールを閉じる",
+    addFavourite: "お気に入りに追加",
+    removeFavourite: "お気に入りから削除",
     loading: "プロフィールを読み込み中…",
     resize: "プロフィールパネルの幅を変更",
     resizeHint: "ドラッグでパネルの幅を変更、ダブルクリックで元に戻します",
@@ -962,14 +977,11 @@ export const ja: Strings = withEnglish({
     nav: "選手",
     count: (total: number) => `選手${format(total)}人`,
     search: "名前またはUIDで選手を検索",
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `選手${format(total)}人`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · 現在能力の上位${shown}人を表示`
-        : `${count} · ${sorted.by}の${sorted.ascending ? "昇順" : "降順"}で先頭${shown}人を表示`;
+        ? `${count} · 現在能力順`
+        : `${count} · ${sorted.by}の${sorted.ascending ? "昇順" : "降順"}`;
     },
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1009,9 +1021,19 @@ export const ja: Strings = withEnglish({
       toggleActive: (count: number) => `フィルター（${count}件有効）`,
       nationSecondary: "第2国籍も一致させる",
       nationSecondaryActive: "第2国籍を含んでいます",
+      more: "その他のフィルター",
+      fewer: "フィルターを減らす",
+      chips: "有効なフィルター",
+      removeChip: (label) => `フィルターを削除：${label}`,
+      chipValue: (label, value) => `${label}：${value}`,
+      noMatch: "該当なし",
       clear: "クリア",
       any: "すべて",
       position: "ポジション",
+      show: "表示",
+      everyone: "すべて",
+      favourites: "お気に入り",
+      recent: "最近開いた項目",
       gender: "性別",
       men: "男子",
       women: "女子",
@@ -1020,13 +1042,31 @@ export const ja: Strings = withEnglish({
       maxAge: "最高年齢",
       minPlaceholder: "最小",
       maxPlaceholder: "最大",
-      minCurrentAbility: "最低CA",
-      minCurrentAbilityTitle: "現在能力の最低値",
-      minPotentialAbility: "最低PA",
-      minPotentialAbilityTitle: "潜在能力の最低値",
-      minValue: "最低市場価値",
-      maxValue: "最高市場価値",
-      abilityPlaceholder: "1–200",
+      currentAbility: "CA",
+      currentAbilityTitle: "現在能力",
+      potentialAbility: "PA",
+      potentialAbilityTitle: "潜在能力",
+      height: "身長",
+      minHeight: "最低身長",
+      maxHeight: "最高身長",
+      wage: "給与",
+      homegrownNation: "育成国",
+      homegrownClub: "育成クラブ",
+      hideOwnClub: "自分のクラブを非表示",
+      strongFoot: "利き足",
+      footLeft: "左",
+      footRight: "右",
+      injured: "負傷",
+      injuredOnly: "負傷者のみ",
+      notInjuredOnly: "負傷者以外のみ",
+      banned: "出場停止",
+      bannedOnly: "出場停止者のみ",
+      notBannedOnly: "出場停止者以外のみ",
+      traits: "特性",
+      traitsTitle: "特性：選択したいずれかを持つ選手",
+      traitsPick: "特性",
+      traitsAdd: "特性を追加",
+      traitsRemove: (name: string) => (name ? `${name}を削除` : "この行を削除"),
       nation: "国籍",
       club: "クラブ",
       freeAgentsOnly: "フリーエージェントのみ",
@@ -1073,14 +1113,11 @@ export const ja: Strings = withEnglish({
     nav: "スタッフ",
     count: (total: number) => `スタッフ${format(total)}人`,
     search: "名前またはIDでスタッフを検索",
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `スタッフ${format(total)}人`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · 現在能力の上位${shown}人を表示`
-        : `${count} · ${sorted.by}の${sorted.ascending ? "昇順" : "降順"}で先頭${shown}人を表示`;
+        ? `${count} · 現在能力順`
+        : `${count} · ${sorted.by}の${sorted.ascending ? "昇順" : "降順"}`;
     },
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1319,8 +1356,7 @@ export const ja: Strings = withEnglish({
     nav: "クラブ",
     count: (total: number) => `${format(total)}クラブ`,
     search: "名前またはUIDでクラブを検索",
-    summary: (total: number, shown: number) =>
-      total > shown ? `${format(total)}クラブ · 評価の上位${shown}クラブを表示` : `${format(total)}クラブ`,
+    summary: (total: number) => `${format(total)}クラブ · 評価順`,
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
         return filtered ? "このフィルターに一致するクラブはありません。" : "クラブが見つかりません。";
@@ -1359,8 +1395,7 @@ export const ja: Strings = withEnglish({
     nav: "代表チーム",
     switchLabel: "クラブまたは代表チーム",
     search: "名前、コード、UIDで代表チームを検索",
-    summary: (total: number, shown: number) =>
-      total > shown ? `代表チーム：${format(total)} · 評価の上位${shown}チームを表示` : `代表チーム：${format(total)}`,
+    summary: (total: number) => `代表チーム：${format(total)} · 評価順`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1426,7 +1461,8 @@ export const ja: Strings = withEnglish({
       team: "チーム",
       staffNote: "ゲームから読み取ったもので、ここでは編集しません。職務はクラブではなく代表チームでのものです。",
     },
-    actionsHint: "操作はトップチームに載っている全選手が対象です。元に戻す操作は変更履歴でも行えます。",
+    actionsHint: "操作はこのチームに載っている全選手が対象です。元に戻す操作は変更履歴でも行えます。",
+    atItsBestTitle: "全員の治療・鼓舞・回復を一度に行います。「元に戻す」1回で取り消せます",
     noTeams: "ゲームにはこの代表のチームがないため、表示できる選手や評価はありません。",
     reading: "選手を読み込み中…",
     noPlayers: "ゲームはこのチームに選手を載せていません。",
@@ -1640,6 +1676,9 @@ export const ja: Strings = withEnglish({
     themeSystem: "システム",
     themeLight: "ライト",
     themeDark: "ダーク",
+    themeNavy: "ネイビー",
+    themeBlack: "ブラック",
+    themeContrast: "ハイコントラスト",
     settingsBack: "戻る",
 
     noteEditable: "編集内容は「適用」したときにだけゲームに反映されます。先にセーブデータをバックアップしてください。",
@@ -1648,6 +1687,7 @@ export const ja: Strings = withEnglish({
     noteNotConnected: "編集して適用するまで、ゲーム内では何も変わりません。",
 
     notConnected: "未接続",
+    connected: "接続中",
     previewTag: "ブラウザプレビュー · サンプルデータ",
     noDate: "ゲーム内の日付なし",
     noDateTitle: "ゲーム内の日付を読み取れず、年齢は表示されず年齢フィルターも機能しません。アップデートを確認してください。",
@@ -1896,7 +1936,9 @@ export const ja: Strings = withEnglish({
       time: "時刻",
       name: "名前",
       field: "項目",
-      change: "変更",
+      before: "変更前",
+      after: "変更後",
+      lasts: "持続期間",
       status: "状態",
     },
     kinds: { player: "選手", staff: "スタッフ", club: "クラブ", nationalTeam: "代表チーム", competition: "大会" },
@@ -1923,7 +1965,7 @@ export const ja: Strings = withEnglish({
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "名前、UID、項目、クラブで変更を検索",
+    searchPlaceholder: "名前、UID、項目、クラブ、メモで変更を検索",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "セッション",
     sessions: { all: "すべて", this: "このセッション", earlier: "以前のセッション" },
@@ -1942,6 +1984,36 @@ export const ja: Strings = withEnglish({
     batchMatching: (matching: number, total: number) => `${format(total)}件中${format(matching)}件が一致`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "検索とフィルターに一致する変更はありません。",
+
+    lasting: { save: "セーブに残る", season: "今シーズン", open: "起動中のみ" },
+    lastingTitle: {
+      save: "ゲームがセーブすれば残ります。",
+      season: "ゲームが次のシーズンを準備するまでです。",
+      open: "ゲームはセーブを読み込むと元の値に戻しますが、アプリが接続中に再度書き込みます。",
+    },
+    addNote: "メモを追加",
+    editNote: "メモを編集",
+    pickAll: "表示中の変更をすべて選択",
+    pickChange: "この変更を選択",
+    picked: (count: number) => `${format(count)}件を選択中`,
+    undoPicked: "選択した変更を元に戻す",
+    clearPicked: "解除",
+    redo: "やり直す",
+    redoTitle: "値を新しい変更として再度書き込みます。",
+    mark: "マーク",
+    markPlaceholder: "マークの名前",
+    addMark: "追加",
+    saveTemplate: "テンプレートとして保存",
+    saveTemplateTitle: (menu: string) => `これらの値を保存し、プロフィールの「${menu}」から他の対象に書き込めます。`,
+    templatePlaceholder: "テンプレートの名前",
+    saveTemplateButton: "保存",
+    templateSaved: (name: string) => `「${name}」として保存しました`,
+    markSince: (count: number) => `以降の変更 ${format(count)}件`,
+    undoSince: "ここ以降を元に戻す",
+    undoSinceTitle: "このマーク以降にエディターが書き込んだものを元に戻します。その間にゲームが行ったことはそのままです。",
+    removeMark: "マークを削除",
+    undoUntilLoad: "元に戻せるのは、ゲームがセーブを読み込むかアプリを閉じるまでです。",
+    undoUntilMove: "ゲームが翌日に実行するまで元に戻せます。",
   },
 
   export: {
@@ -2033,6 +2105,12 @@ export const ja: Strings = withEnglish({
       "先に検索やフィルターで絞り込んでください。",
     loadingFields: "項目を読み込み中…",
     fieldsFailed: (reason: string) => `項目を読み込めませんでした：${reason}`,
+    applyTo: "適用対象",
+    targetPicked: (count) => `選択した行（${format(count)}）`,
+    targetView: (count) => `表示中の行（${format(count)}）`,
+    targetAll: (count) => `一致するすべて（${format(count)}）`,
+    scopePicked: (entity, total) => `一覧で選択した${entityCount(entity, total)}`,
+    scopeView: (entity, total) => `一覧に表示中の${entityCount(entity, total)}`,
 
     // The fields to change
     groups: {
@@ -2586,6 +2664,8 @@ export const ja: Strings = withEnglish({
     // Above the table
     players: (count: number) => `選手${format(count)}人`,
     averageAge: (age: string) => `平均年齢 ${age}`,
+    averageEnergy: (value: string) => `平均コンディション ${value}`,
+    averageMorale: (value: string) => `平均士気 ${value}`,
     captains: (captain: string, viceCaptain: string) => `キャプテン：${captain} · 副キャプテン：${viceCaptain}`,
 
     // The actions on the whole team
@@ -2642,6 +2722,14 @@ export const ja: Strings = withEnglish({
     },
     moreActions: "その他の操作",
     moreActionsTitle: "チーム全体への操作を1つずつ",
+    chooseButtons: "ボタンを選ぶ…",
+    chooseButtonsTitle: "ボタンとして並べる操作を選ぶ",
+    buttonsDialog: {
+      title: "並べるボタン",
+      note: "チェックした操作はボタンになり、それ以外は「その他の操作」に入ります。",
+      reset: "リセット",
+      close: "閉じる",
+    },
     destroyDialog: {
       title: "チームを最悪の状態にしますか？",
       doesHeading: "一覧のすべての選手（ローン移籍中の選手も含む）が対象です",
@@ -2900,6 +2988,7 @@ export const ja: Strings = withEnglish({
       probability: "獲得可能性",
       fee: "移籍金",
       similarity: "類似度",
+      gain: "上積み",
     },
     backToScoutOrder: "スカウトの順位に戻す",
     showMore: (count: number) => `さらに${format(count)}人を表示`,
@@ -2918,11 +3007,14 @@ export const ja: Strings = withEnglish({
       wage: "給与",
       note: "スカウトのメモ",
       money: "移籍金",
+      gain: "上積み",
       value: "市場価値",
     },
     probabilityInfo:
       "選手があなたのクラブに加入する可能性 — 市場価値・契約・クラブ・評価から見積もったものです。",
     probabilityInfoLabel: "獲得可能性とは？",
+    /** The hover of the Gain column. */
+    gainTitle: "この選手が加わるとベスト11の合計適合度が何ポイント上がるか",
     fitTitle: (inPossession: string | null, outOfPossession: string | null, position: string) =>
       [
         inPossession !== null && `ボール保持時：${inPossession}`,
@@ -2962,7 +3054,14 @@ export const ja: Strings = withEnglish({
       attention: "要確認：",
       allFine: "すべてのラインのバランスが取れています。",
       /** The switch between the pitch and the table. */
-      views: { label: "スカッドの表示", pitch: "ピッチ", table: "表" },
+      views: { label: "スカッドの表示", pitch: "ピッチ", table: "表", eleven: "ベスト11" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "なし",
+        total: (n: string) => `合計適合度 ${n}`,
+        leftOut: (names: string) => `除外：${names}`,
+        withUnavailable: "負傷者と出場停止者も含める",
+      },
       pitchLabel: "ピッチ上のスカッド（ライン別）",
       /** Under a line on the pitch: how many players of other lines can play there. */
       coverCount: (count: number) => `${format(count)}人がカバー可能`,
@@ -3376,13 +3475,21 @@ export const ja: Strings = withEnglish({
     leftLabel: "レシピで変更しないもの",
     undo: "このレシピを元に戻す",
     undoTitle: "このレシピが変更したすべてをゲームに書き戻します",
+    templates: "テンプレート",
+    template: "テンプレート",
+    templateValues: (count: number) => `${format(count)}個の値`,
+    templateNow: "現在",
+    templateAfter: "変更後",
+    templateTable: "テンプレートが書き込む値",
+    templateNothing: "書き込むものはありません。値はすでに同じです。",
+    deleteTemplate: "テンプレートを削除",
+    cancel: "キャンセル",
+    templateApplied: (written: number, refused: number) => `${format(written)}個の値を書き込み、${format(refused)}個は拒否されました`,
   },
 
   /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
   progress: {
     tabsLabel: "選手プロフィールのセクション",
-    tabs: { overview: "プロフィール", progress: "成長" },
-    lockedWhileEdited: "このタブを開くには編集を終了してください",
     openTab: "成長タブを開く",
     loading: "記録を読み込み中…",
     failed: (reason: string) => `記録を読み込めませんでした：${reason}`,
@@ -3395,6 +3502,9 @@ export const ja: Strings = withEnglish({
     valueTitle: "市場価値",
     attributesTitle: "変化した能力値",
     noAttributeChanges: (date: string) => `${date}以降、変化した能力値はありません。`,
+    gameGave: "ゲーム",
+    editorGave: "エディター",
+    shares: (game: string, editor: string) => `ゲーム ${game} · エディター ${editor}`,
     emptyTitle: "比較できる記録がまだありません",
     emptyText:
       "アプリを開いている間、ゲーム内時間で週に1回、全選手の能力、市場価値、能力値を記録します。アプリを開いたままゲームを進めると、この選手の成長がここに表示されます。",
@@ -3407,19 +3517,25 @@ export const ja: Strings = withEnglish({
   development: {
     label: "成長速度",
     normal: "通常",
-    times: (speed: number) => `×${speed}`,
+    perMonth: (amount: string) => `月+${amount}`,
     mixed: "混在",
-    title: "ゲームが上げる現在能力の上昇分をPAまで何倍かにします（アプリ起動中のみ）",
+    title: "アプリ起動中、毎月最低この分だけ現在能力が上がります（PAまで）",
     info: {
       label: "成長速度はどのように働きますか？",
-      note:
-        "ゲームが選手の現在能力を上げると、アプリはその上昇分を速度倍にし、潜在能力まで反映します。ゲームは次の成長ステップ（月に1回ほど）で能力値に振り分けます。アプリが起動して接続されている間だけ働き、このセーブについて記憶されます。",
+      note: "毎月最低この分だけ現在能力が上がります。ゲームが上げた分もこれに含まれます。潜在能力で止まります。",
     },
-    set: (count: number, speed: number) => `${playerCount(count)}の成長速度を×${speed}にしました`,
+    set: (count: number, amount: string) => `${playerCount(count)}の成長を月+${amount}にしました`,
     normalAgain: (count: number) => `${playerCount(count)}の成長を通常に戻しました`,
-    tagTitle: (speed: number) => `アプリ起動中は${speed}倍の速さで成長します`,
+    tagTitle: (amount: string) => `アプリ起動中は毎月最低${amount}だけ現在能力が上がります`,
     nationLabel: "所属選手の成長速度",
     nationTitle: (count: number) => `ゲーム内のこの国の${playerCount(count)}が対象（所属先は問いません）`,
+    target: {
+      label: "目標",
+      ability: "目指す現在能力",
+      date: "達成期限",
+      set: "設定",
+      title: "この日付までにこの現在能力に届く速度を設定します",
+    },
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3429,6 +3545,8 @@ export const ja: Strings = withEnglish({
     placeholder: "選手、スタッフ、クラブ、コマンドを検索",
     placeholderCommands: "コマンドを検索",
     commands: "コマンド",
+    recent: "最近開いた項目",
+    favourites: "お気に入り",
     goTo: (list: string) => `${list}へ移動`,
     searchList: "このリストを検索",
     editProfile: "このプロフィールを編集",
@@ -3442,7 +3560,20 @@ export const ja: Strings = withEnglish({
     hintMove: "移動",
     hintOpen: "開く",
     hintClose: "閉じる",
+    undoLast: "最後の変更を元に戻す",
+    redo: "やり直す",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    shortcuts: {
+      menu: "キーボードショートカット…",
+      title: "キーボードショートカット",
+      action: "操作",
+      keys: "キー",
+      press: "新しいキーを押してください",
+      reset: "リセット",
+      resetAll: "すべてリセット",
+      taken: (keys, action) => `${keys} は「${action}」で使われています`,
+      reserved: (keys) => `${keys} はシステムのショートカットです`,
+    },
   },
 
   /** "My club", the page the app opens on (see en.ts). */
@@ -3452,6 +3583,12 @@ export const ja: Strings = withEnglish({
     failed: (reason: string) => `クラブを検索できませんでした：${reason}`,
     manager: (name: string) => `監督：${name}`,
     following: "フォロー中のクラブ",
+    nextMatch: (date: string) => `次の試合：${date}`,
+    atHome: "H",
+    away: "A",
+    atHomeTitle: "ホーム",
+    awayTitle: "アウェイ",
+    opponentTitle: "このクラブのプロフィールを開く",
     clubsLabel: "あなたのクラブ",
     openProfile: "クラブのプロフィール",
     openProfileTitle: "このクラブを「クラブ」タブで開く：施設、財務、スタジアムなど",
@@ -3470,10 +3607,12 @@ export const ja: Strings = withEnglish({
       bannedHint: "出場停止中の選手",
       lowMoraleHint: (below: string) => `士気が${below}未満の選手`,
       tiredHint: (below: string) => `コンディションが${below}未満の選手`,
-      unrestHint: "チームメイトの一部が不満を持っている選手",
       contractsHint: (months: number) => `契約が${months}か月以内に満了する選手`,
-      none: "なし",
+      development: "成長",
+      developmentHint: "1か月前と比べた現在能力（アプリの週ごとの記録から）",
       more: (count: number) => `ほか${format(count)}人`,
+      listed: (title: string, count: number) => `${title}：${format(count)}人`,
+      showAll: "すべて表示",
     },
   },
 
@@ -3489,6 +3628,44 @@ export const ja: Strings = withEnglish({
     link: "新機能",
     command: "このバージョンの新機能",
     versions: {
+      "0.6.0": [
+        {
+          title: "より速く、もう固まりません：",
+          text: "エディターがゲームを読み取っている間もウィンドウが止まらなくなりました。最も長い停止は 3.5 秒から 50 分の 1 秒になりました。検索は 220 ms かかっていたところを約 60 ms で返し、プロフィールは 170 ms かかっていたところを 60 ms で開き、起動時に読み込む量は以前の約 7 分の 1 です。",
+        },
+        {
+          title: "表：",
+          text: "リストは最初の数百行だけでなく、すべての行を表示します。列の移動、幅の変更、非表示、追加ができ、複数の列で並べ替え、レイアウトを名前を付けて保存できます。複数の行を選択でき、行を右クリックするとその行のメニューが開き、セルをダブルクリックするとその場で値を編集できます。",
+        },
+        {
+          title: "プロフィール：",
+          text: "プロフィールは動かないヘッダーの下にタブで表示され、ウィンドウ全体に広げることもできます。複数をタブとして開いたままにし、タブを固定し、戻る・進むで移動し、2 つを並べて表示できます。名前にポインターを合わせると小さなプロフィールが表示され、お気に入りに星を付けられます。",
+        },
+        {
+          title: "キャリアごとに別々に：",
+          text: "固定したもの、成長速度、変更履歴、週ごとの記録はセーブファイルごとに管理されるようになりました。そのため、キャリアを別の名前で保存したコピーは、そのコピー専用のものから始まります。",
+        },
+        {
+          title: "成長速度：",
+          text: "×2〜×10 の代わりに、現在能力を毎月 +1、+2、+3、+5 上げるか、期限までの目標能力を設定できます。ゲームが上げた分もこれに含まれるため、1 か月で速度どおりの分だけ上がります。",
+        },
+        {
+          title: "変更履歴：",
+          text: "書き込みの直後に通知が表示され、「元に戻す」を選べます。「変更履歴」では、変更にメモを付ける、複数の変更をまとめて元に戻す、元に戻した変更をもう一度書き込む、履歴にマークを入れる、値をテンプレートとして保存して別の人に書き込む、といったことができます。",
+        },
+        {
+          title: "マイクラブとスカウト：",
+          text: "「マイクラブ」には次の試合、チームの平均値、最近成長した選手が表示され、どのチームの操作をボタンにするかを選べます。「スカウト」には使用中の戦術のベスト11と、獲得した選手がそこに何を加えるかが表示されます。選手の「戦術」タブには役割ごとの適合度が並びます。",
+        },
+        {
+          title: "そのほかの新機能：",
+          text: "「外観」の設定（表示倍率、表の密度、能力値の色、クラブのアクセントカラー、さらに 3 つのテーマ）、変更できるキーボードショートカット、選手のフィルターの追加、そして代表チームでもチームの操作と固定が使えるようになりました。",
+        },
+        {
+          title: "修正：",
+          text: "B チームの選手がレンタル中の選手と見なされることはなくなり、その選手の移籍を翌日に手配できます。",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0：",
@@ -3670,6 +3847,151 @@ export const ja: Strings = withEnglish({
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  career: {
+    heldBack: "アプリはこのセーブファイルを特定できないため、まだ何も固定・加速していません。",
+    heldLast: (frozen, development) => {
+      const parts = [
+        frozen > 0 && `固定${format(frozen)}件`,
+        development > 0 && `成長速度${format(development)}件`,
+      ].filter(Boolean);
+      return parts.length === 0 ? "前回は保留中の項目がありました。" : `前回は${parts.join("と")}が有効でした。`;
+    },
+    turnOn: "有効にする",
+    notNow: "今はしない",
+    unseen: "アプリはこのセーブファイルを初めて見るため、何も固定・加速していません。",
+    continueHint: "アプリが知っているキャリアなら、ここで続けてください。",
+    continueNamed: (name) => `「${name}」を続ける`,
+    continueEarlier: "以前のセーブを続ける",
+    brings: (frozen, development, count) =>
+      [
+        frozen > 0 && `固定${format(frozen)}件`,
+        development > 0 && `成長速度${format(development)}件`,
+        count > 0 && changes(count),
+      ]
+        .filter(Boolean)
+        .join("、"),
+    newSave: "新しいセーブです",
+    test: "テスト",
+    menu: "キャリア…",
+    title: "キャリア",
+    name: "名前",
+    save: "保存",
+    noFile: "アプリはこのセーブのファイルを特定できないため、キャリアとそのコピーを区別できません。",
+    testSave: "テスト用セーブ",
+    testNote: "試すためのセーブです。ステータス行に表示されます。",
+    frozen: (count) => `固定：${format(count)}`,
+    development: (count) => `成長速度：${format(count)}`,
+    unfreezeAll: "固定をすべて解除",
+    allToNormal: "すべて通常に戻す",
+    unfrozen: (count) => `${format(count)}件の固定を解除しました`,
+    normalAgain: (count) => `${format(count)}件をゲームの速度に戻しました`,
+    close: "閉じる",
+    allSpeedsNormal: "成長速度をすべて通常に",
+  },
+
+  tableColumns: {
+    menu: "列",
+    general: "一般",
+    reset: "列をリセット",
+    resize: (name: string) => `${name}の幅を変更`,
+    sortKey: (place: number) => `並べ替えキー${place}`,
+    layout: "レイアウト",
+    layoutDefault: "既定",
+    layoutCustom: "カスタム",
+    saveLayout: "名前を付けてレイアウトを保存…",
+    layoutName: "レイアウト名",
+    layoutPlaceholder: "レイアウト名",
+    deleteLayout: "レイアウトを削除",
+    replaceLayout: (name: string) => `「${name}」という名前のレイアウトはすでにあります。置き換えますか？`,
+    layoutsFull: (max: number) => `保存できるレイアウトは${max}件までです。先に1つ削除するか、名前を使って置き換えてください。`,
+    ready: {
+      wonderkids: "ワンダーキッド探し",
+      contracts: "契約チェック",
+      hidden: "隠し能力値",
+      transfers: "移籍リスト",
+      goalkeepers: "GK分析",
+      physical: "フィジカル",
+    },
+  },
+
+  listRows: {
+    picked: (count) => `${format(count)}件選択中`,
+    cut: (max) => `Shift+クリックで選択できるのは最大${format(max)}行です`,
+    clear: "解除",
+    menu: "行の操作",
+    open: "プロフィールを開く",
+    favourite: "お気に入りに追加",
+    unfavourite: "お気に入りから削除",
+    copyUid: "UIDをコピー",
+    copyName: "名前をコピー",
+    massEdit: "一括編集…",
+    cellChanges: "リストの変更",
+    cellProblem: (name: string, problem: string) => `${name}：${problem}`,
+  },
+
+  appearance: {
+    menu: "外観…",
+    title: "外観",
+    scale: "表示倍率",
+    density: "表の密度",
+    compact: "コンパクト",
+    normal: "標準",
+    comfortable: "ゆったり",
+    bands: "能力値の色",
+    bandColour: (from: number, to: number) => `${from}〜${to}の色`,
+    limit: (band: number) => `段階${band}の上限値`,
+    reset: "リセット",
+    clubAccent: "クラブのアクセントカラー",
+    clubAccentNote: "あなたのクラブのロゴから色を取ります。",
+    close: "閉じる",
+  },
+
+  profileTabs: {
+    tabs: {
+      overview: "概要",
+      attributes: "能力値",
+      tactics: "戦術",
+      contract: "契約",
+      health: "健康",
+      personal: "個人",
+      progress: "成長",
+      history: "履歴",
+    },
+    staffTabsLabel: "スタッフプロフィールのセクション",
+    hasChanges: "変更あり",
+    fullWindow: "ウィンドウ全体",
+    besideList: "リストの横",
+    none: "なし",
+    frozen: "固定中",
+    frozenParts: { attributes: "能力値", fitness: "コンディションと試合勘", positions: "ポジション" },
+    noHistory: "まだエディターでここを変更していません",
+    roleFit: {
+      title: "役割適合度",
+      showAll: (n: number) => `すべて表示（${format(n)}）`,
+      showFewer: "表示を減らす",
+      lowestNote: "最も低い重要な能力値を上げると、適合度が最も上がります。",
+    },
+  },
+
+  openProfiles: {
+    label: "開いているプロフィール",
+    notApplied: "未適用の変更",
+    close: "タブを閉じる",
+    pin: "タブを固定",
+    unpin: "タブの固定を解除",
+    menu: "タブの操作",
+    closeOne: "閉じる",
+    closeOthers: "他のタブを閉じる",
+    back: "戻る",
+    forward: "進む",
+    noBack: "前のプロフィールはありません",
+    noForward: "次のプロフィールはありません",
+    pair: "2つのプロフィールを並べる",
+    single: "1つのプロフィール",
+    openInTab: "新しいタブで開く",
+    reopen: "閉じたプロフィールを開き直す",
   },
 
   errors,

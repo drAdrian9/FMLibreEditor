@@ -140,6 +140,12 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "无法选择此换人规则。",
   "subs.noSettings": () => "该赛事没有已开始且设有换人规则的阶段。",
   "team.nobodyInjured": () => "这支球队没有受伤球员。",
+  "development.targetDate": () => "请选择游戏日期之后的日期。",
+  "development.targetLow": (p) =>
+    p.ability ? `他的当前能力已有 ${p.ability}：请选更高的值。` : "他的当前能力已经达到这个值。",
+  "development.targetHigh": (p) =>
+    p.potential ? `超过了他的潜力（${p.potential}）。` : "超过了他的潜力。",
+  "development.targetFast": () => "需要每月超过 +20：请选更晚的日期或更低的目标。",
   "team.noCohesion": () => "无法读取这支球队的凝聚力：此游戏版本尚未验证该功能，或球员都没有与俱乐部的凝聚力记录。",
   "boost.noDate": () =>
     "编辑器无法读取游戏日期，因此无法判断比赛日何时结束。",
@@ -149,6 +155,10 @@ const errors: ErrorTexts = {
       : "该球队今天没有比赛：强化只用于比赛日。",
   "boost.noFixtures": () =>
     "编辑器无法读取此游戏版本的比赛，因此无法判断比赛日。",
+  "template.name": () => "请为模板命名。",
+  "template.empty": () => "所选改动中没有可存入模板的值。",
+  "template.mixed": () => "一个模板只存一类对象的值。请只选球员、只选职员或只选俱乐部的改动。",
+  "template.full": () => "没有空间存放更多模板。请先删除一个。",
   "team.noTactics": () => "无法读取这支球队对其战术的熟悉程度：此游戏版本尚未验证该功能，或这支球队使用的不是你选择的战术。",
   "edit.unknownField": (p) => `此处没有可编辑的字段“${p.field}”。`,
   "edit.outOfRange": (p) => `${p.value} 不是有效的${field(p.field)}；取值范围为 ${p.min}–${p.max}。`,
@@ -198,6 +208,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "你在此存档中没有执教俱乐部，因此没有可供考察的对象。",
   "scout.noTactic": (p) => `无法从游戏中读取 ${p.club} 的战术。`,
   "scout.notPlaced": () => "该球员没有被安排在战术阵型中的任何位置。",
+  "scouting.noTactic": () => "游戏中没有该球队的战术。",
   "scout.unknownRole": (p) => `编辑器不认识“${p.role}”这个职责。`,
   "setup.steamRunning": () =>
     "Steam 正在运行，因此未更改 FM27 的启动选项；bridge 已安装。请退出 Steam 后重试，或自行在 Steam 中填写启动选项。",
@@ -246,6 +257,8 @@ const errors: ErrorTexts = {
   "move.notAClub": () => "这家俱乐部没有可让球员加入的一线队。",
   "move.notApplied": () => "内存已写入，但读回的内容与写入的不一致。",
   "move.notListed": () => "阵容名单中没有在应有的位置找到该球员。",
+  "move.bTeam": () =>
+    "该球员效力于俱乐部的B队，游戏把B队当作独立的俱乐部。请把转会安排在次日：游戏会自行完成。",
   "move.notOnLoan": () => "该球员未被租借。",
   "move.onLoan": () => "该球员正在租借中：请先在其档案的“租借”部分召回，或将租借转为永久转会。",
   "move.playerCoach": () => "球员兼教练无法转会：他们同时也是职员。",
@@ -753,6 +766,8 @@ export const zhCN: Strings = withEnglish({
 
   profile: {
     close: "关闭档案",
+    addFavourite: "加入收藏",
+    removeFavourite: "取消收藏",
     loading: "正在载入档案…",
     /** The handle on the left edge of the panel. */
     resize: "调整档案面板大小",
@@ -1030,14 +1045,11 @@ export const zhCN: Strings = withEnglish({
      * The line beside the search box. `sorted` is the order a column header was clicked for, or null while the
      * list is in its default order (best current ability first); its `by` is a name from `sortNames`.
      */
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} 名球员`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · 按当前能力显示前 ${shown} 名`
-        : `${count} · 按${sorted.by}${sorted.ascending ? "升序" : "降序"}显示前 ${shown} 名`;
+        ? `${count} · 按当前能力排列`
+        : `${count} · 按${sorted.by}${sorted.ascending ? "升序" : "降序"}排列`;
     },
     /** The message under an empty table; `filtered` is whether any filter is in effect. */
     empty: (query: string, filtered: boolean) => {
@@ -1081,11 +1093,21 @@ export const zhCN: Strings = withEnglish({
       toggleActive: (count: number) => `筛选，已启用 ${count} 项`,
       nationSecondary: "同时匹配第二国籍",
       nationSecondaryActive: "已包含第二国籍",
+      more: "更多筛选",
+      fewer: "收起筛选",
+      chips: "已启用的筛选",
+      removeChip: (label) => `移除筛选：${label}`,
+      chipValue: (label, value) => `${label}：${value}`,
+      noMatch: "没有匹配项",
       clear: "清除",
       /** The entry of the position select that is no filter. */
       any: "不限",
       position: "位置",
       /** Whom the list shows: the select's name, and its choices after `any`. */
+      show: "显示",
+      everyone: "全部",
+      favourites: "收藏",
+      recent: "最近打开",
       gender: "性别",
       men: "男子",
       women: "女子",
@@ -1095,14 +1117,32 @@ export const zhCN: Strings = withEnglish({
       /** The hint in an empty age input. */
       minPlaceholder: "最低",
       maxPlaceholder: "最高",
-      minCurrentAbility: "最低 CA",
-      minCurrentAbilityTitle: "最低当前能力",
-      minPotentialAbility: "最低 PA",
-      minPotentialAbilityTitle: "最低潜力",
-      minValue: "最低身价",
-      maxValue: "最高身价",
+      currentAbility: "CA",
+      currentAbilityTitle: "当前能力",
+      potentialAbility: "PA",
+      potentialAbilityTitle: "潜力",
+      height: "身高",
+      minHeight: "最低身高",
+      maxHeight: "最高身高",
+      wage: "周薪",
+      homegrownNation: "本土培养国家",
+      homegrownClub: "本土培养俱乐部",
+      hideOwnClub: "隐藏我的俱乐部",
+      strongFoot: "惯用脚",
+      footLeft: "左脚",
+      footRight: "右脚",
+      injured: "受伤",
+      injuredOnly: "仅受伤",
+      notInjuredOnly: "仅未受伤",
+      banned: "禁赛",
+      bannedOnly: "仅禁赛",
+      notBannedOnly: "仅未禁赛",
+      traits: "习惯",
+      traitsTitle: "习惯表现：匹配至少拥有一项所选习惯的球员",
+      traitsPick: "习惯",
+      traitsAdd: "添加习惯",
+      traitsRemove: (name: string) => (name ? `移除 ${name}` : "移除此行"),
       /** The hint in an empty ability input: what it accepts. */
-      abilityPlaceholder: "1–200",
       nation: "国家/地区",
       club: "俱乐部",
       freeAgentsOnly: "仅自由球员",
@@ -1168,14 +1208,11 @@ export const zhCN: Strings = withEnglish({
      * list is in its default order (the human manager first, then the best current ability); its `by` is a name from
      * `sortNames`.
      */
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} 名职员`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · 按当前能力显示前 ${shown} 名`
-        : `${count} · 按${sorted.by}${sorted.ascending ? "升序" : "降序"}显示前 ${shown} 名`;
+        ? `${count} · 按当前能力排列`
+        : `${count} · 按${sorted.by}${sorted.ascending ? "升序" : "降序"}排列`;
     },
     /** The message under an empty table; `filtered` is whether any filter is in effect. */
     empty: (query: string, filtered: boolean) => {
@@ -1440,10 +1477,7 @@ export const zhCN: Strings = withEnglish({
     /** In the status line, once connected. */
     count: (total: number) => `${format(total)} 家俱乐部`,
     search: "按名称或 UID 搜索俱乐部",
-    summary: (total: number, shown: number) =>
-      total > shown
-        ? `${format(total)} 家俱乐部 · 按声望显示前 ${shown} 家`
-        : `${format(total)} 家俱乐部`,
+    summary: (total: number) => `${format(total)} 家俱乐部 · 按声望排列`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1483,8 +1517,7 @@ export const zhCN: Strings = withEnglish({
     nav: "国家队",
     switchLabel: "俱乐部或国家队",
     search: "按名称、代码或 UID 搜索国家队",
-    summary: (total: number, shown: number) =>
-      total > shown ? `国家队：${format(total)} · 按声望显示前 ${shown} 支` : `国家队：${format(total)}`,
+    summary: (total: number) => `国家队：${format(total)} · 按声望排列`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1550,7 +1583,8 @@ export const zhCN: Strings = withEnglish({
       team: "球队",
       staffNote: "从游戏读取，此处不编辑。职务为国家队职务，而非俱乐部职务。",
     },
-    actionsHint: "这些操作作用于一线队列出的所有球员。也可以在“改动记录”中撤销。",
+    actionsHint: "这些操作作用于该队列出的所有球员。也可以在“改动记录”中撤销。",
+    atItsBestTitle: "一键完成治疗、鼓舞、恢复全队；点一次“撤销”即可全部撤回。",
     noTeams: "游戏中这支国家队没有任何球队，因此没有可显示的阵容或声望。",
     reading: "正在读取阵容…",
     noPlayers: "游戏没有为这支球队列出球员。",
@@ -1766,6 +1800,9 @@ export const zhCN: Strings = withEnglish({
     themeSystem: "跟随系统",
     themeLight: "浅色",
     themeDark: "深色",
+    themeNavy: "海军蓝",
+    themeBlack: "纯黑",
+    themeContrast: "高对比度",
     settingsBack: "返回",
 
     // The note at the foot of the sidebar; which one shows depends on the connection (see `ConnectionInfo.editable`).
@@ -1779,6 +1816,7 @@ export const zhCN: Strings = withEnglish({
 
     // The status line and the busy texts beside it
     notConnected: "未连接",
+    connected: "已连接",
     /** Beside the status line in a plain browser, where fixtures stand in for the game. */
     previewTag: "浏览器预览 · 示例数据",
     /** In place of the game's date when it could not be read, and the note it shows on hover. */
@@ -2100,7 +2138,9 @@ export const zhCN: Strings = withEnglish({
       /** The player, member of staff or club the change was made to. */
       name: "姓名",
       field: "字段",
-      change: "改动",
+      before: "之前",
+      after: "之后",
+      lasts: "持续",
       status: "状态",
     },
     /** The small tag after a name. */
@@ -2138,7 +2178,7 @@ export const zhCN: Strings = withEnglish({
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "按姓名、UID、字段或俱乐部搜索改动",
+    searchPlaceholder: "按姓名、UID、字段、俱乐部或备注搜索改动",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "会话",
     sessions: { all: "全部", this: "本次会话", earlier: "以往会话" },
@@ -2157,6 +2197,36 @@ export const zhCN: Strings = withEnglish({
     batchMatching: (matching: number, total: number) => `${format(total)} 项中有 ${format(matching)} 项匹配`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "没有符合搜索和筛选条件的改动。",
+
+    lasting: { save: "存档中", season: "本赛季", open: "应用打开时" },
+    lastingTitle: {
+      save: "游戏保存后即保留。",
+      season: "直到游戏准备下个赛季。",
+      open: "游戏载入存档时会恢复自己的值；应用连接期间会再次写入。",
+    },
+    addNote: "添加备注",
+    editNote: "编辑备注",
+    pickAll: "选中所有显示的改动",
+    pickChange: "选中此改动",
+    picked: (count: number) => `已选 ${format(count)} 项`,
+    undoPicked: "撤销所选",
+    clearPicked: "清除",
+    redo: "重做",
+    redoTitle: "将该值再次写入，作为一项新改动。",
+    mark: "标记",
+    markPlaceholder: "标记名称",
+    addMark: "添加",
+    saveTemplate: "存为模板",
+    saveTemplateTitle: (menu: string) => `保存这些数值，可在资料页的“${menu}”中写入其他对象。`,
+    templatePlaceholder: "模板名称",
+    saveTemplateButton: "保存",
+    templateSaved: (name: string) => `已存为“${name}”`,
+    markSince: (count: number) => `此后 ${changeCount(count)}`,
+    undoSince: "撤销此后改动",
+    undoSinceTitle: "撤销编辑器在此标记之后写入的内容。游戏在此期间所做的保留。",
+    removeMark: "移除标记",
+    undoUntilLoad: "在游戏载入存档或应用关闭之前都可撤销。",
+    undoUntilMove: "在游戏于次日执行之前都可撤销。",
   },
 
   /** Exporting players or clubs to a file: the button in the toolbar of the player and club lists and its dialog. */
@@ -2257,6 +2327,12 @@ export const zhCN: Strings = withEnglish({
       `当前列表中的${entityCount[entity](total)}超过单次批量编辑上限（${format(limit)}）。请先缩小搜索或筛选范围。`,
     loadingFields: "正在读取字段…",
     fieldsFailed: (reason: string) => `无法读取字段：${reason}`,
+    applyTo: "应用于",
+    targetPicked: (count) => `已选的行（${format(count)}）`,
+    targetView: (count) => `可见的行（${format(count)}）`,
+    targetAll: (count) => `所有匹配项（${format(count)}）`,
+    scopePicked: (entity, total) => `列表中已选的 ${entityCount[entity](total)}`,
+    scopeView: (entity, total) => `列表中可见的 ${entityCount[entity](total)}`,
 
     // The fields to change
     /** The groups of the field select, in the order the dialog lists them. */
@@ -2946,6 +3022,8 @@ export const zhCN: Strings = withEnglish({
     players: (count: number) => `${format(count)} 名球员`,
     /** `age` is written out already, with one decimal. */
     averageAge: (age: string) => `平均年龄 ${age}`,
+    averageEnergy: (value: string) => `平均体能 ${value}`,
+    averageMorale: (value: string) => `平均士气 ${value}`,
     /** `captain` and `viceCaptain` are names, or `profile.none` for nobody. */
     captains: (captain: string, viceCaptain: string) => `队长：${captain} · 副队长：${viceCaptain}`,
 
@@ -3006,6 +3084,14 @@ export const zhCN: Strings = withEnglish({
     },
     moreActions: "更多操作",
     moreActionsTitle: "逐项执行针对全队的操作",
+    chooseButtons: "选择按钮…",
+    chooseButtonsTitle: "选择哪些操作在这一行显示为按钮",
+    buttonsDialog: {
+      title: "行中的按钮",
+      note: "勾选的操作显示为按钮，其余的在“更多操作”中。",
+      reset: "重置",
+      close: "关闭",
+    },
     destroyDialog: {
       title: "让全队状态跌入谷底？",
       doesHeading: "名单中的每位球员，包括外租球员",
@@ -3293,6 +3379,7 @@ export const zhCN: Strings = withEnglish({
       probability: "可能性",
       fee: "转会费",
       similarity: "相似度",
+      gain: "提升",
     },
     backToScoutOrder: "恢复球探推荐顺序",
     showMore: (count: number) => `再显示 ${format(count)} 人`,
@@ -3312,11 +3399,14 @@ export const zhCN: Strings = withEnglish({
       wage: "周薪",
       note: "球探意见",
       money: "费用",
+      gain: "提升",
       value: "数值",
     },
     probabilityInfo:
       "球员加盟你所在俱乐部的可能性估算，参考其身价、合同、所属俱乐部和声望。",
     probabilityInfoLabel: "什么是可能性？",
+    /** The hover of the Gain column. */
+    gainTitle: "他加入后最佳阵容的总适配度会提高多少分",
     /** The hover of a fit: his attributes for each role (1–20) and how well he plays the position. */
     fitTitle: (inPossession: string | null, outOfPossession: string | null, position: string) =>
       [
@@ -3357,7 +3447,14 @@ export const zhCN: Strings = withEnglish({
       attention: "需要关注：",
       allFine: "各条线配置均衡。",
       /** The switch between the pitch and the table. */
-      views: { label: "阵容显示方式", pitch: "球场", table: "表格" },
+      views: { label: "阵容显示方式", pitch: "球场", table: "表格", eleven: "最佳阵容" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "无人",
+        total: (n: string) => `总适配度 ${n}`,
+        leftOut: (names: string) => `未入选：${names}`,
+        withUnavailable: "也计入伤病和禁赛球员",
+      },
       pitchLabel: "球场上的阵容，按条线排列",
       /** Under a line on the pitch: how many players of other lines can play there. */
       coverCount: (count: number) => `${format(count)} 人可以客串`,
@@ -3773,13 +3870,21 @@ export const zhCN: Strings = withEnglish({
     leftLabel: "配方保留不变的内容",
     undo: "撤销本次配方",
     undoTitle: "将本次配方改动的内容全部写回游戏。",
+    templates: "模板",
+    template: "模板",
+    templateValues: (count: number) => `${format(count)} 个值`,
+    templateNow: "当前",
+    templateAfter: "之后",
+    templateTable: "模板将写入的值",
+    templateNothing: "无需写入：这些值已经相同。",
+    deleteTemplate: "删除模板",
+    cancel: "取消",
+    templateApplied: (written: number, refused: number) => `已写入 ${format(written)} 个值，${format(refused)} 个被拒绝`,
   },
 
   /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
   progress: {
     tabsLabel: "球员档案的分区",
-    tabs: { overview: "档案", progress: "成长" },
-    lockedWhileEdited: "完成编辑后才能打开此标签页",
     openTab: "打开“成长”标签页",
     loading: "正在读取记录…",
     failed: (reason: string) => `无法读取记录：${reason}`,
@@ -3792,6 +3897,9 @@ export const zhCN: Strings = withEnglish({
     valueTitle: "身价",
     attributesTitle: "发生变化的属性",
     noAttributeChanges: (date: string) => `自 ${date} 起没有属性发生变化。`,
+    gameGave: "游戏",
+    editorGave: "编辑器",
+    shares: (game: string, editor: string) => `游戏 ${game} · 编辑器 ${editor}`,
     emptyTitle: "暂时没有可比较的记录",
     emptyText:
       "应用打开期间，会按游戏内时间每周一次记下所有球员的能力、身价和属性。保持应用打开并继续游戏，这名球员的成长就会显示在这里。",
@@ -3804,19 +3912,25 @@ export const zhCN: Strings = withEnglish({
   development: {
     label: "成长速度",
     normal: "正常",
-    times: (speed: number) => `×${speed}`,
+    perMonth: (amount: string) => `每月 +${amount}`,
     mixed: "不一致",
-    title: "游戏给予的每次当前能力提升按此倍数计算，上限为PA，仅在应用打开时有效",
+    title: "应用打开期间，他每月至少获得这么多当前能力，上限为PA",
     info: {
       label: "成长速度如何运作？",
-      note:
-        "游戏提升球员的当前能力时，应用会把提升幅度乘以该速度，上限为其潜力。游戏会在其下一次成长结算时（约每月一次）分配到各项属性。仅在应用打开并连接时有效，并记录在当前存档中。",
+      note: "他每月至少获得这么多当前能力；游戏给予的也计算在内。达到潜力即停止。",
     },
-    set: (count: number, speed: number) => `已将${playerCount(count)}的成长速度设为 ×${speed}`,
+    set: (count: number, amount: string) => `已将${playerCount(count)}的成长设为每月 +${amount}`,
     normalAgain: (count: number) => `${playerCount(count)}已恢复正常成长`,
-    tagTitle: (speed: number) => `应用打开期间成长速度为 ${speed} 倍`,
+    tagTitle: (amount: string) => `应用打开期间每月至少获得 ${amount} 点当前能力`,
     nationLabel: "其球员的成长速度",
     nationTitle: (count: number) => `涵盖游戏中该国的${playerCount(count)}，无论效力何处`,
+    target: {
+      label: "目标",
+      ability: "要达到的当前能力",
+      date: "截止日期",
+      set: "设定",
+      title: "设定在此日期前让他达到此当前能力的速度",
+    },
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3826,6 +3940,8 @@ export const zhCN: Strings = withEnglish({
     placeholder: "搜索球员、职员、俱乐部和命令",
     placeholderCommands: "搜索命令",
     commands: "命令",
+    recent: "最近打开",
+    favourites: "收藏",
     goTo: (list: string) => `前往${list}`,
     searchList: "在此列表中搜索",
     editProfile: "编辑此档案",
@@ -3839,7 +3955,20 @@ export const zhCN: Strings = withEnglish({
     hintMove: "移动",
     hintOpen: "打开",
     hintClose: "关闭",
+    undoLast: "撤销上一项改动",
+    redo: "重做",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    shortcuts: {
+      menu: "键盘快捷键…",
+      title: "键盘快捷键",
+      action: "操作",
+      keys: "按键",
+      press: "请按新的按键",
+      reset: "重置",
+      resetAll: "全部重置",
+      taken: (keys, action) => `${keys} 已用于“${action}”`,
+      reserved: (keys) => `${keys} 是系统快捷键`,
+    },
   },
 
   /** "My club", the page the app opens on (see en.ts). */
@@ -3849,6 +3978,12 @@ export const zhCN: Strings = withEnglish({
     failed: (reason: string) => `无法查找你的俱乐部：${reason}`,
     manager: (name: string) => `主教练：${name}`,
     following: "你关注的俱乐部",
+    nextMatch: (date: string) => `下一场比赛：${date}`,
+    atHome: "主",
+    away: "客",
+    atHomeTitle: "主场",
+    awayTitle: "客场",
+    opponentTitle: "打开该俱乐部的资料",
     clubsLabel: "你的俱乐部",
     openProfile: "俱乐部档案",
     openProfileTitle: "在“俱乐部”标签页中打开此俱乐部：设施、财务、球场等",
@@ -3866,10 +4001,12 @@ export const zhCN: Strings = withEnglish({
       bannedHint: "被禁赛的球员",
       lowMoraleHint: (below: string) => `士气低于 ${below} 的球员`,
       tiredHint: (below: string) => `体能低于 ${below} 的球员`,
-      unrestHint: "部分队友对其不满的球员",
       contractsHint: (months: number) => `合同将在 ${months} 个月内到期的球员`,
-      none: "无",
+      development: "成长",
+      developmentHint: "当前能力与一个月前相比，来自应用每周的记录",
       more: (count: number) => `另有 ${format(count)} 人`,
+      listed: (title: string, count: number) => `${title}：${format(count)} 名球员`,
+      showAll: "显示全部",
     },
   },
 
@@ -3885,6 +4022,44 @@ export const zhCN: Strings = withEnglish({
     link: "新功能",
     command: "此版本的新功能",
     versions: {
+      "0.6.0": [
+        {
+          title: "更快，不再卡顿：",
+          text: "编辑器读取游戏时，窗口不再停住：最长的停顿从 3.5 秒缩短到五十分之一秒。搜索约 60 毫秒即有结果（原来要 220 毫秒），资料打开只需 60 毫秒（原来要 170 毫秒），应用启动时加载的内容也只有原来的七分之一左右。",
+        },
+        {
+          title: "表格：",
+          text: "列表会显示所有行，而不只是前几百行。可以移动、调整宽度、隐藏和添加列，按多个列排序，并将布局以名称保存。可以选中多行，右键单击一行打开其菜单，双击单元格直接修改其中的值。",
+        },
+        {
+          title: "资料：",
+          text: "资料以标签页呈现，顶部的标题区固定不动，也可以占满窗口。可以同时打开多份资料作为标签页、固定它们、后退和前进，或让两份资料并排显示。将指针停在名字上会显示一份小资料，还可以把对象加入收藏。",
+        },
+        {
+          title: "生涯互不干扰：",
+          text: "锁定的内容、成长速度、改动记录和每周记录现在都按存档文件区分，因此以另一个名字保存的生涯副本会从它自己的数据开始。",
+        },
+        {
+          title: "成长速度：",
+          text: "取代原来的 ×2 到 ×10：改为每月 +1、+2、+3 或 +5 当前能力，或在某个日期前达到目标能力。游戏给予的成长也计算在内，因此每个月得到的正是成长速度所设定的。",
+        },
+        {
+          title: "改动：",
+          text: "每次写入后会立即弹出提示，提供“撤销”。在“改动记录”中，可以给改动添加备注、一次撤销多项、重做已撤销的改动、在历史中添加标记，并把数值存为模板，写入其他对象。",
+        },
+        {
+          title: "我的俱乐部与球探：",
+          text: "“我的俱乐部”会显示下一场比赛、球队的平均值和近期有成长的球员，并可选择将哪些全队操作显示为按钮。“球探”提供你所用战术的最佳阵容，以及一名新援能为它带来什么；球员的“战术”标签页会列出他对每个职责的适配度。",
+        },
+        {
+          title: "其他新功能：",
+          text: "外观设置（界面缩放、表格密度、属性颜色、取自你俱乐部的强调色、新增三种主题）、可自定义的键盘快捷键、更多球员筛选，以及适用于国家队的全队操作和锁定。",
+        },
+        {
+          title: "修正：",
+          text: "B 队的球员不再被误认为是租借中的球员：可以将他的转会安排在次日。",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0：",
@@ -4066,6 +4241,151 @@ export const zhCN: Strings = withEnglish({
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  career: {
+    heldBack: "应用无法判断这是哪个存档文件，因此暂未锁定或加速任何内容。",
+    heldLast: (frozen, development) => {
+      const parts = [
+        frozen > 0 && `${format(frozen)} 项锁定`,
+        development > 0 && `${format(development)} 项成长速度`,
+      ].filter(Boolean);
+      return parts.length === 0 ? "上次有内容处于等待中。" : `上次开启了${parts.join("和")}。`;
+    },
+    turnOn: "开启",
+    notNow: "暂不",
+    unseen: "应用从未见过这个存档文件，因此其中没有锁定或加速任何内容。",
+    continueHint: "如果这是应用认识的生涯，请在此继续。",
+    continueNamed: (name) => `继续“${name}”`,
+    continueEarlier: "继续之前的存档",
+    brings: (frozen, development, count) =>
+      [
+        frozen > 0 && `${format(frozen)} 项锁定`,
+        development > 0 && `${format(development)} 项成长速度`,
+        count > 0 && changeCount(count),
+      ]
+        .filter(Boolean)
+        .join("，"),
+    newSave: "这是新存档",
+    test: "测试",
+    menu: "生涯…",
+    title: "生涯",
+    name: "名称",
+    save: "保存",
+    noFile: "应用无法判断此存档的文件，因此无法区分生涯与其副本。",
+    testSave: "测试存档",
+    testNote: "用来试验的存档。会在状态栏中标出。",
+    frozen: (count) => `已锁定：${format(count)}`,
+    development: (count) => `成长速度：${format(count)}`,
+    unfreezeAll: "全部解除锁定",
+    allToNormal: "全部恢复正常",
+    unfrozen: (count) => `已解除 ${format(count)} 项锁定`,
+    normalAgain: (count) => `${format(count)} 项已恢复游戏原速`,
+    close: "关闭",
+    allSpeedsNormal: "全部成长速度恢复正常",
+  },
+
+  tableColumns: {
+    menu: "列",
+    general: "常规",
+    reset: "重置列",
+    resize: (name: string) => `调整${name}的宽度`,
+    sortKey: (place: number) => `排序键 ${place}`,
+    layout: "布局",
+    layoutDefault: "默认",
+    layoutCustom: "自定义",
+    saveLayout: "布局另存为…",
+    layoutName: "布局名称",
+    layoutPlaceholder: "布局名称",
+    deleteLayout: "删除布局",
+    replaceLayout: (name: string) => `已存在名为“${name}”的布局。要替换吗？`,
+    layoutsFull: (max: number) => `最多可保存 ${max} 个布局。请先删除一个，或使用已有名称进行替换。`,
+    ready: {
+      wonderkids: "妖人搜索",
+      contracts: "合同监控",
+      hidden: "隐藏属性",
+      transfers: "转会名单",
+      goalkeepers: "门将分析",
+      physical: "身体表现",
+    },
+  },
+
+  listRows: {
+    picked: (count) => `已选 ${format(count)} 行`,
+    cut: (max) => `Shift+单击最多选择 ${format(max)} 行`,
+    clear: "清除",
+    menu: "行操作",
+    open: "打开资料",
+    favourite: "加入收藏",
+    unfavourite: "取消收藏",
+    copyUid: "复制 UID",
+    copyName: "复制名称",
+    massEdit: "批量编辑…",
+    cellChanges: "列表中的改动",
+    cellProblem: (name: string, problem: string) => `${name}：${problem}`,
+  },
+
+  appearance: {
+    menu: "外观…",
+    title: "外观",
+    scale: "界面缩放",
+    density: "表格密度",
+    compact: "紧凑",
+    normal: "标准",
+    comfortable: "宽松",
+    bands: "属性颜色",
+    bandColour: (from: number, to: number) => `${from}–${to} 的颜色`,
+    limit: (band: number) => `第 ${band} 档的最高值`,
+    reset: "重置",
+    clubAccent: "使用我的俱乐部的强调色",
+    clubAccentNote: "取自你俱乐部队徽的颜色。",
+    close: "关闭",
+  },
+
+  profileTabs: {
+    tabs: {
+      overview: "概览",
+      attributes: "属性",
+      tactics: "战术",
+      contract: "合同",
+      health: "健康",
+      personal: "个人",
+      progress: "成长",
+      history: "历史",
+    },
+    staffTabsLabel: "职员档案的分区",
+    hasChanges: "有改动",
+    fullWindow: "占满窗口",
+    besideList: "在列表旁",
+    none: "无",
+    frozen: "已锁定",
+    frozenParts: { attributes: "属性", fitness: "体能与比赛状态", positions: "位置能力" },
+    noHistory: "尚未用编辑器在此更改任何内容",
+    roleFit: {
+      title: "职责适配度",
+      showAll: (n: number) => `显示全部 (${format(n)})`,
+      showFewer: "收起",
+      lowestNote: "提升最低的关键属性最能提高适配度。",
+    },
+  },
+
+  openProfiles: {
+    label: "打开的资料",
+    notApplied: "有未应用的改动",
+    close: "关闭标签页",
+    pin: "固定标签页",
+    unpin: "取消固定标签页",
+    menu: "标签页操作",
+    closeOne: "关闭",
+    closeOthers: "关闭其他",
+    back: "后退",
+    forward: "前进",
+    noBack: "前面没有资料",
+    noForward: "后面没有资料",
+    pair: "两份资料并排",
+    single: "一份资料",
+    openInTab: "在新标签页中打开",
+    reopen: "重新打开已关闭的资料",
   },
 
   errors,

@@ -128,6 +128,9 @@ export const playerListText = strings.playerList;
 /** The staff list. */
 export const staffListText = strings.staffList;
 
+/** The rows picked in the player and staff lists, and the menu of a row (see `ListBrowser`, `RowMenu`). */
+export const listRowsText = strings.listRows;
+
 /** The club profile: what the player and staff panels do not have. */
 export const clubProfileText = strings.clubProfile;
 
@@ -375,3 +378,13 @@ export const paletteText = strings.palette;
 
 /** What a version brings, told once after an update (see `WhatsNewDialog`). */
 export const whatsNewText = strings.whatsNew;
+
+/** The career the game has loaded: the notice about its save file, the Career dialog and the frozen notice's buttons. */
+export const careerText = strings.career;
+
+/** The Appearance dialog: the interface scale, the table density, the attribute colours and the club's accent. */
+export const appearanceText = strings.appearance;
+
+/** The tabs of the profiles, the full-window button, the Overview's digest and the History tab (see `ProfileTabs`). */
+export const profileTabsText = strings.profileTabs;
+export const openProfilesText = strings.openProfiles;

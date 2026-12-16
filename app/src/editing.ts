@@ -16,6 +16,10 @@ import type {
   ScoutRequest,
   ClubName,
   ClubStaffRow,
+  ClubSummary,
+  KeptLists,
+  PlayerSummary,
+  StaffSummary,
   ClubTeam,
   CompetitionRulesRead,
   CompetitionRulesSet,
@@ -28,11 +32,13 @@ import type {
   FmDate,
   FreezeKind,
   LoggedChange,
+  MarkInfo,
   MassFilters,
   MassOperation,
   MassPreview,
   MassReport,
   MatchDay,
+  NextMatch,
   RecipeInfo,
   RecipePreview,
   MovePreview,
@@ -50,8 +56,25 @@ import type {
   TeamAction,
   TeamFreeze,
   TeamReport,
+  Template,
+  TemplatePlan,
   TieKind,
 } from "./types";
+
+/** The career's favourites and the profiles it opened last; empty lists for a save with no human manager. */
+export const keptLists = () => call<KeptLists>("kept_lists");
+
+/** Makes a player, member of staff or club a favourite of the career (`on`), or takes it out; the lists now. */
+export const setFavourite = (kind: Entity, uid: number, on: boolean) =>
+  call<KeptLists>("set_favourite", { kind, uid, on });
+
+/** Notes a profile as the one of its kind opened last; the lists now. */
+export const noteOpenedProfile = (kind: Entity, uid: number) => call<KeptLists>("note_opened", { kind, uid });
+
+/** The list rows of the players, staff or clubs with these UIDs, in that order; any the game no longer has left out. */
+export const playersByUid = (uids: number[]) => call<PlayerSummary[]>("players_by_uid", { uids });
+export const staffByUid = (uids: number[]) => call<StaffSummary[]>("staff_by_uid", { uids });
+export const clubsByUid = (uids: number[]) => call<ClubSummary[]>("clubs_by_uid", { uids });
 
 /** The fields of players or of staff the editor can change, in display order. */
 export const editFields = (entity: EditEntity) => call<EditField[]>("edit_fields", { entity });
@@ -96,21 +119,29 @@ export const freezeAttributes = (uid: number, frozen: boolean) => call<number[]>
 /** The players whose attributes are frozen: while the app is connected, they do not get worse. */
 export const frozenPlayers = () => call<number[]>("frozen_players");
 
-/** The development speed of each of the players `uids` that the app speeds up, by UID; the others develop at the game's pace. */
+/**
+ * The development pace of each of the players `uids` that the app paces, by UID, in hundredths of a point of current
+ * ability a month; the others develop at the game's pace.
+ */
 export const developmentSpeeds = (uids: number[]) => call<Record<string, number>>("development_speeds", { uids });
 
 /**
- * Gives the players `uids` the development speed `speed` (1: the game's own pace): while the app is connected, each
- * rise of current ability the game gives them counts that many times, up to their potential. How many have it now.
+ * Gives the players `uids` the development pace `speed`, in hundredths of a point a month (0: the game's own pace):
+ * while the app is connected, each has at least as much current ability as a line rising by it says, up to his
+ * potential; what the game gives counts towards it. How many have it now.
  */
 export const setDevelopmentSpeed = (uids: number[], speed: number) =>
   call<number>("set_development_speed", { uids, speed });
+
+/** Paces the player `uid` so that he has `ability` current ability on the day `by`; the pace it set. */
+export const setDevelopmentTarget = (uid: number, ability: number, by: FmDate) =>
+  call<number>("set_development_target", { uid, ability, by });
 
 /** How the players of the nation `nation` (its UID) develop, the women's or the men's. */
 export const nationDevelopment = (nation: number, women: boolean) =>
   call<NationDevelopment>("nation_development", { nation, women });
 
-/** Gives every player of the nation `nation`, the women's or the men's, the development speed `speed`. */
+/** Gives every player of the nation `nation`, the women's or the men's, the development pace `speed` (see above). */
 export const setNationDevelopmentSpeed = (nation: number, women: boolean, speed: number) =>
   call<number>("set_nation_development_speed", { nation, women, speed });
 
@@ -158,6 +189,12 @@ export const boostTeam = (club: number, team: number, on: boolean) =>
  * question on a day of the game reads all of the game's memory once, a second or two.
  */
 export const matchDay = (club: number, team: number) => call<MatchDay>("match_day", { club, team });
+
+/**
+ * The team's next match, on the game's day or after it, and its opponent; null when the game has arranged it none.
+ * Read as `matchDay` is.
+ */
+export const nextMatch = (club: number, team: number) => call<NextMatch | null>("next_match", { club, team });
 
 /**
  * Sets every attribute of the player `uid` to its best: 20, and 1 for injury proneness and dirtiness. The changes are
@@ -303,10 +340,16 @@ export function numberFromIso(text: string): number | null {
 
 /**
  * Works out a mass edit: `operations` on every player, member of staff or club that `query` and the entity's
- * filter in `filters` select, from the values the game holds now. Nothing is written until `applyMassEdit`.
+ * filter in `filters` select, from the values the game holds now; with `uids`, only those of them with these UIDs (the
+ * rows picked or in view in the list). Nothing is written until `applyMassEdit`.
  */
-export const planMassEdit = (entity: Entity, query: string, filters: MassFilters, operations: MassOperation[]) =>
-  call<MassPreview>("plan_mass_edit", { entity, query, filters, operations });
+export const planMassEdit = (
+  entity: Entity,
+  query: string,
+  filters: MassFilters,
+  operations: MassOperation[],
+  uids?: readonly number[],
+) => call<MassPreview>("plan_mass_edit", { entity, query, filters, operations, uids });
 
 /** Writes the mass edit previewed as `id`, exactly as shown; each change only if the value is still the one previewed. */
 export const applyMassEdit = (id: number) => call<MassReport>("apply_mass_edit", { id });
@@ -338,6 +381,43 @@ export const applyRecipe = (id: number) => call<MassReport>("apply_recipe", { id
 
 /** Undoes every change of a mass edit that is not undone yet. */
 export const undoBatch = (batch: number) => call<BatchUndo>("undo_batch", { batch });
+
+/** Gives the logged change `id` the user's note about it; an empty note takes it away. */
+export const noteChange = (id: number, note: string) => call<LoggedChange>("note_change", { id, note });
+
+/** Undoes the logged changes `ids` that are not undone yet, as one undo of a mass edit does. */
+export const undoChanges = (ids: number[]) => call<BatchUndo>("undo_changes", { ids });
+
+/** Writes the value of the undone change `id` again, logged as a new change. */
+export const redoChange = (id: number) => call<LoggedChange>("redo_change", { id });
+
+/** The marks the user put in the history of the career the game has loaded, newest first. */
+export const changeMarks = () => call<MarkInfo[]>("change_marks");
+
+/** Puts a mark named `name` in the history now; the marks after it, newest first. */
+export const addMark = (name: string) => call<MarkInfo[]>("add_mark", { name });
+
+/** Takes the mark `id` away; the marks left, newest first. */
+export const removeMark = (id: number) => call<MarkInfo[]>("remove_mark", { id });
+
+/** Undoes what the editor wrote since the mark `id` and can still be undone. */
+export const undoSinceMark = (id: number) => call<BatchUndo>("undo_since_mark", { id });
+
+/** The templates the user made, of one kind of thing when `entity` is given. */
+export const templates = (entity?: "player" | "staff" | "club") =>
+  call<Template[]>("templates", entity === undefined ? {} : { entity });
+
+/** Makes a template named `name` of the values of the logged changes `ids`; the templates after it. */
+export const saveTemplate = (name: string, ids: number[]) => call<Template[]>("save_template", { name, ids });
+
+/** Deletes the template `name`; the templates left. */
+export const deleteTemplate = (name: string) => call<Template[]>("delete_template", { name });
+
+/** What writing the template `name` to `uid` would do, from the values the game holds now. Nothing is written. */
+export const planTemplate = (name: string, uid: number) => call<TemplatePlan>("plan_template", { name, uid });
+
+/** Writes the template `name` to `uid`, each value as a change of its own. */
+export const applyTemplate = (name: string, uid: number) => call<ApplyReport>("apply_template", { name, uid });
 
 /**
  * Checks that the player `uid` can move to the club `club` on `terms`, and names both clubs. Nothing is written;
@@ -609,9 +689,19 @@ export const teamAction = (club: number, team: number, action: TeamAction) =>
 export const setTeamTactics = (club: number, team: number, percent: number) =>
   call<TeamReport>("set_team_tactics", { club, team, percent });
 
-/** Heal all, Inspire all or Refresh all for the players the senior team of the national team `uid` lists. */
-export const nationalTeamAction = (uid: number, action: NationalTeamAction) =>
-  call<MassReport>("national_team_action", { uid, action });
+/**
+ * Does `action` to every player the team of kind `kind` (the senior team for null) of the national team `uid` lists, as
+ * `teamAction` does for a club's team; Team at its best names the steps it left out.
+ */
+export const nationalTeamAction = (uid: number, action: NationalTeamAction, kind: number | null) =>
+  call<TeamReport>("national_team_action", { uid, action, kind });
+
+/**
+ * Freezes what `freeze` names for every player the team of kind `kind` (the senior team for null) of the national team
+ * `uid` lists, or unfreezes it, as `freezeTeam` does for a club's team.
+ */
+export const freezeNationalTeam = (uid: number, kind: number | null, freeze: FreezeKind, frozen: boolean) =>
+  call<TeamFreeze>("freeze_national_team", { uid, kind, freeze, frozen });
 
 /**
  * Adds or removes traits for every player of the club's team `team`.

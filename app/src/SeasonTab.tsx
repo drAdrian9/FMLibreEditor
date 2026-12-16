@@ -94,7 +94,13 @@ export function SeasonTab({ uid, version, panel }: SeasonTabProps) {
   };
 
   return (
-    <div className="season-tab" role="tabpanel" id={panel.id} aria-labelledby={panel.labelledBy}>
+    <div
+      className="season-tab"
+      role="tabpanel"
+      id={panel.id}
+      aria-labelledby={panel.labelledBy}
+      hidden={panel.hidden}
+    >
       {body()}
     </div>
   );

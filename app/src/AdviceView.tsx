@@ -18,7 +18,7 @@ import type {
   Candidate,
   ClubAdvice,
   Readiness,
-  RoleFit,
+  AdviceRoleFit,
   ClubPage,
   Need,
   PlayerSummary,
@@ -856,7 +856,7 @@ function ReadinessList({ rows, onOpen }: { rows: Readiness[]; onOpen: (player: P
 }
 
 /** A place's roles, short: "IF / W", or "AM" where both are one. */
-function roleText(place: RoleFit): string {
+function roleText(place: AdviceRoleFit): string {
   const ip = place.inPossession ?? place.picked?.inPossessionRole ?? null;
   const oop = place.outOfPossession ?? place.picked?.outOfPossessionRole ?? null;
   const parts = [ip, oop].filter((key): key is string => key !== null).map(roleAbbreviation);
@@ -875,7 +875,7 @@ function RoleFitTable({
   onOpen,
   onScout,
 }: {
-  places: RoleFit[];
+  places: AdviceRoleFit[];
   onOpen: (player: PlayerSummary) => void;
   onScout?: (position: string, inPossession?: string, outOfPossession?: string) => void;
 }) {

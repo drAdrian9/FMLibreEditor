@@ -184,6 +184,9 @@ pub(crate) struct Departure {
     pub(crate) club_uid: u32,
     /// Whether a human manager runs the club.
     pub(crate) human: bool,
+    /// Whether he plays for a team of another club that his own runs, its B team's: the game keeps such a team as a
+    /// club of its own. `club` is then the club his contract is with, and `teams` hold both clubs' teams.
+    pub(crate) linked: bool,
     /// The club's teams.
     pub(crate) teams: Vec<u64>,
     /// Each list of the club that holds him: the team, the list, where in it he is, and what it holds.
@@ -212,11 +215,10 @@ pub enum MoveError {
     FreeAgent,
     /// The player is at that club already.
     SameClub,
+    /// The player plays for his club's B team, which the game keeps as a club of its own: only the game moves him.
+    BTeam,
     /// The player is on loan, to his club or from it.
     OnLoan,
-    /// The player plays for his club's B team, which the game keeps as a club of its own (Real Madrid Castilla): only
-    /// a transfer arranged for the game to make moves him, as the game knows that team's contract.
-    BTeam,
     /// Making a loan permanent asked for a player who is not on loan.
     NotOnLoan,
     /// A player-coach, who works as staff too.
@@ -1272,20 +1274,24 @@ impl Session {
         })
     }
 
-    /// Checks what ties `player` to his club and reads every list of it that holds him.
+    /// Checks what ties `player` to his club and reads every list of it that holds him. One who plays for his club's
+    /// B team is refused: the editor does not know everything the game changes when such a player leaves (see
+    /// `departure_for_deal`).
     pub(crate) fn departure(&self, player: &PlayerSummary, human_clubs: &[u32]) -> Result<Departure, MoveError> {
-        self.departure_from(player, human_clubs, false)
+        let leaving = self.departure_for_deal(player, human_clubs)?;
+        if leaving.linked {
+            return Err(MoveError::BTeam);
+        }
+        Ok(leaving)
     }
 
-    /// [`Self::departure`] that, with `b_team`, also takes a player of his club's B team (a club of its own in the
-    /// game, which his club lists among its linked teams) under no loan: he leaves the club his contract is with, as
-    /// the game's own transfer of him does. Only for a move the game makes itself (see `arranged.rs`), which ends his
-    /// contract with the B team too; none of the lists read are written then.
-    pub(crate) fn departure_from(
+    /// As `departure`, for a deal the game itself makes on a later day (an arranged transfer or loan): a player of his
+    /// club's B team is taken too. His contract is with the club, and he plays for a team of another club that the
+    /// club lists among its linked teams; the club is the seller, as it is in the game's own deals for such players.
+    pub(crate) fn departure_for_deal(
         &self,
         player: &PlayerSummary,
         human_clubs: &[u32],
-        b_team: bool,
     ) -> Result<Departure, MoveError> {
         let (process, layout) = (&self.process, &self.layout);
         let (p, c) = (&layout.player, &layout.contract);
@@ -1315,23 +1321,17 @@ impl Session {
         {
             return Err(MoveError::UnusualContract);
         }
-        // He may play for another team of the club that employs him (a youth team), not another club's.
-        let mut old_club = process.read_u64(team + layout.team.club)?;
-        let employer_club = process.read_u64(employer + layout.team.club)?;
-        let mut in_b_team = false;
-        if !is_user_pointer(old_club) || employer_club != old_club {
-            // His club's B team, under no loan: the club lists that team among its linked ones.
-            let b = is_user_pointer(employer_club)
-                && self.links_team(employer_club, team)
-                && self.loan_contract(object, player.shift)?.is_none();
-            if !b {
-                return Err(MoveError::OnLoan);
-            }
-            if !b_team {
-                return Err(MoveError::BTeam);
-            }
-            old_club = employer_club;
-            in_b_team = true;
+        // He may play for another team of the club that employs him (a youth team), or for a team of another club
+        // that the club runs (its B team, which the game keeps as a club of its own). With any other club's team he
+        // is on loan.
+        let playing_club = process.read_u64(team + layout.team.club)?;
+        let old_club = process.read_u64(employer + layout.team.club)?;
+        if !is_user_pointer(playing_club) || !is_user_pointer(old_club) {
+            return Err(MoveError::OnLoan);
+        }
+        let linked = playing_club != old_club;
+        if linked && !self.links_team(old_club, team) {
+            return Err(MoveError::OnLoan);
         }
         let club_uid = process.read_u32(old_club + layout.club.uid)?;
         let human = human_clubs.contains(&club_uid);
@@ -1345,9 +1345,12 @@ impl Session {
             Some(teams) => teams.elements(process)?,
             None => Vec::new(),
         };
+        if linked && let Some(teams) = PointerList::read(process, playing_club + layout.club.teams)? {
+            old_teams.extend(teams.elements(process)?);
+        }
         old_teams.sort_unstable();
         old_teams.dedup();
-        if (!in_b_team && !old_teams.contains(&team)) || !old_teams.contains(&employer) {
+        if !old_teams.contains(&team) || !old_teams.contains(&employer) {
             return Err(MoveError::NotListed);
         }
         let mut leaving = Vec::new();
@@ -1364,7 +1367,7 @@ impl Session {
                 _ => return Err(MoveError::NotListed),
             }
         }
-        if !in_b_team && !leaving.iter().any(|&(from, ..)| from == team) {
+        if !leaving.iter().any(|&(from, ..)| from == team) {
             return Err(MoveError::NotListed);
         }
         Ok(Departure {
@@ -1377,6 +1380,7 @@ impl Session {
             club: old_club,
             club_uid,
             human,
+            linked,
             teams: old_teams,
             leaving,
         })
@@ -1837,6 +1841,7 @@ mod tests {
                 club: 0,
                 club_uid: 0,
                 human: false,
+                linked: false,
                 teams: Vec::new(),
                 leaving: Vec::new(),
             }

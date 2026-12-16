@@ -95,6 +95,11 @@ export interface ConnectionInfo {
    */
   madeByGameKnown: boolean;
   /**
+   * Whether a human manager runs a club: only then does the player list leave the players of the user's clubs out,
+   * and the filter bar says so.
+   */
+  ownsClubs: boolean;
+  /**
    * Whether a transfer can be arranged for the game to make the next day (`arrange_transfer`): the game's layout places
    * its transfers, and the editor can take memory of the game's own (Windows).
    */
@@ -193,14 +198,73 @@ export interface Refrozen {
   boosted: string[];
   /** The players whose attributes went back as they were, the day of their boost being over. */
   putBack: string[];
-  /** The players whose development is sped up again (see `set_development_speed`). */
+  /** The players whose development is paced again (see `set_development_speed`). */
   development: string[];
   waiting: number;
 }
 
+/** What the app knows about the career the game has loaded (see `career`). */
+export interface CareerInfo {
+  /** The name the user gave it, else its save file's; null where neither is known. */
+  name: string | null;
+  /** Whether that name is the user's own. */
+  named: boolean;
+  /** Whether it is a save to try things in. */
+  test: boolean;
+  /** Whether the save's file is known, which tells the career from a copy of it. */
+  fileKnown: boolean;
+  /** Whether what was frozen and sped up in it waits for the user's word (see `turn_on_career`). */
+  heldBack: boolean;
+  /** How many freezes and how many development speeds it has: those that are on, or those that wait. */
+  frozen: number;
+  development: number;
+  /** For a save the app has not seen: the careers it may be, last seen first (see `continue_career`). */
+  earlier: EarlierCareer[];
+}
+
+/** Players, staff and clubs by UID, each kind in a list of its own (see `KeptLists`). */
+export interface Kept {
+  players: number[];
+  staff: number[];
+  clubs: number[];
+}
+
+/**
+ * The career's favourites, in the order they were marked, and the profiles it opened last, newest first (see
+ * `kept_lists`). Both are empty for a save with no human manager.
+ */
+export interface KeptLists {
+  favourites: Kept;
+  recent: Kept;
+}
+
+/** A career the app knows, which a save it has not seen may be (see `CareerInfo.earlier`). */
+export interface EarlierCareer {
+  key: string;
+  name: string | null;
+  test: boolean;
+  frozen: number;
+  development: number;
+  /** How many changes its history lists. */
+  changes: number;
+}
+
+/** From `continue_career` and `turn_on_career`: the career now, and what was frozen again in it. */
+export interface CareerOpened {
+  career: CareerInfo | null;
+  refrozen?: Refrozen;
+}
+
+/** From `unfreeze_all` and `normal_development`: how many were cleared, and the career now. */
+export interface CareerCleared {
+  cleared: number;
+  career: CareerInfo | null;
+}
+
 
 /** How the players of a nation develop (see `nation_development`): how many the lists hold, and how many of them have
- * each development speed the app gives, by speed; those at the game's own pace are left out. */
+ * each development pace the app gives, by pace in hundredths of a point a month; those at the game's own pace are
+ * left out. */
 export interface NationDevelopment {
   players: number;
   speeds: Record<string, number>;
@@ -215,6 +279,22 @@ export interface MatchDay {
   today: boolean;
   /** The first day after the game's day that it plays a match on; null when the game has arranged it none. */
   next: FmDate | null;
+}
+
+/** A team's next match, on the game's day or after it, and whom against (see `nextMatch`). */
+export interface NextMatch {
+  day: FmDate;
+  /** Whether the team plays it at home. */
+  home: boolean;
+  /** Null where the other team is neither a club's the lists have nor a nation's. */
+  opponent: Opponent | null;
+}
+
+/** The other team of a match: a club's (`club`), by the club's UID and name, or a nation's, by its national team's. */
+export interface Opponent {
+  uid: number;
+  name: string;
+  club: boolean;
 }
 
 export interface TeamFreeze {
@@ -763,6 +843,8 @@ export interface StaffSummary {
 export interface StaffPage {
   total: number;
   rows: StaffSummary[];
+  /** The values of the added columns asked for (see `ExtraValues`). */
+  extra?: (number | null)[][];
 }
 
 export interface StaffTeam {
@@ -822,8 +904,9 @@ export interface PlayerProgress {
    */
   dates: FmDate[];
   /**
-   * For each field that has a value ("current_ability", "potential_ability", "value" in pounds, and the attributes
-   * by key, 1–20), its value on each of the dates; null before the first record that holds one.
+   * For each field that has a value ("current_ability", "potential_ability", "value" in pounds, the attributes by
+   * key, 1–20, and "development_given", all the current ability the app had given him under a pace), its value on
+   * each of the dates; null before the first record that holds one.
    */
   series: Record<string, (number | null)[]>;
   /** Whether the app keeps records of this career. */
@@ -863,6 +946,11 @@ export interface PlayerSummary {
 export interface PlayerPage {
   total: number;
   rows: PlayerSummary[];
+  /**
+   * For each row, the values of the added columns the search was asked for in `columns`, one per id in that order: a
+   * number, or null where the game has none. Missing when none were asked for.
+   */
+  extra?: (number | null)[][];
 }
 
 /** A nation the nation field of a player or member of staff can be set to. */
@@ -887,8 +975,12 @@ export interface PersonFilter {
   women?: boolean;
   minAge?: number;
   maxAge?: number;
+  /** Inclusive bounds on current ability (1–200). */
   minCurrentAbility?: number;
+  maxCurrentAbility?: number;
+  /** Inclusive bounds on potential ability (1–200). */
   minPotentialAbility?: number;
+  maxPotentialAbility?: number;
   /** Part of the nation's name; accents and case ignored. */
   nation?: string;
   /** Part of the club's name (the employer's, for staff); accents and case ignored. */
@@ -897,6 +989,8 @@ export interface PersonFilter {
   contractExpiresBy?: FmDate;
   /** Bounds on attributes, every one of which must hold. */
   attributes?: AttributeBound[];
+  /** Only the people with these UIDs, e.g. the user's favourites; an empty list matches no one. */
+  uids?: number[];
 }
 
 /** Filters for `search_players`; omitted fields match everyone. */
@@ -908,8 +1002,27 @@ export interface PlayerFilter extends PersonFilter {
   /** Inclusive bounds on known transfer values, in pounds. */
   minValue?: number;
   maxValue?: number;
+  /** Inclusive bounds on his height in centimetres; a player whose height is not known matches none. */
+  minHeight?: number;
+  maxHeight?: number;
+  /** Inclusive bounds on his wage in pounds a week; a player without a contract matches none. */
+  minWage?: number;
+  maxWage?: number;
+  /** Part of the name of a nation he was trained in, and of a club he was trained at (his homegrown status). */
+  homegrownNation?: string;
+  homegrownClub?: string;
+  /** His stronger foot, as his two foot ratings tell it. */
+  strongFoot?: "left" | "right";
+  /** `true` keeps only players injured now, `false` only those who are not. */
+  injured?: boolean;
+  /** The same for bans. */
+  banned?: boolean;
+  /** Bits of traits he must have at least one of. */
+  traits?: number[];
   /** Only players of the club with this UID, e.g. those a player can swap with. */
   clubUid?: number;
+  /** Leaves out the players of the clubs the user's human managers run. */
+  excludeOwnClub?: boolean;
   /** Only players without a club. */
   freeAgents?: boolean;
   /** Only players their club has put on the transfer list, and on the loan list. */
@@ -917,9 +1030,7 @@ export interface PlayerFilter extends PersonFilter {
   loanListed?: boolean;
   maxCurrentAbility?: number;
   maxPotentialAbility?: number;
-  /** Bounds on the wage, in pounds a week, and on the asking price, in pounds: those without one match none. */
-  minWage?: number;
-  maxWage?: number;
+  /** Bounds on the asking price, in pounds: those without one match none. */
   minAskingPrice?: number;
   maxAskingPrice?: number;
   /** Leaves out the players whose nation's name has this in it: a club's foreign players are those not of its own. */
@@ -929,13 +1040,9 @@ export interface PlayerFilter extends PersonFilter {
    * not place the game's mark, no one either way.
    */
   madeByGame?: boolean;
-  /** Centimetres. */
-  minHeight?: number;
-  maxHeight?: number;
   /** Potential less current ability. */
   minGrowth?: number;
   maxGrowth?: number;
-  foot?: "left" | "right" | "either";
   /** Personality types (see personality.ts), any of which will do. */
   personalities?: readonly string[];
   minPositions?: number;
@@ -945,8 +1052,8 @@ export interface PlayerFilter extends PersonFilter {
   maxReleaseClause?: number;
   /** Of the lists, no club and a release clause, any one asked for is enough. */
   anyStatus?: boolean;
-  /** With the club the user manages. */
-  standing?: "trainedAtClub" | "trainedInNation" | "domestic" | "foreign";
+  /** Of the nation of the club the user manages, or foreign to it. */
+  standing?: "domestic" | "foreign";
 }
 
 export type PlayerSort =
@@ -959,9 +1066,22 @@ export type PlayerSort =
   | "contractExpires"
   | "value";
 
+/**
+ * A column the player list can add that it can be sorted by (see columns.tsx): its id, which for an attribute or a
+ * position rating is the key `edit_fields` gives it.
+ */
+export type PlayerColumnSort =
+  | "fullName"
+  | "height"
+  | "wage"
+  | "transferListed"
+  | "loanListed"
+  | `attribute.${string}`
+  | `position.${string}`;
+
 /** Sort order for `search_players`; without one, results are by current ability, highest first. */
 export interface PlayerOrder {
-  by: PlayerSort;
+  by: PlayerSort | PlayerColumnSort;
   ascending: boolean;
 }
 
@@ -977,9 +1097,12 @@ export interface StaffFilter extends PersonFilter {
 
 export type StaffSort = "currentAbility" | "potentialAbility" | "age" | "name" | "nation" | "club";
 
+/** A column the staff list can add that it can be sorted by (see columns.tsx), as for `PlayerColumnSort`. */
+export type StaffColumnSort = "fullName" | "contractExpires" | `attribute.${string}`;
+
 /** Sort order for `search_staff`; without one, the human manager comes first, then the highest current ability. */
 export interface StaffOrder {
-  by: StaffSort;
+  by: StaffSort | StaffColumnSort;
   ascending: boolean;
 }
 
@@ -1342,6 +1465,10 @@ export interface LoggedChange {
    * history.
    */
   undoable: boolean;
+  /** What the user wrote about the change (see `note_change`). */
+  note?: string;
+  /** Whether it is undone and can be written again as it was (see `redo_change`). */
+  redoable: boolean;
   /**
    * For an earlier change that is not undone: whether the game held the value it wrote when the data was last read
    * (connecting, or Reload data). False when the game was not saved after the change, or has changed the value since.
@@ -1475,6 +1602,16 @@ export interface LoggedChange {
   };
 }
 
+/** A mark the user put in a career's history, to undo back to (see `add_mark`). */
+export interface MarkInfo {
+  id: number;
+  /** When it was put, in milliseconds since 1970. */
+  at: number;
+  name: string;
+  /** How many changes written since it can still be undone. */
+  changes: number;
+}
+
 /**
  * One of a club's teams as its squad screen shows it, from `club_squads`; the senior team comes first. After the club's
  * own teams come its linked teams: a B team the game keeps as a club of its own (1. FC Nürnberg II).
@@ -1543,7 +1680,10 @@ export interface SquadPlayer extends PlayerSummary {
   positionsFrozen: boolean;
   /** Whether his attributes are at their best until the game's day is over (see `boost_team`). */
   boosted: boolean;
-  /** His development speed, when the app speeds it up (see `set_development_speed`); null at the game's own pace. */
+  /**
+   * His development pace in hundredths of a point of current ability a month, when the app paces him (see
+   * `set_development_speed`); null at the game's own pace.
+   */
   developmentSpeed: number | null;
 }
 
@@ -1574,8 +1714,14 @@ export type TeamAction =
   | "minTactics"
   | "destroy";
 
-/** The actions a national team's senior team has: Heal all, Inspire all and Refresh all. */
-export type NationalTeamAction = Extract<TeamAction, "heal" | "inspire" | "refresh">;
+/**
+ * The actions a national team's squad has: Heal all, Lift bans, Inspire all, Refresh all, Max attributes, and Team at
+ * its best, which for it is Heal all, Inspire all and Refresh all (cohesion and tactics are a club's).
+ */
+export type NationalTeamAction = Extract<
+  TeamAction,
+  "heal" | "liftBans" | "inspire" | "refresh" | "maxAttributes" | "atItsBest"
+>;
 
 /** The columns that sort a squad table. */
 export type SquadSort =
@@ -1844,6 +1990,31 @@ export interface RecipeInfo {
   oldest: number | null;
 }
 
+/**
+ * A template the user made from changes picked in the Changes view, from `templates`: values of fields of one kind of
+ * thing, as stored, to write to another player, member of staff or club (see `RecipeMenu`).
+ */
+export interface Template {
+  name: string;
+  entity: EditEntity;
+  values: { field: string; value: number }[];
+}
+
+/** One value of a template's plan: what the field holds now (null when it cannot be read) and what it would get. */
+export interface TemplateRow {
+  field: string;
+  old: number | null;
+  new: number;
+  /** Why it would not be written; it is then left alone. */
+  error?: Failure;
+}
+
+/** From `plan_template`: what writing a template to one player, member of staff or club would do. Nothing is written yet. */
+export interface TemplatePlan {
+  name: string;
+  rows: TemplateRow[];
+}
+
 /** A value a recipe leaves as it is because it is as good already, or better; as stored. */
 export interface KeptValue {
   field: string;
@@ -1940,6 +2111,29 @@ export interface Role {
   /** The attributes it leans on most (weighed three times), and those that help. */
   keyAttributes: string[];
   otherAttributes: string[];
+}
+
+/** One attribute a role leans on, with a player's value of it (see `RoleFit`). */
+export interface RoleAttribute {
+  /** An attribute key, e.g. "tackling". */
+  key: string;
+  /** His value, 1–20. */
+  value: number;
+  /** 3 for a key attribute of the role, 1 for one that helps. */
+  weight: number;
+}
+
+/** What `role_fit` returns for each role of a line the player can play, in the order of the roles. */
+export interface RoleFit {
+  key: string;
+  phase: Phase;
+  line: Line;
+  /** His attributes for the role, 1–20 to one decimal: the weighted mean of `attributes`. */
+  rating: number;
+  /** The rating less what he lacks at the line's positions, to one decimal. */
+  fit: number;
+  /** The role's key attributes, then the others. */
+  attributes: RoleAttribute[];
 }
 
 /** A position a recommendation can be asked for, and the lines whose roles are played there, its own first. */
@@ -2091,6 +2285,47 @@ export interface Suggestion extends Fitting {
   /** The club his contract is with, when it is not the one he plays for (he is on loan, or in its second team). */
   ownerClub: string | null;
   ownerClubUid: number | null;
+  /**
+   * How much the total fit of the club's best XI for its tactic would rise with him, to one decimal (0 when he would
+   * not make it), and the index of the place he would take; left out where the tactic could not be read.
+   */
+  gain?: number;
+  gainSlot?: number;
+}
+
+/** A place of a tactic, goalkeeper first, as the core reads it. */
+export interface TacticSlot {
+  index: number;
+  /** Its roles' keys, where the editor knows their masks, and the masks as stored, in hex. */
+  inPossession: string | null;
+  outOfPossession: string | null;
+  inPossessionMask: string;
+  outOfPossessionMask: string;
+  line: Line | null;
+  side: "right" | "left" | null;
+  /** Its position with the ball and without it (position keys); null where not known. */
+  position: string | null;
+  positionWithout: string | null;
+  player: number | null;
+}
+
+/** A player picked for a place of the best XI, with his fit there (1–20, one decimal) and in each phase. */
+export interface ElevenPick {
+  uid: number;
+  name: string;
+  fit: number;
+  fitIn: number | null;
+  fitOut: number | null;
+}
+
+/** What `best_eleven` returns: the places of the first team's tactic with their first and second choices. */
+export interface BestEleven {
+  club: ClubSummary;
+  places: { place: TacticSlot; first: ElevenPick | null; second: ElevenPick | null }[];
+  /** The sum of the first choices' fits. */
+  total: number;
+  /** The players left out as injured or banned. */
+  leftOut: { uid: number; name: string; injured: boolean; banned: boolean }[];
 }
 
 /** What `scouting_suggest` returns. */
@@ -2293,7 +2528,7 @@ export interface AdviceOptions {
 }
 
 /** One place of the manager's tactic and how the team's players fit its roles (see `club_advice`). */
-export interface RoleFit {
+export interface AdviceRoleFit {
   index: number;
   position: string;
   inPossession: string | null;
@@ -2436,7 +2671,7 @@ export interface ClubAdvice {
   /** The players not fully ready: injured, banned, tired, unsharp, jaded, low in morale or unhappy. */
   readiness: Readiness[];
   /** For an eleven in the manager's own tactic: each place with its roles and the team's best fits. */
-  roleFits: RoleFit[];
+  roleFits: AdviceRoleFit[];
   staff: StaffAdvice[];
 }
 

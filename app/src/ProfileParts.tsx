@@ -1,17 +1,37 @@
-import { Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Ability } from "./Ability";
 import { call } from "./api";
+import { bandLimits, useAppearance } from "./appearance";
 import { EditableValue, EditBar, EditButton, EditInput } from "./EditControls";
 import { converts } from "./currency";
 import { extendContract, numberFromDate, plusYears } from "./editing";
 import { describeError, formatDate, formatMoney, formatNumber } from "./format";
-import { PERSONALITY_LABELS, PERSONALITY_TYPE_LABELS, profileText, type PersonalityKey } from "./labels";
+import {
+  appText,
+  PERSONALITY_LABELS,
+  PERSONALITY_TYPE_LABELS,
+  profileTabsText,
+  profileText,
+  type PersonalityKey,
+} from "./labels";
 import { PanelResizer, usePanelWidth } from "./PanelResizer";
 import { FIRST_NEWGEN_UID, personalityType, type PersonalityValues } from "./personality";
+import { DialogCloser } from "./Picture";
+import { SkeletonProfile } from "./Skeleton";
 import type { Attribute, FmDate, PlayerDetails, Reputation } from "./types";
 import { useModal } from "./useModal";
 import {
   EditorContext,
+  ProfileSlotContext,
   SessionContext,
   useEditableField,
   useEditSession,
@@ -26,11 +46,43 @@ const REPUTATION_MAX = 10000;
 
 export type Loaded<T> = { details: T; error?: undefined } | { details?: undefined; error: string };
 
-/** What ties a tab to its panel for assistive technology: the panel's own id, and the id of the tab that names it. */
+/**
+ * What ties a tab to its panel for assistive technology: the panel's own id, and the id of the tab that names it; and
+ * whether the panel is hidden, another tab being on show (see `panelIds`).
+ */
 export interface PanelIds {
   id: string;
   labelledBy: string;
+  hidden?: boolean;
 }
+
+/**
+ * How far the body of a profile is scrolled, in pixels, before its head becomes one line. It becomes whole again only
+ * once the body is back at its very top, so that a few pixels of scroll at the threshold do not flip it.
+ */
+const SMALL_HEAD_FROM = 24;
+
+/** The full-window button's icon: corners that point out to take the window, and in to give it back. */
+const FULL_ICON = "M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5";
+const BESIDE_ICON = "M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5";
+
+/**
+ * What a list's area of open profiles (see `ListBrowser`) gives each profile in it. A profile outside the lists, and
+ * one shown as a dialog, has none: it keeps the whole window to itself.
+ */
+export interface ProfileArea {
+  /** Whether the area has the whole window, the list hidden; the full-window button of each profile changes it. */
+  full: boolean;
+  setFull: (on: boolean) => void;
+  /** Over the head: the strip of the profiles open in tabs, while it is shown and not over the whole area. */
+  strip?: ReactNode;
+  /** At the start of the head's buttons while there is no strip: back and forward through what the tab showed. */
+  nav?: ReactNode;
+  /** Whether the profile is one of two side by side: they share the area, and neither has a handle to resize it. */
+  pair: boolean;
+}
+
+export const ProfileAreaContext = createContext<ProfileArea | null>(null);
 
 /** Loads a profile with `command`, and again when `version` changes: the game data was read again. */
 export function useProfileDetails<T>(command: string, uid: number, version: number): Loaded<T> | null {
@@ -85,8 +137,12 @@ interface ProfileFrameProps {
   side?: ReactNode;
   /** Buttons before Edit in the header, e.g. the player's Compare button. */
   actions?: ReactNode;
-  /** Between the header and the body, so that it stays in view while the body scrolls: the tabs of a club. */
+  /** The star beside the close button: whether the profile is a favourite, and what a click on it does. */
+  favourite?: { on: boolean; onToggle: () => void };
+  /** Between the header and the body, so that it stays in view while the body scrolls: the tabs of a profile. */
   tabs?: ReactNode;
+  /** The tab on show: another one starts the body at its top, with the whole head. */
+  shownTab?: string;
   /** For a body that holds a table, such as a club's squad: the panel takes more of the window than a profile does. */
   wide?: boolean;
   /**
@@ -109,15 +165,59 @@ interface ProfileFrameProps {
  * The panel beside a list, or a dialog over the window (`modal`): header with the abilities (or another summary, as
  * `side`) and a close button, and a scrolling body that shows the loading state or error. Mount it with `key={uid}` so
  * a new person starts at the top.
+ *
+ * While the body is scrolled away from its top the head is one line: a small picture, the name, the abilities and the
+ * buttons Edit, the star and Close. A panel beside a list has a button that gives it the whole window, the list hidden,
+ * until it is pressed again, Escape is pressed or the profile is closed. In a list's area of open profiles (see
+ * `ProfileArea`) the button is the area's, and the strip of the open profiles stands over the head of the one on show.
  */
 export function ProfileFrame(props: ProfileFrameProps) {
   const { picture, name, fullName, badge, meta, vitals, currentAbility, potentialAbility } = props;
-  const { side, actions, tabs, wide, modal = false, loaded, onClose, editing, children } = props;
-  const { abilityNote, abilityEditNote } = props;
+  const { side, actions, tabs, shownTab, wide, modal = false, loaded, onClose, editing, children } = props;
+  const { abilityNote, abilityEditNote, favourite } = props;
+  // The list's area around the profile, if any (a dialog is over it, not in it), and whether the keys reach the
+  // profile: not while its tab is hidden, or the other profile of two side by side has them.
+  const shared = useContext(ProfileAreaContext);
+  const area = modal ? null : shared;
+  const front = useContext(ProfileSlotContext)?.front ?? true;
+  // Whether the panel has the whole window, and whether its head is one line (see `SMALL_HEAD_FROM`).
+  const [ownFull, setOwnFull] = useState(false);
+  const full = area ? area.full : ownFull;
+  const setFull = area ? area.setFull : setOwnFull;
+  const pair = area?.pair ?? false;
+  const [small, setSmall] = useState(false);
   const closeProfile = editing ? () => editing.guardClose(onClose) : onClose;
-  const onEscape = editing ? () => editing.escape(onClose) : onClose;
+  // Escape gives the list back first.
+  const onEscape = full ? () => setFull(false) : editing ? () => editing.escape(onClose) : onClose;
   const panelWidth = usePanelWidth(wide ? "wide" : "profile");
   const section = useRef<HTMLElement>(null);
+  const head = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+
+  // Another tab starts at the top of the body, with the whole head.
+  useEffect(() => {
+    body.current?.scrollTo({ top: 0 });
+    setSmall(false);
+  }, [shownTab]);
+
+  // The head becomes one line past the threshold, and whole again at the very top. Only where the body has more to
+  // scroll than the head gives up: the room the smaller head leaves must not bring the body back to its top.
+  const onScroll = () => {
+    const box = body.current;
+    if (!box) {
+      return;
+    }
+    if (box.scrollTop <= 0) {
+      setSmall(false);
+    } else if (
+      !small &&
+      box.scrollTop > SMALL_HEAD_FROM &&
+      box.scrollHeight - box.clientHeight > (head.current?.offsetHeight ?? 0) + SMALL_HEAD_FROM
+    ) {
+      setSmall(true);
+    }
+  };
+  const fullTip = full ? profileTabsText.besideList : profileTabsText.fullWindow;
 
   // A dialog keeps Escape from the profile behind it, which would close too, and takes focus when it opens.
   useModal(section, true, onEscape, modal);
@@ -127,8 +227,9 @@ export function ProfileFrame(props: ProfileFrameProps) {
     }
   }, [modal]);
 
+  // Only the profile the keys reach answers Escape: not one left in a hidden tab.
   useEffect(() => {
-    if (modal) {
+    if (modal || !front) {
       return;
     }
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -138,94 +239,190 @@ export function ProfileFrame(props: ProfileFrameProps) {
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onEscape, modal]);
+  }, [onEscape, modal, front]);
 
   // The inputs reach the whole panel, so `side` can hold one too (a club's reputation is in the header).
   return (
     <SessionContext.Provider value={editing?.session ?? null}>
-      <section
-        ref={section}
-        className={["profile", editing?.stage === "edit" && "editing", wide && "wide", modal && "popup"]
-          .filter(Boolean)
-          .join(" ")}
-        role="dialog"
-        aria-modal={modal || undefined}
-        aria-label={name}
-        aria-busy={!loaded}
-        tabIndex={modal ? -1 : undefined}
-        style={modal ? undefined : panelWidth.style}
-      >
-        {!modal && <PanelResizer panelWidth={panelWidth} />}
-        <header className="profile-head">
-          {picture}
-          <div className="profile-id">
-            <h2>
-              {name}
-              {badge}
-            </h2>
-            {fullName && fullName !== name && <p className="profile-fullname">{fullName}</p>}
-            {meta !== undefined && <p className="profile-meta">{meta}</p>}
-            <p className="profile-vitals">
-              {/* The dot stays at the end of a line, with the part before it. */}
-              {vitals.filter(Boolean).map((part, i) => (
-                <Fragment key={i}>
-                  {i > 0 && " · "}
-                  <span className="vital">{part}</span>
-                </Fragment>
-              ))}
-            </p>
-          </div>
-          <div className="profile-side">
-            <div className="profile-actions">
-              {actions}
-              {editing && <EditButton editing={editing} ready={loaded?.details !== undefined} />}
-              <button
-                className="icon-button"
-                onClick={closeProfile}
-                aria-label={profileText.close}
-                title={profileText.close}
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="m5 5 10 10M15 5 5 15" />
-                </svg>
-              </button>
+      {/* A logo that opens its club closes a profile shown as a dialog first (see `ClubLogo`). */}
+      <DialogCloser.Provider value={modal ? onClose : null}>
+        <section
+          ref={section}
+          className={[
+            "profile",
+            editing?.stage === "edit" && "editing",
+            wide && "wide",
+            modal && "popup",
+            full && "full",
+            small && "small-head",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          role="dialog"
+          aria-modal={modal || undefined}
+          aria-label={name}
+          aria-busy={!loaded}
+          tabIndex={modal ? -1 : undefined}
+          style={modal || full || pair ? undefined : panelWidth.style}
+        >
+          {!modal && !full && !pair && <PanelResizer panelWidth={panelWidth} />}
+          {area?.strip}
+          <header ref={head} className="profile-head">
+            {picture}
+            <div className="profile-id">
+              <h2>
+                {name}
+                {badge}
+              </h2>
+              {fullName && fullName !== name && <p className="profile-fullname">{fullName}</p>}
+              {meta !== undefined && <p className="profile-meta">{meta}</p>}
+              <p className="profile-vitals">
+                {/* The dot stays at the end of a line, with the part before it. */}
+                {vitals.filter(Boolean).map((part, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && " · "}
+                    <span className="vital">{part}</span>
+                  </Fragment>
+                ))}
+              </p>
             </div>
-            {side ??
-              (currentAbility !== undefined && potentialAbility !== undefined && (
-                <div className="profile-abilities">
-                  <abbr title={profileText.currentAbility}>{profileText.currentAbilityShort}</abbr>
-                  <EditableValue field="current_ability">
-                    <Ability value={currentAbility} />
-                  </EditableValue>
-                  <abbr title={profileText.potentialAbility}>{profileText.potentialAbilityShort}</abbr>
-                  <EditableValue field="potential_ability">
-                    <Ability value={potentialAbility} />
-                  </EditableValue>
+            <div className="profile-side">
+              <div className="profile-actions">
+                {/* What the one-line head leaves out (see `.small-head`). */}
+                {actions !== undefined && <div className="profile-more-actions">{actions}</div>}
+                <div className="profile-buttons">
+                  {area?.nav}
+                  {editing && <EditButton editing={editing} ready={loaded?.details !== undefined} />}
+                  {favourite && <FavouriteStar {...favourite} />}
+                  {!modal && (
+                    <button
+                      type="button"
+                      className="icon-button full-toggle"
+                      aria-label={fullTip}
+                      data-tip={fullTip}
+                      onClick={() => setFull(!full)}
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path d={full ? BESIDE_ICON : FULL_ICON} />
+                      </svg>
+                    </button>
+                  )}
+                  <button
+                    className="icon-button"
+                    onClick={closeProfile}
+                    aria-label={profileText.close}
+                    title={profileText.close}
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="m5 5 10 10M15 5 5 15" />
+                    </svg>
+                  </button>
                 </div>
-              ))}
-            {editing?.stage === "edit" ? abilityEditNote : abilityNote}
-          </div>
-        </header>
-
-        {tabs}
-
-        <div className="profile-body">
-          {!loaded && (
-            <p className="profile-status" role="status">
-              {profileText.loading}
-            </p>
-          )}
-          {loaded?.error !== undefined && (
-            <div className="banner" role="alert">
-              {loaded.error}
+              </div>
+              {side ??
+                (currentAbility !== undefined && potentialAbility !== undefined && (
+                  <div className="profile-abilities">
+                    <abbr title={profileText.currentAbility}>{profileText.currentAbilityShort}</abbr>
+                    <EditableValue field="current_ability">
+                      <Ability value={currentAbility} />
+                    </EditableValue>
+                    <abbr title={profileText.potentialAbility}>{profileText.potentialAbilityShort}</abbr>
+                    <EditableValue field="potential_ability">
+                      <Ability value={potentialAbility} />
+                    </EditableValue>
+                  </div>
+                ))}
+              {editing?.stage === "edit" ? abilityEditNote : abilityNote}
             </div>
-          )}
-          {children}
-        </div>
+          </header>
 
-        {editing && <EditBar editing={editing} />}
-      </section>
+          {tabs}
+
+          <div ref={body} className="profile-body" onScroll={onScroll}>
+            {!loaded && (
+              <>
+                <SkeletonProfile />
+                <p className="profile-status sr-only" role="status">
+                  {profileText.loading}
+                </p>
+              </>
+            )}
+            {loaded?.error !== undefined && (
+              <div className="banner" role="alert">
+                {loaded.error}
+              </div>
+            )}
+            {children}
+          </div>
+
+          {editing && <EditBar editing={editing} />}
+        </section>
+      </DialogCloser.Provider>
     </SessionContext.Provider>
+  );
+}
+
+/** The star in a profile's header: a click makes the profile a favourite, another takes it out. */
+function FavouriteStar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const tip = on ? profileText.removeFavourite : profileText.addFavourite;
+  return (
+    <button
+      type="button"
+      className="icon-button favourite-star"
+      aria-pressed={on}
+      aria-label={tip}
+      data-tip={tip}
+      onClick={onToggle}
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="m10 2.5 2.3 4.7 5.2.8-3.8 3.6.9 5.2-4.6-2.4-4.6 2.4.9-5.2-3.8-3.6 5.2-.8z" />
+      </svg>
+    </button>
+  );
+}
+
+/** How long a UID that was copied says so. */
+const COPIED_MS = 1500;
+
+/**
+ * A UID in the small print of a profile, "UID 1009102": a click copies the number, and the words say so for a moment,
+ * in the room they had, so that the line does not move.
+ */
+export function CopyUid({ label, uid }: { label: string; uid: number }) {
+  const [copied, setCopied] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const width = useRef<number | undefined>(undefined);
+  const words = appText.connect.bridge;
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    width.current = button.current?.getBoundingClientRect().width;
+    try {
+      await navigator.clipboard.writeText(String(uid));
+      setCopied(true);
+    } catch {
+      // The clipboard can be refused: the number is still there to read.
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      ref={button}
+      className="uid-copy"
+      data-tip={copied ? undefined : words.copy}
+      style={copied ? { minWidth: width.current } : undefined}
+      onClick={() => void copy()}
+    >
+      {copied ? words.copied : `${label} ${uid}`}
+    </button>
   );
 }
 
@@ -307,26 +504,24 @@ const PERSONALITY_TYPE_FIELDS: Record<keyof PersonalityValues, string> = {
   temperament: "personality.temperament",
 };
 
+/** The value of a player's attribute or personality field ("attribute.determination") as the profile read it. */
+function storedValue(details: PlayerDetails, field: string): number | undefined {
+  const [group, key] = field.split(".");
+  return group === "attribute" ? details.attributes[key]?.value : details.personality[key];
+}
+
 /**
- * The personality the game gives a player, for the end of the Personality title: from the values shown, or while he
- * is edited from the ones typed, so that it changes as they do. Devoted needs his favourite clubs, which the editor
- * does not read: a player who would be Devoted shows Very Loyal.
+ * The name of the personality the game gives a player whose values `value` gives (by default, those the profile read);
+ * null where his age or a value is not known.
  */
-export function PersonalityTypeNote({ details }: { details: PlayerDetails }) {
-  const session = useEditSession();
+export function personalityTypeName(
+  details: PlayerDetails,
+  value: (field: string) => number | undefined = (field) => storedValue(details, field),
+): string | null {
   const age = details.age;
   if (age === null) {
     return null;
   }
-  const value = (field: string): number | undefined => {
-    const input = session?.has(field) ? session.input(field) : null;
-    const typed = input && input.status !== "invalid" ? Number(input.text.trim()) : NaN;
-    if (input && Number.isInteger(typed) && typed >= input.range.min && typed <= input.range.max) {
-      return typed;
-    }
-    const [group, key] = field.split(".");
-    return group === "attribute" ? details.attributes[key]?.value : details.personality[key];
-  };
   const values: Partial<PersonalityValues> = {};
   for (const [key, field] of Object.entries(PERSONALITY_TYPE_FIELDS) as [keyof PersonalityValues, string][]) {
     values[key] = value(field);
@@ -335,7 +530,28 @@ export function PersonalityTypeNote({ details }: { details: PlayerDetails }) {
     return null;
   }
   const newgen = details.madeByGame ?? details.uid >= FIRST_NEWGEN_UID;
-  const name = PERSONALITY_TYPE_LABELS[personalityType(values as PersonalityValues, { age, newgen })];
+  return PERSONALITY_TYPE_LABELS[personalityType(values as PersonalityValues, { age, newgen })];
+}
+
+/**
+ * The personality the game gives a player, for the end of the Personality title: from the values shown, or while he
+ * is edited from the ones typed, so that it changes as they do. Devoted needs his favourite clubs, which the editor
+ * does not read: a player who would be Devoted shows Very Loyal.
+ */
+export function PersonalityTypeNote({ details }: { details: PlayerDetails }) {
+  const session = useEditSession();
+  const value = (field: string): number | undefined => {
+    const input = session?.has(field) ? session.input(field) : null;
+    const typed = input && input.status !== "invalid" ? Number(input.text.trim()) : NaN;
+    if (input && Number.isInteger(typed) && typed >= input.range.min && typed <= input.range.max) {
+      return typed;
+    }
+    return storedValue(details, field);
+  };
+  const name = personalityTypeName(details, value);
+  if (name === null) {
+    return null;
+  }
   // The name is cut short where the column is narrow: the note repeats it.
   return (
     <span className="group-aside" data-tip={`${name} · ${profileText.personalityType}`}>
@@ -344,14 +560,25 @@ export function PersonalityTypeNote({ details }: { details: PlayerDetails }) {
   );
 }
 
-/** FM's colour bands for a 1–20 rating: 1–5, 6–10, 11–15 and 16–20. */
-export function tierClass(value: number, lowerIsBetter = false): string {
+/**
+ * The colour band of a 1–20 rating, 1 to 4: FM's 1–5, 6–10, 11–15 and 16–20, or the limits set in the Appearance
+ * dialog (see `appearance.ts`). A component that shows it re-renders on a change of them through `useAppearance`.
+ */
+export function tierOfValue(value: number, lowerIsBetter = false): 1 | 2 | 3 | 4 {
   const score = lowerIsBetter ? 21 - value : value;
-  return `tier-${score <= 5 ? 1 : score <= 10 ? 2 : score <= 15 ? 3 : 4}`;
+  const [first, second, third] = bandLimits();
+  return score <= first ? 1 : score <= second ? 2 : score <= third ? 3 : 4;
+}
+
+/** The class that colours a 1–20 rating by its band (`--tier-1` … `--tier-4`). */
+export function tierClass(value: number, lowerIsBetter = false): string {
+  return `tier-${tierOfValue(value, lowerIsBetter)}`;
 }
 
 /** The rows of a rating group: a label and the value on a chip coloured by band, or an input while editing. */
 export function RatingList({ rows }: { rows: RatingRow[] }) {
+  // The bands' limits may change while it is shown.
+  useAppearance();
   return (
     <dl className="stats ratings">
       {rows.map((row) => (

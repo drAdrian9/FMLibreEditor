@@ -147,6 +147,12 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "Это правило замен недоступно для выбора.",
   "subs.noSettings": () => "У турнира нет начавшихся этапов с настройками замен.",
   "team.nobodyInjured": () => "В этой команде никто не травмирован.",
+  "development.targetDate": () => "Выберите дату позже даты игры.",
+  "development.targetLow": (p) =>
+    p.ability ? `Его текущий уровень уже ${p.ability}: выберите больше.` : "У него уже такой текущий уровень.",
+  "development.targetHigh": (p) =>
+    p.potential ? `Это выше его потенциала (${p.potential}).` : "Это выше его потенциала.",
+  "development.targetFast": () => "Для этого нужно больше +20 в месяц: выберите дату позже или цель ниже.",
   "team.noCohesion": () =>
     "Редактор не может прочитать сыгранность этой команды: эта версия игры не проверена для этого или ни у одного из " +
     "её игроков нет записи для клуба.",
@@ -158,6 +164,10 @@ const errors: ErrorTexts = {
       : "У этой команды сегодня нет матча: усиление — только на день матча.",
   "boost.noFixtures": () =>
     "Редактор не может прочитать матчи в этой версии игры и поэтому не может определить день матча.",
+  "template.name": () => "Дайте шаблону название.",
+  "template.empty": () => "Ни одно из выбранных изменений не является значением, которое может хранить шаблон.",
+  "template.mixed": () => "Шаблон хранит значения одного вида. Выберите изменения только игроков, только персонала или только клубов.",
+  "template.full": () => "Места для нового шаблона нет. Сначала удалите один.",
   "team.noTactics": () =>
     "Редактор не может прочитать, насколько эта команда знает свою тактику: эта версия игры не проверена для этого, " +
     "или команда играет не ту тактику, которую выбираете вы.",
@@ -188,6 +198,8 @@ const errors: ErrorTexts = {
   "move.sameClub": () => "Игрок уже в этом клубе.",
   "move.onLoan": () =>
     "Игрок в аренде: сначала верните его или выкупите в разделе «Аренда» его профиля.",
+  "move.bTeam": () =>
+    "Игрок выступает за вторую команду своего клуба, которую игра считает отдельным клубом. Оформите трансфер на следующий день: игра проведёт его сама.",
   "move.notOnLoan": () => "Игрок не в аренде.",
   "move.playerCoach": () => "Играющих тренеров нельзя переводить: они одновременно числятся сотрудниками.",
   "move.unusualContract": () => "Контракт игрока не является обычным контрактом игрока.",
@@ -316,6 +328,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "В этом сохранении вы не руководите клубом, поэтому скаутить не для кого.",
   "scout.noTactic": (p) => `Не удалось прочитать из игры тактику клуба ${p.club}.`,
   "scout.notPlaced": () => "Игрок не стоит ни на одной позиции тактики.",
+  "scouting.noTactic": () => "В игре нет тактики для этой команды.",
   "scout.unknownRole": (p) => `Редактор не знает роль ${p.role}.`,
   "setup.steamRunning": () =>
     "Steam запущен, поэтому параметры запуска FM27 не изменены; сам мост установлен. Закройте Steam и попробуйте " +
@@ -772,6 +785,8 @@ export const ru: Strings = withEnglish({
 
   profile: {
     close: "Закрыть профиль",
+    addFavourite: "Добавить в избранное",
+    removeFavourite: "Убрать из избранного",
     loading: "Загрузка профиля…",
     resize: "Изменить ширину панели профиля",
     resizeHint: "Перетащите, чтобы сделать панель шире или уже; двойной щелчок — сбросить",
@@ -1011,14 +1026,11 @@ export const ru: Strings = withEnglish({
     nav: "Игроки",
     count: (total) => playerCount(total),
     search: "Поиск игроков по имени или UID",
-    summary: (total, shown, sorted) => {
+    summary: (total, sorted) => {
       const count = playerCount(total);
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · показаны первые ${shown} по текущему уровню`
-        : `${count} · показаны первые ${shown} по полю «${sorted.by}», ${sorted.ascending ? "по возрастанию" : "по убыванию"}`;
+        ? `${count} · по текущему уровню`
+        : `${count} · по полю «${sorted.by}», ${sorted.ascending ? "по возрастанию" : "по убыванию"}`;
     },
     empty: (query, filtered) => {
       if (query === "") {
@@ -1056,9 +1068,19 @@ export const ru: Strings = withEnglish({
       toggleActive: (count) => `Фильтры, активно: ${count}`,
       nationSecondary: "Также совпадение по второму гражданству",
       nationSecondaryActive: "Второе гражданство включено",
+      more: "Ещё фильтры",
+      fewer: "Меньше фильтров",
+      chips: "Активные фильтры",
+      removeChip: (label) => `Убрать фильтр: ${label}`,
+      chipValue: (label, value) => `${label}: ${value}`,
+      noMatch: "Нет совпадений",
       clear: "Сбросить",
       any: "Любая",
       position: "Позиция",
+      show: "Показать",
+      everyone: "Все",
+      favourites: "Избранное",
+      recent: "Недавно открытые",
       gender: "Пол",
       men: "Мужчины",
       women: "Женщины",
@@ -1067,13 +1089,31 @@ export const ru: Strings = withEnglish({
       maxAge: "Максимальный возраст",
       minPlaceholder: "От",
       maxPlaceholder: "До",
-      minCurrentAbility: "Мин. ТУ",
-      minCurrentAbilityTitle: "Минимальный текущий уровень",
-      minPotentialAbility: "Мин. ПОТ",
-      minPotentialAbilityTitle: "Минимальный потенциал",
-      minValue: "Мин. стоимость",
-      maxValue: "Макс. стоимость",
-      abilityPlaceholder: "1–200",
+      currentAbility: "ТУ",
+      currentAbilityTitle: "Текущий уровень",
+      potentialAbility: "ПОТ",
+      potentialAbilityTitle: "Потенциал",
+      height: "Рост",
+      minHeight: "Минимальный рост",
+      maxHeight: "Максимальный рост",
+      wage: "Зарплата",
+      homegrownNation: "Страна воспитания",
+      homegrownClub: "Клуб воспитания",
+      hideOwnClub: "Скрыть мой клуб",
+      strongFoot: "Рабочая нога",
+      footLeft: "Левая",
+      footRight: "Правая",
+      injured: "Травма",
+      injuredOnly: "Только травмированные",
+      notInjuredOnly: "Только без травм",
+      banned: "Дисквалификация",
+      bannedOnly: "Только дисквалифицированные",
+      notBannedOnly: "Только без дисквалификации",
+      traits: "Черты",
+      traitsTitle: "Черты (предпочтительные приёмы): игроки хотя бы с одной из выбранных",
+      traitsPick: "Черта",
+      traitsAdd: "Добавить черту",
+      traitsRemove: (name: string) => (name ? `Удалить ${name}` : "Удалить эту строку"),
       nation: "Страна",
       club: "Клуб",
       freeAgentsOnly: "Только свободные агенты",
@@ -1120,14 +1160,11 @@ export const ru: Strings = withEnglish({
     nav: "Персонал",
     count: (total) => counted(total, "сотрудник", "сотрудника", "сотрудников"),
     search: "Поиск персонала по имени или ID",
-    summary: (total, shown, sorted) => {
+    summary: (total, sorted) => {
       const count = counted(total, "сотрудник", "сотрудника", "сотрудников");
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · показаны первые ${shown} по текущему уровню`
-        : `${count} · показаны первые ${shown} по полю «${sorted.by}», ${sorted.ascending ? "по возрастанию" : "по убыванию"}`;
+        ? `${count} · по текущему уровню`
+        : `${count} · по полю «${sorted.by}», ${sorted.ascending ? "по возрастанию" : "по убыванию"}`;
     },
     empty: (query, filtered) => {
       if (query === "") {
@@ -1365,10 +1402,7 @@ export const ru: Strings = withEnglish({
     nav: "Клубы",
     count: (total) => counted(total, "клуб", "клуба", "клубов"),
     search: "Поиск клубов по названию или UID",
-    summary: (total, shown) =>
-      total > shown
-        ? `${counted(total, "клуб", "клуба", "клубов")} · показаны первые ${shown} по репутации`
-        : counted(total, "клуб", "клуба", "клубов"),
+    summary: (total) => `${counted(total, "клуб", "клуба", "клубов")} · по репутации`,
     empty: (query, filtered) => {
       if (query === "") {
         return filtered ? "Нет клубов, подходящих под этот фильтр." : "Клубы не найдены.";
@@ -1405,8 +1439,7 @@ export const ru: Strings = withEnglish({
     nav: "Сборные",
     switchLabel: "Клубы или сборные",
     search: "Поиск сборных по названию, коду или UID",
-    summary: (total, shown) =>
-      total > shown ? `Сборные: ${format(total)} · показаны первые ${shown} по репутации` : `Сборные: ${format(total)}`,
+    summary: (total) => `Сборные: ${format(total)} · по репутации`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query, filtered) => {
       if (query === "") {
@@ -1472,7 +1505,8 @@ export const ru: Strings = withEnglish({
       team: "Команда",
       staffNote: "Прочитано из игры; здесь не редактируется. Должность — в сборной, а не в клубе.",
     },
-    actionsHint: "Действия касаются всех игроков, которых перечисляет основная команда. Отмена есть и в разделе «Изменения».",
+    actionsHint: "Действия касаются всех игроков, которых перечисляет эта команда. Отмена есть и в разделе «Изменения».",
+    atItsBestTitle: "Вылечить, воодушевить и освежить всех одним нажатием; одно «Отменить» возвращает всё",
     noTeams: "У этой сборной в игре нет команд, поэтому показывать нечего: ни состава, ни репутации.",
     reading: "Чтение состава…",
     noPlayers: "Игра не перечисляет игроков этой команды.",
@@ -1687,6 +1721,9 @@ export const ru: Strings = withEnglish({
     themeSystem: "Системная",
     themeLight: "Светлая",
     themeDark: "Тёмная",
+    themeNavy: "Тёмно-синяя",
+    themeBlack: "Чёрная",
+    themeContrast: "Высокий контраст",
     settingsBack: "Назад",
 
     noteEditable: "Изменения попадают в игру только после применения. Сначала сделайте резервную копию сохранения.",
@@ -1695,6 +1732,7 @@ export const ru: Strings = withEnglish({
     noteNotConnected: "В игре ничего не меняется, пока вы не отредактируете и не примените.",
 
     notConnected: "Не подключено",
+    connected: "Подключено",
     previewTag: "предпросмотр в браузере · пример данных",
     noDate: "Нет игровой даты",
     noDateTitle:
@@ -1947,7 +1985,9 @@ export const ru: Strings = withEnglish({
       time: "Время",
       name: "Имя",
       field: "Поле",
-      change: "Изменение",
+      before: "До",
+      after: "После",
+      lasts: "Срок",
       status: "Статус",
     },
     kinds: { player: "Игрок", staff: "Персонал", club: "Клуб", nationalTeam: "Сборная", competition: "Турнир" },
@@ -1972,7 +2012,7 @@ export const ru: Strings = withEnglish({
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "Поиск изменений по имени, UID, полю или клубу",
+    searchPlaceholder: "Поиск изменений по имени, UID, полю, клубу или заметке",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "Сеанс",
     sessions: { all: "Все", this: "Этот сеанс", earlier: "Прошлые сеансы" },
@@ -1991,6 +2031,36 @@ export const ru: Strings = withEnglish({
     batchMatching: (matching, total) => `Совпадений: ${format(matching)} из ${format(total)}`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "Нет изменений, подходящих под поиск и фильтры.",
+
+    lasting: { save: "В сохранении", season: "Этот сезон", open: "Пока открыто" },
+    lastingTitle: {
+      save: "Остаётся после сохранения игры.",
+      season: "Пока игра не подготовит следующий сезон.",
+      open: "Игра возвращает своё значение при загрузке сохранения; приложение снова записывает его, пока подключено.",
+    },
+    addNote: "Добавить заметку",
+    editNote: "Изменить заметку",
+    pickAll: "Выбрать все показанные изменения",
+    pickChange: "Выбрать это изменение",
+    picked: (count: number) => `Выбрано: ${format(count)}`,
+    undoPicked: "Отменить выбранные",
+    clearPicked: "Сбросить",
+    redo: "Повторить",
+    redoTitle: "Снова записывает значение как новое изменение.",
+    mark: "Метка",
+    markPlaceholder: "Название метки",
+    addMark: "Добавить",
+    saveTemplate: "Сохранить как шаблон",
+    saveTemplateTitle: (menu: string) => `Сохраняет эти значения, чтобы записывать их другим через «${menu}» в профиле.`,
+    templatePlaceholder: "Название шаблона",
+    saveTemplateButton: "Сохранить",
+    templateSaved: (name: string) => `Сохранено как «${name}»`,
+    markSince: (count: number) => `После неё: ${changes(count)}`,
+    undoSince: "Отменить после метки",
+    undoSinceTitle: "Отменяет то, что редактор записал после этой метки. Сделанное игрой за это время остаётся.",
+    removeMark: "Удалить метку",
+    undoUntilLoad: "Отменить можно, пока игра не загрузит сохранение или приложение не закроется.",
+    undoUntilMove: "Отменить можно, пока игра не проведёт перемещение на следующий день.",
   },
 
   export: {
@@ -2084,6 +2154,12 @@ export const ru: Strings = withEnglish({
       "Сначала сузьте поиск или фильтры.",
     loadingFields: "Чтение полей…",
     fieldsFailed: (reason) => `Не удалось прочитать поля: ${reason}`,
+    applyTo: "Применить к",
+    targetPicked: (count) => `Выбранные строки (${format(count)})`,
+    targetView: (count) => `Видимые строки (${format(count)})`,
+    targetAll: (count) => `Все совпадения (${format(count)})`,
+    scopePicked: (entity, total) => `Выбрано в списке: ${entityCount(entity, total)}`,
+    scopeView: (entity, total) => `Видно в списке: ${entityCount(entity, total)}`,
 
     groups: {
       ability: "Уровень",
@@ -2622,6 +2698,8 @@ export const ru: Strings = withEnglish({
 
     players: (count) => playerCount(count),
     averageAge: (age) => `средний возраст ${age}`,
+    averageEnergy: (value: string) => `средняя энергия ${value}`,
+    averageMorale: (value: string) => `средняя мораль ${value}`,
     captains: (captain, viceCaptain) => `Капитан: ${captain} · Вице-капитан: ${viceCaptain}`,
 
     actionsLabel: "Действия для всей команды",
@@ -2684,6 +2762,14 @@ export const ru: Strings = withEnglish({
     },
     moreActions: "Другие действия",
     moreActionsTitle: "Действия над всей командой, по одному",
+    chooseButtons: "Выбрать кнопки…",
+    chooseButtonsTitle: "Выбрать, какие действия будут кнопками в ряду",
+    buttonsDialog: {
+      title: "Кнопки в ряду",
+      note: "Отмеченное действие — кнопка, остальные — в меню «Другие действия».",
+      reset: "Сбросить",
+      close: "Закрыть",
+    },
     destroyDialog: {
       title: "Довести команду до худшей формы?",
       doesHeading: "Для каждого игрока списка, включая находящихся в аренде",
@@ -2940,6 +3026,7 @@ export const ru: Strings = withEnglish({
       probability: "вероятность",
       fee: "сумма",
       similarity: "сходство",
+      gain: "прирост",
     },
     backToScoutOrder: "Вернуть порядок скаута",
     showMore: (count) => `Показать ещё ${format(count)}`,
@@ -2958,11 +3045,14 @@ export const ru: Strings = withEnglish({
       wage: "Зарплата",
       note: "Заметка скаута",
       money: "Сумма",
+      gain: "Прирост",
       value: "Стоимость",
     },
     probabilityInfo:
       "Насколько вероятен переход игрока в ваш клуб — оценка по его стоимости, контракту, клубу и репутации.",
     probabilityInfoLabel: "Что такое вероятность?",
+    /** The hover of the Gain column. */
+    gainTitle: "На сколько очков вырастет общее соответствие лучшего состава с ним",
     fitTitle: (inPossession, outOfPossession, position) =>
       [
         inPossession !== null && `С мячом: ${inPossession}`,
@@ -3001,7 +3091,14 @@ export const ru: Strings = withEnglish({
       },
       attention: "Требует внимания:",
       allFine: "Все линии выглядят сбалансированными.",
-      views: { label: "Показать состав как", pitch: "Поле", table: "Таблица" },
+      views: { label: "Показать состав как", pitch: "Поле", table: "Таблица", eleven: "Лучший состав" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "никого",
+        total: (n: string) => `Общее соответствие ${n}`,
+        leftOut: (names: string) => `Не включены: ${names}`,
+        withUnavailable: "Учитывать травмированных и дисквалифицированных",
+      },
       pitchLabel: "Состав на поле, линия за линией",
       coverCount: (count) => `Могут подменить: ${format(count)}`,
       adviceFor: (position) => `Советы по трансферам: ${position}`,
@@ -3406,13 +3503,21 @@ export const ru: Strings = withEnglish({
     leftLabel: "Что рецепт не изменит",
     undo: "Отменить этот рецепт",
     undoTitle: "Записать обратно в игру всё, что изменил этот рецепт",
+    templates: "Шаблоны",
+    template: "Шаблон",
+    templateValues: (count: number) => counted(count, "значение", "значения", "значений"),
+    templateNow: "Сейчас",
+    templateAfter: "После",
+    templateTable: "Значения, которые запишет шаблон",
+    templateNothing: "Записывать нечего: значения уже те же.",
+    deleteTemplate: "Удалить шаблон",
+    cancel: "Отмена",
+    templateApplied: (written: number, refused: number) => `Записано: ${counted(written, "значение", "значения", "значений")}, отклонено: ${format(refused)}`,
   },
 
   /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
   progress: {
     tabsLabel: "Разделы профиля игрока",
-    tabs: { overview: "Профиль", progress: "Развитие" },
-    lockedWhileEdited: "Завершите редактирование, чтобы открыть эту вкладку",
     openTab: "Открыть вкладку «Развитие»",
     loading: "Чтение записей…",
     failed: (reason: string) => `Не удалось прочитать записи: ${reason}`,
@@ -3425,6 +3530,9 @@ export const ru: Strings = withEnglish({
     valueTitle: "Стоимость",
     attributesTitle: "Изменившиеся атрибуты",
     noAttributeChanges: (date: string) => `С ${date} ни один атрибут не изменился.`,
+    gameGave: "Игра",
+    editorGave: "Редактор",
+    shares: (game: string, editor: string) => `Игра ${game} · редактор ${editor}`,
     emptyTitle: "Пока не с чем сравнивать",
     emptyText:
       "Пока приложение открыто, оно раз в неделю игрового времени записывает уровень, стоимость и атрибуты всех игроков. Продолжайте играть с открытым приложением — и здесь появится развитие этого игрока.",
@@ -3437,21 +3545,25 @@ export const ru: Strings = withEnglish({
   development: {
     label: "Скорость развития",
     normal: "Обычная",
-    times: (speed) => `×${speed}`,
+    perMonth: (amount) => `+${amount} в месяц`,
     mixed: "Разная",
-    title: "Каждый прирост ТУ от игры засчитывается столько раз, до ПОТ, пока приложение открыто",
+    title: "Минимальный прирост ТУ в месяц, до ПОТ, пока приложение открыто",
     info: {
       label: "Как работает скорость развития?",
-      note:
-        "Когда игра повышает текущий уровень игрока, приложение умножает прирост на скорость, но не выше его " +
-        "потенциала. Игра распределяет его по атрибутам на следующем шаге развития, примерно раз в месяц. Работает, " +
-        "пока приложение открыто и подключено, и запоминается для этого сохранения.",
+      note: "Его текущий уровень растёт минимум на столько в месяц; прирост от игры засчитывается. Рост останавливается на его потенциале.",
     },
-    set: (count, speed) => `Скорость развития ×${speed}: ${playerCount(count)}`,
+    set: (count, amount) => `Развитие +${amount} в месяц: ${playerCount(count)}`,
     normalAgain: (count) => `Обычное развитие: ${playerCount(count)}`,
-    tagTitle: (speed) => `Развивается в ${speed} раз быстрее, пока приложение открыто`,
+    tagTitle: (amount) => `Текущий уровень растёт минимум на ${amount} в месяц, пока приложение открыто`,
     nationLabel: "Скорость развития его игроков",
     nationTitle: (count) => `Игроки страны в игре, где бы они ни играли: ${playerCount(count)}`,
+    target: {
+      label: "Цель",
+      ability: "Целевой текущий уровень",
+      date: "Достичь к дате",
+      set: "Задать",
+      title: "Задать скорость, с которой он достигнет этого текущего уровня к этой дате",
+    },
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3461,6 +3573,8 @@ export const ru: Strings = withEnglish({
     placeholder: "Поиск игроков, персонала, клубов и действий",
     placeholderCommands: "Поиск действий",
     commands: "Действия",
+    recent: "Недавно открытые",
+    favourites: "Избранное",
     goTo: (list: string) => `Перейти: ${list}`,
     searchList: "Искать в этом списке",
     editProfile: "Редактировать этот профиль",
@@ -3474,7 +3588,20 @@ export const ru: Strings = withEnglish({
     hintMove: "Перемещение",
     hintOpen: "Открыть",
     hintClose: "Закрыть",
+    undoLast: "Отменить последнее изменение",
+    redo: "Повторить",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    shortcuts: {
+      menu: "Сочетания клавиш…",
+      title: "Сочетания клавиш",
+      action: "Действие",
+      keys: "Клавиши",
+      press: "Нажмите новые клавиши",
+      reset: "Сбросить",
+      resetAll: "Сбросить все",
+      taken: (keys, action) => `${keys} уже занято: ${action}`,
+      reserved: (keys) => `${keys} — системное сочетание`,
+    },
   },
 
   /** "My club", the page the app opens on (see en.ts). */
@@ -3484,6 +3611,12 @@ export const ru: Strings = withEnglish({
     failed: (reason: string) => `Не удалось найти ваш клуб: ${reason}`,
     manager: (name: string) => `Менеджер: ${name}`,
     following: "Клуб, за которым вы следите",
+    nextMatch: (date: string) => `Следующий матч: ${date}`,
+    atHome: "Д",
+    away: "Г",
+    atHomeTitle: "Дома",
+    awayTitle: "В гостях",
+    opponentTitle: "Открыть профиль этого клуба",
     clubsLabel: "Ваши клубы",
     openProfile: "Профиль клуба",
     openProfileTitle: "Открыть этот клуб на вкладке «Клубы»: инфраструктура, финансы, стадион и другое",
@@ -3502,10 +3635,12 @@ export const ru: Strings = withEnglish({
       bannedHint: "Игроки с дисквалификацией",
       lowMoraleHint: (below: string) => `Игроки с моралью ниже ${below}`,
       tiredHint: (below: string) => `Игроки с энергией ниже ${below}`,
-      unrestHint: "Игроки, которыми недовольны некоторые партнёры по команде",
       contractsHint: (months: number) => `Игроки, чьи контракты истекают в течение ${months} мес.`,
-      none: "Нет",
+      development: "Развитие",
+      developmentHint: "Текущий уровень по сравнению с месяцем ранее, по еженедельным записям приложения",
       more: (count: number) => `и ещё ${format(count)}`,
+      listed: (title: string, count: number) => `${title}: ${playerCount(count)}`,
+      showAll: "Показать всех",
     },
   },
 
@@ -3521,6 +3656,44 @@ export const ru: Strings = withEnglish({
     link: "Что нового",
     command: "Что нового в этой версии",
     versions: {
+      "0.6.0": [
+        {
+          title: "Быстрее и без зависаний.",
+          text: "Окно больше не замирает, пока редактор читает игру: самая долгая пауза сократилась с 3,5 секунды до пятидесятой доли секунды. Поиск отвечает примерно за 60 мс вместо 220, профиль открывается за 60 вместо 170, а при запуске приложение загружает примерно седьмую часть того, что раньше.",
+        },
+        {
+          title: "Таблицы.",
+          text: "Списки показывают все строки, а не первые несколько сотен. Перемещайте, растягивайте, скрывайте и добавляйте столбцы, сортируйте по нескольким и сохраняйте виды под своим названием. Выбирайте несколько строк, щёлкните строку правой кнопкой, чтобы открыть её меню, и дважды щёлкните ячейку, чтобы изменить значение прямо в ней.",
+        },
+        {
+          title: "Профили.",
+          text: "Профиль открывается во вкладках под шапкой, которая остаётся на месте, и может занять всё окно. Держите несколько профилей открытыми во вкладках, закрепляйте их, переходите назад и вперёд или ставьте два рядом. Наведите указатель на имя, чтобы увидеть краткий профиль, и отмечайте избранное звёздочкой.",
+        },
+        {
+          title: "Карьеры отдельно друг от друга.",
+          text: "Заморозки, скорости развития, история изменений и еженедельные записи теперь привязаны к файлу сохранения, поэтому копия карьеры, сохранённая под другим именем, начинает со своими собственными.",
+        },
+        {
+          title: "Скорость развития.",
+          text: "+1, +2, +3 или +5 текущего уровня в месяц или целевой текущий уровень к заданной дате вместо значений от ×2 до ×10: то, что даёт игра, засчитывается, так что за месяц прибавляется столько, сколько задаёт скорость.",
+        },
+        {
+          title: "Изменения.",
+          text: "Сразу после записи появляется уведомление с кнопкой «Отменить». В разделе «Изменения» можно добавить к изменению заметку, отменить несколько сразу, снова записать отменённое, ставить метки в истории и сохранять значения как шаблон, чтобы записать их другому.",
+        },
+        {
+          title: "Мой клуб и Скаутинг.",
+          text: "«Мой клуб» показывает следующий матч, средние показатели команды и тех, кто недавно прибавил в развитии, а вы выбираете, какие командные действия будут кнопками. В «Скаутинге» есть лучший состав под вашу тактику и то, что добавит к нему новичок; вкладка «Тактика» игрока показывает его соответствие каждой роли.",
+        },
+        {
+          title: "Также новое.",
+          text: "Настройки оформления (масштаб, высота строк, цвета атрибутов, акцентный цвет вашего клуба, ещё три темы), сочетания клавиш, которые можно менять, больше фильтров игроков, а также командные действия и заморозки для сборной.",
+        },
+        {
+          title: "Исправления.",
+          text: "Игрок второй команды больше не принимается за арендованного: его трансфер можно устроить на следующий день.",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0.",
@@ -3702,6 +3875,154 @@ export const ru: Strings = withEnglish({
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  career: {
+    heldBack: "Приложение не может понять, какой это файл сохранения, поэтому пока ничего не заморожено и не ускорено.",
+    heldLast: (frozen, development) => {
+      const parts = [
+        frozen > 0 && counted(frozen, "заморозка", "заморозки", "заморозок"),
+        development > 0 && counted(development, "скорость развития", "скорости развития", "скоростей развития"),
+      ].filter(Boolean);
+      return parts.length === 0
+        ? "В прошлый раз что-то было отложено."
+        : `В прошлый раз было включено: ${parts.join(" и ")}.`;
+    },
+    turnOn: "Включить",
+    notNow: "Не сейчас",
+    unseen: "Приложение ещё не видело этот файл сохранения, поэтому в нём ничего не заморожено и не ускорено.",
+    continueHint: "Если это знакомая приложению карьера, продолжите её здесь.",
+    continueNamed: (name) => `Продолжить «${name}»`,
+    continueEarlier: "Продолжить прежние сохранения",
+    brings: (frozen, development, count) =>
+      [
+        frozen > 0 && counted(frozen, "заморозка", "заморозки", "заморозок"),
+        development > 0 && counted(development, "скорость развития", "скорости развития", "скоростей развития"),
+        count > 0 && changes(count),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    newSave: "Это новое сохранение",
+    test: "Тест",
+    menu: "Карьера…",
+    title: "Карьера",
+    name: "Название",
+    save: "Сохранить",
+    noFile: "Приложение не может определить файл этого сохранения, поэтому не может отличить карьеру от её копии.",
+    testSave: "Тестовое сохранение",
+    testNote: "Сохранение для проб. Отмечается в строке состояния.",
+    frozen: (count) => `Заморожено: ${format(count)}`,
+    development: (count) => `Скорости развития: ${format(count)}`,
+    unfreezeAll: "Разморозить всё",
+    allToNormal: "Все к обычной",
+    unfrozen: (count) => `Разморожено: ${format(count)}`,
+    normalAgain: (count) => `Обычная скорость: ${format(count)}`,
+    close: "Закрыть",
+    allSpeedsNormal: "Все скорости к обычной",
+  },
+
+  tableColumns: {
+    menu: "Столбцы",
+    general: "Общее",
+    reset: "Сбросить столбцы",
+    resize: (name: string) => `Изменить ширину: ${name}`,
+    sortKey: (place: number) => `Ключ сортировки ${place}`,
+    layout: "Вид",
+    layoutDefault: "По умолчанию",
+    layoutCustom: "Свой",
+    saveLayout: "Сохранить вид как…",
+    layoutName: "Название вида",
+    layoutPlaceholder: "Название вида",
+    deleteLayout: "Удалить вид",
+    replaceLayout: (name: string) => `Вид «${name}» уже существует. Заменить его?`,
+    layoutsFull: (max: number) =>
+      `Можно сохранить не более ${max} ${plural(max, "вида", "видов", "видов")}. Сначала удалите один или замените существующий по названию.`,
+    ready: {
+      wonderkids: "Поиск вундеркиндов",
+      contracts: "Контроль контрактов",
+      hidden: "Скрытые атрибуты",
+      transfers: "Трансферный лист",
+      goalkeepers: "Анализ вратарей",
+      physical: "Физическая форма",
+    },
+  },
+
+  listRows: {
+    picked: (count) => `Выбрано: ${format(count)}`,
+    cut: (max) => `Shift+щелчок выбирает не более ${format(max)} ${plural(max, "строки", "строк", "строк")}`,
+    clear: "Сбросить",
+    menu: "Действия со строкой",
+    open: "Открыть профиль",
+    favourite: "Добавить в избранное",
+    unfavourite: "Убрать из избранного",
+    copyUid: "Копировать UID",
+    copyName: "Копировать имя",
+    massEdit: "Массовое редактирование…",
+    cellChanges: "Изменения в списке",
+    cellProblem: (name, problem) => `${name}: ${problem}`,
+  },
+
+  appearance: {
+    menu: "Оформление…",
+    title: "Оформление",
+    scale: "Масштаб интерфейса",
+    density: "Плотность таблиц",
+    compact: "Компактная",
+    normal: "Обычная",
+    comfortable: "Свободная",
+    bands: "Цвета атрибутов",
+    bandColour: (from: number, to: number) => `Цвет ${from}–${to}`,
+    limit: (band: number) => `Наибольшее значение ступени ${band}`,
+    reset: "Сбросить",
+    clubAccent: "Акцентный цвет моего клуба",
+    clubAccentNote: "Берёт цвет из эмблемы вашего клуба.",
+    close: "Закрыть",
+  },
+
+  profileTabs: {
+    tabs: {
+      overview: "Обзор",
+      attributes: "Атрибуты",
+      tactics: "Тактика",
+      contract: "Контракт",
+      health: "Здоровье",
+      personal: "Личное",
+      progress: "Развитие",
+      history: "История",
+    },
+    staffTabsLabel: "Разделы профиля сотрудника",
+    hasChanges: "есть изменения",
+    fullWindow: "На всё окно",
+    besideList: "Рядом со списком",
+    none: "Нет",
+    frozen: "Заморожено",
+    frozenParts: { attributes: "Атрибуты", fitness: "Энергия и форма", positions: "Позиции" },
+    noHistory: "Здесь пока ничего не изменено редактором",
+    roleFit: {
+      title: "Соответствие ролям",
+      showAll: (n: number) => `Показать все (${format(n)})`,
+      showFewer: "Показать меньше",
+      lowestNote: "Сильнее всего соответствие растёт от самых низких ключевых атрибутов.",
+    },
+  },
+
+  openProfiles: {
+    label: "Открытые профили",
+    notApplied: "изменения не применены",
+    close: "Закрыть вкладку",
+    pin: "Закрепить вкладку",
+    unpin: "Открепить вкладку",
+    menu: "Действия с вкладкой",
+    closeOne: "Закрыть",
+    closeOthers: "Закрыть остальные",
+    back: "Назад",
+    forward: "Вперёд",
+    noBack: "Раньше профилей нет",
+    noForward: "Дальше профилей нет",
+    pair: "Два профиля рядом",
+    single: "Один профиль",
+    openInTab: "Открыть в новой вкладке",
+    reopen: "Снова открыть закрытый профиль",
   },
 
   errors,

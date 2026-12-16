@@ -20,10 +20,10 @@ use fmlibre_core::{
     GamePictures, GraphicsIndex, Kind, Loan, LoanDeal, MANAGER, Manager, MoveTerms, NameKind, PERSONALITY, POSITIONS,
     PersonNames, Picture, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage,
     ProfileNotes, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder,
-    ScoutRequest, Season, Session, SessionError, SponsorshipReadError, SquadRule, StaffIndex, Target, Tie, TieTarget,
-    TransferShares, date_line, diagnostics_report, finance_line, find_game, job_name, layout_line, manager_line,
-    nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays, secondary_nation_names,
-    sort_players,
+    ScoutRequest, Season, Session, SessionError, SponsorshipReadError, SquadRule, StaffIndex, StrongFoot, Target, Tie,
+    TieTarget, TransferShares, date_line, diagnostics_report, finance_line, find_game, job_name, layout_line,
+    manager_line, nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays,
+    secondary_nation_names, sort_players, trained_names,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -267,8 +267,9 @@ enum Command {
         /// How many players to print.
         #[arg(long, default_value_t = 25)]
         limit: usize,
+        // Boxed: the filters are many, and boxing keeps this variant near the size of the others.
         #[command(flatten)]
-        filter: PlayerFilterArgs,
+        filter: Box<PlayerFilterArgs>,
         /// Also write every matching player, not only the ones printed, to this file: what their profiles hold, as
         /// CSV, or as JSON for a name ending in .json.
         #[arg(long, value_name = "FILE")]
@@ -830,7 +831,8 @@ enum Command {
     },
     /// What a scout would tell the human manager's club: with --position, the players to sign there (for the roles
     /// given, or the best role of the position for each player); with --squad, the squad line by line and the players
-    /// to let go; with --tactics, the tactics the manager plays. Only reads memory.
+    /// to let go; with --tactics, the tactics the manager plays; with --eleven, the best eleven for the tactic the first
+    /// team plays, as read through the tactics manager. Only reads memory.
     Scout {
         /// The club (the human manager's when none).
         #[arg(long)]
@@ -862,12 +864,20 @@ enum Command {
         /// Show the tactics the manager plays (a pass over the game's memory).
         #[arg(long)]
         tactics: bool,
+        /// Show the best eleven for the tactic the first team plays, read through the game's tactics manager: its
+        /// places, the first and second choice of each, and who was left out as injured or banned. With --tactics,
+        /// say too whether its places equal those of the first tactic found the other way.
+        #[arg(long)]
+        eleven: bool,
     },
     /// Show a club's teams: their kind, captains and players with their live values.
     Teams {
         /// The club's UID.
         club: u32,
     },
+    /// Show the file the game has its save in, as the editor finds it among the game's strings: its path, the name
+    /// the user gave the save, and what tells it from another save's. Only reads memory.
+    SaveFile,
     /// List the matches the game has arranged, as the app reads them to tell a team's match day: those of the club
     /// with this UID, team by team, or without one those of the game's day. Only reads memory.
     Matches {
@@ -1638,14 +1648,11 @@ fn run(cli: Cli) -> Result<()> {
             let mut players = PlayerIndex::new(session.players()?);
             let clubs = ClubIndex::new(session.clubs()?);
             let mine = session.staff()?.iter().find(|s| s.is_human).and_then(|s| s.club_uid);
-            filter.player.standing_club = mine;
+            filter.prepare(&mine.into_iter().collect::<Vec<_>>());
             filter.player.standing_nation = mine.and_then(|uid| clubs.get(uid)).and_then(|club| club.nation_uid);
             let started = std::time::Instant::now();
             if filter.player.asks_release_clause() {
                 fmlibre_core::fill_release_clauses(&mut players, |player| session.release_clause(player));
-            }
-            if filter.player.asks_training() {
-                fmlibre_core::fill_trainings(&mut players, |player| session.trained(player));
             }
             let kept: Vec<_> = players.iter().filter(|player| filter.matches(player)).collect();
             println!(
@@ -1658,19 +1665,17 @@ fn run(cli: Cli) -> Result<()> {
             kept.sort_by_key(|player| std::cmp::Reverse(player.current_ability));
             for p in kept.into_iter().take(limit) {
                 println!(
-                    "{:>10} {:<26} {:?} {} cm {} clause {:?} {:?} {:?} CA {} PA {} trained {:?} {:?}",
+                    "{:>10} {:<26} {:?} {} cm {} clause {:?} {:?} {:?} CA {} PA {}",
                     p.uid,
                     p.name,
                     p.nation.as_deref().unwrap_or("-"),
-                    p.facts.height,
+                    p.height_cm,
                     p.personality_type().unwrap_or("?"),
                     p.facts.release_clause,
                     p.club.as_deref().unwrap_or("-"),
                     p.positions,
                     p.current_ability,
-                    p.potential_ability,
-                    p.facts.trained_nations,
-                    p.facts.trained_clubs
+                    p.potential_ability
                 );
             }
             Ok(())
@@ -1872,7 +1877,20 @@ fn run(cli: Cli) -> Result<()> {
         Command::Swap { uid, other, restore } => {
             swap_players(&connect(process, ArraySource::ProfileFirst)?, uid, other, restore)
         }
-        Command::Scout { club, position, ip, oop, purpose, max_age, min_probability, order, limit, squad, tactics } => {
+        Command::Scout {
+            club,
+            position,
+            ip,
+            oop,
+            purpose,
+            max_age,
+            min_probability,
+            order,
+            limit,
+            squad,
+            tactics,
+            eleven,
+        } => {
             let session = connect(process, ArraySource::ProfileFirst)?;
             let order = match order.as_str() {
                 "fit" => ScoutOrder::Fit,
@@ -1897,9 +1915,10 @@ fn run(cli: Cli) -> Result<()> {
                 limit: Some(limit),
                 ..ScoutRequest::default()
             });
-            scout(&session, club, request, squad, tactics)
+            scout(&session, club, request, squad, tactics, eleven)
         }
         Command::Teams { club } => teams(&connect(process, ArraySource::ProfileFirst)?, club),
+        Command::SaveFile => save_file(&connect(process, ArraySource::ProfileFirst)?),
         Command::Matches { club } => matches(&connect(process, ArraySource::ProfileFirst)?, club),
         Command::LinkedTeams { club, offset, show } => {
             let mut session = connect(process, ArraySource::ProfileFirst)?;
@@ -3695,7 +3714,7 @@ fn all_concerns(session: &Session, players: Vec<fmlibre_core::PlayerSummary>) ->
     println!("UID\tclub\tplayer\tfrom\tto\tmotive\tkind\tcategory\tabout");
     for player in players.iter() {
         let mut concerns = session.concerns(player);
-        session.name_concerns(&mut concerns, &people, &players);
+        session.name_concerns(player, &mut concerns, || &people, &players);
         for concern in &concerns {
             let category = concern.category.filter(|category| fmlibre_core::ABOUT_A_TEAMMATE.contains(category));
             entries += 1;
@@ -4257,12 +4276,24 @@ fn players(
     export: Option<(&Path, ExportFormat)>,
     stored_attributes: bool,
 ) -> Result<()> {
-    let (filter, order) = args.parse()?;
+    let (mut filter, order) = args.parse()?;
     let started = Instant::now();
+    let needs = filter.prepare(&[]);
     let mut everyone = session.players()?;
-    if filter.asks_secondary_nation() {
+    if needs.relations || needs.medical {
         for player in &mut everyone {
-            player.secondary_nations = secondary_nation_names(session.relations(player).unwrap_or_default());
+            if needs.relations {
+                let relations = session.relations(player).unwrap_or_default();
+                player.secondary_nations = secondary_nation_names(relations.iter().cloned());
+                let (nations, clubs) = trained_names(relations);
+                player.trained_nations = nations;
+                player.trained_clubs = clubs;
+            }
+            if needs.medical {
+                let (injured, banned) = session.medical_flags(player);
+                player.injured = injured;
+                player.banned = banned;
+            }
         }
     }
     let index = PlayerIndex::new(everyone);
@@ -4320,7 +4351,21 @@ struct PlayerFilterArgs {
     #[arg(long)]
     min_ca: Option<u16>,
     #[arg(long)]
+    max_ca: Option<u16>,
+    #[arg(long)]
     min_pa: Option<i16>,
+    #[arg(long)]
+    max_pa: Option<i16>,
+    /// Bounds on his height in centimetres.
+    #[arg(long)]
+    min_height: Option<u16>,
+    #[arg(long)]
+    max_height: Option<u16>,
+    /// Bounds on his wage in pounds a week.
+    #[arg(long)]
+    min_wage: Option<i32>,
+    #[arg(long)]
+    max_wage: Option<i32>,
     /// Part of the nation's name.
     #[arg(long)]
     nation: Option<String>,
@@ -4342,6 +4387,28 @@ struct PlayerFilterArgs {
     /// Only players on the loan list.
     #[arg(long)]
     loan_listed: bool,
+    /// Part of the name of a nation he was trained in (his homegrown status).
+    #[arg(long)]
+    homegrown_nation: Option<String>,
+    /// Part of the name of a club he was trained at (his homegrown status).
+    #[arg(long)]
+    homegrown_club: Option<String>,
+    /// His stronger foot: left or right.
+    #[arg(long)]
+    strong_foot: Option<String>,
+    /// Only players injured now; `--not-injured` keeps only those who are not.
+    #[arg(long, conflicts_with = "not_injured")]
+    injured: bool,
+    #[arg(long)]
+    not_injured: bool,
+    /// Only players banned now; `--not-banned` keeps only those who are not.
+    #[arg(long, conflicts_with = "not_banned")]
+    banned: bool,
+    #[arg(long)]
+    not_banned: bool,
+    /// Traits (preferred moves) he must have at least one of, by bit number. Repeat it for more.
+    #[arg(long = "trait", value_name = "BIT")]
+    traits: Vec<u8>,
     /// Only women.
     #[arg(long, conflicts_with = "men")]
     women: bool,
@@ -4395,23 +4462,44 @@ impl PlayerFilterArgs {
         }
         let contract_expires_by = self.expires_by.as_deref().map(parse_iso_date).transpose()?;
         let attributes = self.attributes.iter().map(|text| parse_attribute_bound(text)).collect::<Result<_>>()?;
+        let strong_foot = match self.strong_foot.as_deref() {
+            None => None,
+            Some("left") => Some(StrongFoot::Left),
+            Some("right") => Some(StrongFoot::Right),
+            Some(other) => bail!("unknown foot {other}; use left or right"),
+        };
         let filter = PlayerFilter {
             position: self.position.clone(),
             min_age: self.min_age,
             max_age: self.max_age,
             min_current_ability: self.min_ca,
+            max_current_ability: self.max_ca,
             min_potential_ability: self.min_pa,
+            max_potential_ability: self.max_pa,
+            min_height: self.min_height,
+            max_height: self.max_height,
             nation: self.nation.clone(),
             nation_secondary: self.nation_secondary,
             club: self.club.clone(),
             club_uid: None,
+            exclude_own_club: false,
+            exclude_clubs: Vec::new(),
             free_agents: self.free_agents,
             contract_expires_by,
             transfer_listed: self.transfer_listed,
             loan_listed: self.loan_listed,
+            min_wage: self.min_wage,
+            max_wage: self.max_wage,
+            homegrown_nation: self.homegrown_nation.clone(),
+            homegrown_club: self.homegrown_club.clone(),
+            strong_foot,
+            injured: (self.injured || self.not_injured).then_some(self.injured),
+            banned: (self.banned || self.not_banned).then_some(self.banned),
+            traits: self.traits.clone(),
             women: (self.women || self.men).then_some(self.women),
             made_by_game: (self.newgens || self.no_newgens).then_some(self.newgens),
             attributes,
+            uids: None,
             ..PlayerFilter::default()
         };
         let by = match self.sort.as_deref() {
@@ -7461,6 +7549,7 @@ fn scout(
     request: Option<ScoutRequest>,
     squad: bool,
     tactics: bool,
+    eleven: bool,
 ) -> Result<()> {
     let players = PlayerIndex::new(session.players()?);
     let clubs = ClubIndex::new(session.clubs()?);
@@ -7479,10 +7568,12 @@ fn scout(
         buyer.wage_room()
     );
 
+    let mut first_tactic = None;
     if tactics {
         let started = Instant::now();
         let tactics = session.club_tactics(club, &players)?;
         println!("\n{} tactic(s) in {:.1} s", tactics.len(), started.elapsed().as_secs_f64());
+        first_tactic = tactics.first().cloned();
         for (i, tactic) in tactics.iter().enumerate() {
             println!(
                 "tactic {i} (style {}, {} copies, block {:#x})",
@@ -7502,6 +7593,10 @@ fn scout(
                 );
             }
         }
+    }
+
+    if eleven {
+        best_eleven(session, club, &players, first_tactic.as_ref())?;
     }
 
     if squad {
@@ -7560,7 +7655,7 @@ fn scout(
         return Ok(());
     };
     let started = Instant::now();
-    let scouted = session.scout(&request, &buyer, &players, &clubs, &human)?;
+    let scouted = session.scout(&request, &buyer, &players, &clubs, &human, None)?;
     println!(
         "\n{} ({} / {}, {:?}): {} of {} players can play there, in {:.2} s",
         request.position,
@@ -7607,6 +7702,83 @@ fn scout(
     Ok(())
 }
 
+/// The best eleven of `club`'s first team for the tactic read through the game's tactics manager: the places (index,
+/// role keys or masks, positions), the first and second choice of each with their fits, the total and who was left
+/// out. With `tactic`, the first tactic `club_tactics` found, whether the two ways of reading the places agree.
+fn best_eleven(
+    session: &Session,
+    club: &fmlibre_core::ClubSummary,
+    players: &PlayerIndex,
+    tactic: Option<&fmlibre_core::ClubTactic>,
+) -> Result<()> {
+    let started = Instant::now();
+    let Some(slots) = session.team_slots(club, 0)? else {
+        println!("\nbest eleven: no tactic of the first team can be read through the tactics manager");
+        return Ok(());
+    };
+    let squad = session.eleven_squad(club, 0, players, false)?;
+    let eleven = fmlibre_core::best_eleven(&slots, &squad.squad);
+    println!(
+        "\nbest eleven (tactics manager): {} places, {} players, in {:.2} s",
+        slots.len(),
+        squad.squad.len(),
+        started.elapsed().as_secs_f64()
+    );
+    let pick = |pick: &Option<fmlibre_core::ElevenPick>| {
+        pick.as_ref().map_or_else(
+            || "nobody".to_owned(),
+            |p| {
+                let phase = |fit: Option<f32>| fit.map_or_else(|| "-".to_owned(), |fit| format!("{fit:.1}"));
+                format!("{} {:.1} ({} / {})", clip(&p.name, 22), p.fit, phase(p.fit_in), phase(p.fit_out))
+            },
+        )
+    };
+    for place in &eleven.places {
+        let s = &place.place;
+        println!(
+            "  place {:>2}  {:<5} {:<5} {:<4} {:<4}  1st {:<40}  2nd {}",
+            s.index,
+            s.in_possession.unwrap_or(&s.in_possession_mask),
+            s.out_of_possession.unwrap_or(&s.out_of_possession_mask),
+            s.position.unwrap_or("?"),
+            s.position_without.unwrap_or("-"),
+            pick(&place.first),
+            pick(&place.second)
+        );
+    }
+    println!("total fit {:.1}", eleven.total);
+    let left: Vec<String> = squad
+        .left_out
+        .iter()
+        .map(|p| {
+            let why = [p.injured.then_some("injured"), p.banned.then_some("banned")];
+            format!("{} ({})", p.name, why.into_iter().flatten().collect::<Vec<_>>().join(", "))
+        })
+        .collect();
+    println!("left out: {}", if left.is_empty() { "nobody".to_owned() } else { left.join(", ") });
+    if let Some(tactic) = tactic {
+        let differ: Vec<usize> = slots
+            .iter()
+            .zip(&tactic.slots)
+            .filter(|(a, b)| {
+                (&a.in_possession_mask, &a.out_of_possession_mask, a.position, a.position_without)
+                    != (&b.in_possession_mask, &b.out_of_possession_mask, b.position, b.position_without)
+            })
+            .map(|(a, _)| a.index)
+            .collect();
+        if differ.is_empty() && slots.len() == tactic.slots.len() {
+            println!("the places equal those of tactic 0: the two ways of reading agree");
+        } else {
+            println!(
+                "the places differ from those of tactic 0 at {differ:?} ({} / {} places)",
+                slots.len(),
+                tactic.slots.len()
+            );
+        }
+    }
+    Ok(())
+}
+
 fn teams(session: &Session, uid: u32) -> Result<()> {
     let players = PlayerIndex::new(session.players()?);
     let clubs = ClubIndex::new(session.clubs()?);
@@ -7647,6 +7819,18 @@ fn teams(session: &Session, uid: u32) -> Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+/// `save-file`: the file the game has its save in, found as the app finds it, and how long the pass over the game's
+/// memory took.
+fn save_file(session: &Session) -> Result<()> {
+    let started = std::time::Instant::now();
+    match session.save_file() {
+        Some(file) => println!("{}\n  name: {}\n  key:  {}", file.path, file.name, file.key()),
+        None => println!("The game holds no save file's path, or the paths of more than one save."),
+    }
+    println!("(read in {:.1} s)", started.elapsed().as_secs_f32());
     Ok(())
 }
 

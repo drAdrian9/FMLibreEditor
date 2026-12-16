@@ -113,6 +113,14 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "Aturan pergantian ini tidak dapat dipilih.",
   "subs.noSettings": () => "Belum ada fase yang dimulai dengan pengaturan pergantian untuk kompetisi ini.",
   "team.nobodyInjured": () => "Tidak ada yang cedera di tim ini.",
+  "development.targetDate": () => "Pilih tanggal setelah tanggal game.",
+  "development.targetLow": (p) =>
+    p.ability
+      ? `Ia sudah memiliki kemampuan saat ini ${p.ability}: pilih yang lebih tinggi.`
+      : "Ia sudah memiliki kemampuan saat ini setinggi itu.",
+  "development.targetHigh": (p) =>
+    p.potential ? `Itu melebihi potensinya, yaitu ${p.potential}.` : "Itu melebihi potensinya.",
+  "development.targetFast": () => "Itu butuh lebih dari +20 per bulan: pilih tanggal lebih lambat atau target lebih rendah.",
   "team.noCohesion": () =>
     "Editor tidak dapat membaca kekompakan tim ini: versi game ini belum diperiksa untuk itu, atau tidak ada " +
     "pemainnya yang memiliki kekompakan dengan klub.",
@@ -124,6 +132,10 @@ const errors: ErrorTexts = {
       : "Tim ini tidak bertanding hari ini: penguatan hanya untuk hari laga.",
   "boost.noFixtures": () =>
     "Editor tidak bisa membaca jadwal laga di versi game ini, jadi tidak tahu kapan hari laga.",
+  "template.name": () => "Beri templat sebuah nama.",
+  "template.empty": () => "Tidak ada perubahan yang dipilih berupa nilai yang bisa disimpan templat.",
+  "template.mixed": () => "Templat menyimpan nilai dari satu jenis saja. Pilih perubahan pemain saja, staf saja, atau klub saja.",
+  "template.full": () => "Tidak ada ruang untuk templat lagi. Hapus satu dulu.",
   "team.noTactics": () =>
     "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
     "atau tim tidak memainkan taktik yang Anda pilih.",
@@ -146,14 +158,14 @@ const errors: ErrorTexts = {
   "move.sameClub": () => "Pemain sudah berada di klub ini.",
   "move.onLoan": () =>
     "Pemain sedang dipinjamkan: tarik dulu dari pinjaman, atau permanenkan pinjamannya, lewat bagian Pinjaman di profilnya.",
+  "move.bTeam": () =>
+    "Ia bermain untuk tim B klubnya, yang dianggap game sebagai klub tersendiri. Atur transfer untuk hari berikutnya: game akan melakukannya sendiri.",
   "move.notOnLoan": () => "Pemain tidak sedang dipinjamkan.",
   "money.dealChanged": () => "Kontrak sponsor ini sudah berubah di game. Buka lagi klubnya.",
   "money.dealEnd": () => "Kontrak sponsor harus berakhir setelah tanggal mulainya.",
   "money.noFinances": () => "Game tidak menyimpan keuangan lengkap untuk klub ini.",
   "national.noCoach": () => "Timnas ini sedang tidak punya pelatih kepala, dan editor baru bisa mengganti yang sudah ada.",
   "national.coaches": () => "Staf ini sudah bekerja untuk tim nasional.",
-  "move.bTeam": () =>
-    "Pemain ini main di tim B klubnya (game menyimpannya sebagai klub tersendiri): pilih Transfer (atau Pinjaman), bukan Pindah sekarang: game yang menjalankannya besok harinya.",
   "move.playerCoach": () => "Pemain/pelatih belum bisa dipindahkan: mereka juga bekerja sebagai staf.",
   "move.unusualContract": () => "Kontrak pemain ini bukan kontrak pemain yang biasa.",
   "move.humanClub": () =>
@@ -275,6 +287,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "Kamu tidak mengelola klub di save ini, jadi tidak ada yang perlu dipantau.",
   "scout.noTactic": (p) => `Taktik ${p.club} tidak bisa dibaca dari game.`,
   "scout.notPlaced": () => "Pemain tidak ada di posisi mana pun dalam taktik.",
+  "scouting.noTactic": () => "Game tidak punya taktik untuk tim ini.",
   "scout.unknownRole": (p) => `Editor tidak mengenal peran ${p.role}.`,
   "setup.steamRunning": () =>
     "Steam sedang berjalan, jadi opsi peluncuran FM27 dibiarkan; jembatannya sendiri sudah terpasang. Tutup Steam " +
@@ -717,6 +730,8 @@ export const id: Strings = withEnglish({
 
   profile: {
     close: "Tutup profil",
+    addFavourite: "Tambahkan ke favorit",
+    removeFavourite: "Hapus dari favorit",
     loading: "Memuat profil…",
     resize: "Ubah ukuran panel profil",
     resizeHint: "Seret untuk melebarkan atau menyempitkan panel; klik dua kali untuk mengembalikannya",
@@ -950,14 +965,11 @@ export const id: Strings = withEnglish({
     nav: "Pemain",
     count: (total: number) => `${format(total)} pemain`,
     search: "Cari pemain berdasarkan nama atau UID",
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} pemain`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · ${shown} teratas menurut kemampuan saat ini`
-        : `${count} · ${shown} pertama menurut ${sorted.by}, ${sorted.ascending ? "naik" : "turun"}`;
+        ? `${count} · diurutkan menurut kemampuan saat ini`
+        : `${count} · diurutkan menurut ${sorted.by}, ${sorted.ascending ? "naik" : "turun"}`;
     },
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -997,9 +1009,19 @@ export const id: Strings = withEnglish({
       toggleActive: (count: number) => `Filter, ${count} aktif`,
       nationSecondary: "Cocokkan juga kewarganegaraan kedua",
       nationSecondaryActive: "Kewarganegaraan kedua disertakan",
+      more: "Filter lainnya",
+      fewer: "Lebih sedikit filter",
+      chips: "Filter aktif",
+      removeChip: (label) => `Hapus filter: ${label}`,
+      chipValue: (label, value) => `${label}: ${value}`,
+      noMatch: "Tidak ada yang cocok",
       clear: "Hapus",
       any: "Apa pun",
       position: "Posisi",
+      show: "Tampilkan",
+      everyone: "Semua",
+      favourites: "Favorit",
+      recent: "Baru dibuka",
       gender: "Jenis kelamin",
       men: "Pria",
       women: "Wanita",
@@ -1008,13 +1030,31 @@ export const id: Strings = withEnglish({
       maxAge: "Usia maksimum",
       minPlaceholder: "Min",
       maxPlaceholder: "Maks",
-      minCurrentAbility: "CA min",
-      minCurrentAbilityTitle: "Kemampuan saat ini minimum",
-      minPotentialAbility: "PA min",
-      minPotentialAbilityTitle: "Kemampuan potensial minimum",
-      minValue: "Nilai minimum",
-      maxValue: "Nilai maksimum",
-      abilityPlaceholder: "1–200",
+      currentAbility: "CA",
+      currentAbilityTitle: "Kemampuan saat ini",
+      potentialAbility: "PA",
+      potentialAbilityTitle: "Kemampuan potensial",
+      height: "Tinggi",
+      minHeight: "Tinggi minimum",
+      maxHeight: "Tinggi maksimum",
+      wage: "Gaji",
+      homegrownNation: "Binaan negara",
+      homegrownClub: "Binaan klub",
+      hideOwnClub: "Sembunyikan klubku",
+      strongFoot: "Kaki dominan",
+      footLeft: "Kiri",
+      footRight: "Kanan",
+      injured: "Cedera",
+      injuredOnly: "Hanya yang cedera",
+      notInjuredOnly: "Hanya yang tidak cedera",
+      banned: "Dilarang bermain",
+      bannedOnly: "Hanya yang dilarang bermain",
+      notBannedOnly: "Hanya yang tidak dilarang bermain",
+      traits: "Sifat",
+      traitsTitle: "Gerakan favorit: pemain dengan setidaknya satu yang dipilih",
+      traitsPick: "Sifat",
+      traitsAdd: "Tambah sifat",
+      traitsRemove: (name: string) => (name ? `Hapus ${name}` : "Hapus baris ini"),
       nation: "Negara",
       club: "Klub",
       freeAgentsOnly: "Hanya agen bebas",
@@ -1061,14 +1101,11 @@ export const id: Strings = withEnglish({
     nav: "Staf",
     count: (total: number) => `${format(total)} staf`,
     search: "Cari staf berdasarkan nama atau ID",
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} staf`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · ${shown} teratas menurut kemampuan saat ini`
-        : `${count} · ${shown} pertama menurut ${sorted.by}, ${sorted.ascending ? "naik" : "turun"}`;
+        ? `${count} · diurutkan menurut kemampuan saat ini`
+        : `${count} · diurutkan menurut ${sorted.by}, ${sorted.ascending ? "naik" : "turun"}`;
     },
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1303,10 +1340,7 @@ export const id: Strings = withEnglish({
     nav: "Klub",
     count: (total: number) => `${format(total)} klub`,
     search: "Cari klub berdasarkan nama atau UID",
-    summary: (total: number, shown: number) =>
-      total > shown
-        ? `${format(total)} klub · ${shown} teratas menurut reputasi`
-        : `${format(total)} klub`,
+    summary: (total: number) => `${format(total)} klub · diurutkan menurut reputasi`,
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
         return filtered ? "Tidak ada klub yang cocok dengan filter ini." : "Tidak ada klub.";
@@ -1345,8 +1379,7 @@ export const id: Strings = withEnglish({
     nav: "Tim nasional",
     switchLabel: "Klub atau tim nasional",
     search: "Cari tim nasional berdasarkan nama, kode, atau UID",
-    summary: (total: number, shown: number) =>
-      total > shown ? `Tim nasional: ${format(total)} · ${shown} teratas menurut reputasi` : `Tim nasional: ${format(total)}`,
+    summary: (total: number) => `Tim nasional: ${format(total)} · diurutkan menurut reputasi`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1412,7 +1445,8 @@ export const id: Strings = withEnglish({
       team: "Tim",
       staffNote: "Dibaca dari game; tidak diedit di sini. Jabatannya adalah jabatan di tim nasional, bukan di klub.",
     },
-    actionsHint: "Aksi berlaku untuk semua pemain yang dicantumkan tim utama. Urungkan juga ada di tampilan Perubahan.",
+    actionsHint: "Aksi berlaku untuk semua pemain yang dicantumkan tim ini. Urungkan juga ada di tampilan Perubahan.",
+    atItsBestTitle: "Sembuhkan semua, Inspirasi semua, dan Segarkan semua dalam satu klik; satu Urungkan membatalkannya",
     noTeams: "Game tidak menyimpan tim apa pun untuk tim nasional ini, jadi tidak ada skuad atau reputasi yang bisa ditampilkan.",
     reading: "Membaca skuad…",
     noPlayers: "Game tidak mencantumkan pemain untuk tim ini.",
@@ -1628,6 +1662,9 @@ export const id: Strings = withEnglish({
     themeSystem: "Sistem",
     themeLight: "Terang",
     themeDark: "Gelap",
+    themeNavy: "Biru tua",
+    themeBlack: "Hitam",
+    themeContrast: "Kontras tinggi",
     settingsBack: "Kembali",
 
     noteEditable: "Editan baru sampai ke game saat kamu menerapkannya. Cadangkan save-mu lebih dulu.",
@@ -1636,6 +1673,7 @@ export const id: Strings = withEnglish({
     noteNotConnected: "Tidak ada yang berubah di game sampai kamu mengedit dan menerapkannya.",
 
     notConnected: "Tidak terhubung",
+    connected: "Terhubung",
     previewTag: "pratinjau browser · data contoh",
     noDate: "Tanpa tanggal dalam game",
     noDateTitle:
@@ -1887,7 +1925,9 @@ export const id: Strings = withEnglish({
       time: "Waktu",
       name: "Nama",
       field: "Kolom",
-      change: "Perubahan",
+      before: "Sebelum",
+      after: "Sesudah",
+      lasts: "Berlaku",
       status: "Status",
     },
     kinds: { player: "Pemain", staff: "Staf", club: "Klub", nationalTeam: "Tim nasional", competition: "Kompetisi" },
@@ -1915,7 +1955,7 @@ export const id: Strings = withEnglish({
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "Cari perubahan berdasarkan nama, UID, kolom, atau klub",
+    searchPlaceholder: "Cari perubahan berdasarkan nama, UID, kolom, klub, atau catatan",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "Sesi",
     sessions: { all: "Semua", this: "Sesi ini", earlier: "Sesi sebelumnya" },
@@ -1934,6 +1974,36 @@ export const id: Strings = withEnglish({
     batchMatching: (matching: number, total: number) => `${format(matching)} dari ${format(total)} cocok`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "Tidak ada perubahan yang cocok dengan pencarian dan filter.",
+
+    lasting: { save: "Di save", season: "Musim ini", open: "Selama terbuka" },
+    lastingTitle: {
+      save: "Tetap ada setelah game menyimpan.",
+      season: "Sampai game menyiapkan musim berikutnya.",
+      open: "Game mengembalikan nilainya sendiri saat memuat save; aplikasi menulisnya lagi selama terhubung.",
+    },
+    addNote: "Tambah catatan",
+    editNote: "Ubah catatan",
+    pickAll: "Pilih semua perubahan yang tampil",
+    pickChange: "Pilih perubahan ini",
+    picked: (count: number) => `${format(count)} dipilih`,
+    undoPicked: "Urungkan yang dipilih",
+    clearPicked: "Kosongkan",
+    redo: "Ulangi",
+    redoTitle: "Menulis nilainya lagi, sebagai perubahan baru.",
+    mark: "Tanda",
+    markPlaceholder: "Nama tanda",
+    addMark: "Tambah",
+    saveTemplate: "Simpan sebagai templat",
+    saveTemplateTitle: (menu: string) => `Menyimpan nilai ini untuk ditulis ke yang lain, dari ${menu} di profil.`,
+    templatePlaceholder: "Nama templat",
+    saveTemplateButton: "Simpan",
+    templateSaved: (name: string) => `Disimpan sebagai "${name}"`,
+    markSince: (count: number) => `${changeCount(count)} sejak itu`,
+    undoSince: "Urungkan sejak tanda",
+    undoSinceTitle: "Mengurungkan yang ditulis editor sejak tanda ini. Yang dilakukan game sejak itu tetap.",
+    removeMark: "Hapus tanda",
+    undoUntilLoad: "Urungkan berlaku sampai game memuat save atau aplikasi ditutup.",
+    undoUntilMove: "Bisa diurungkan sampai game melakukan perpindahan itu, keesokan harinya.",
   },
 
   export: {
@@ -2031,6 +2101,12 @@ export const id: Strings = withEnglish({
       "Persempit dulu pencarian atau filternya.",
     loadingFields: "Membaca kolom…",
     fieldsFailed: (reason: string) => `Kolom tidak bisa dibaca: ${reason}`,
+    applyTo: "Terapkan ke",
+    targetPicked: (count) => `Baris yang dipilih (${format(count)})`,
+    targetView: (count) => `Baris yang terlihat (${format(count)})`,
+    targetAll: (count) => `Semua yang cocok (${format(count)})`,
+    scopePicked: (entity, total) => `${entityCount(entity, total)} yang dipilih di daftar`,
+    scopeView: (entity, total) => `${entityCount(entity, total)} yang terlihat di daftar`,
 
     groups: {
       ability: "Kemampuan",
@@ -2575,6 +2651,8 @@ export const id: Strings = withEnglish({
 
     players: (count: number) => `${format(count)} pemain`,
     averageAge: (age: string) => `rata-rata usia ${age}`,
+    averageEnergy: (value: string) => `rata-rata energi ${value}`,
+    averageMorale: (value: string) => `rata-rata moral ${value}`,
     captains: (captain: string, viceCaptain: string) => `Kapten: ${captain} · Wakil kapten: ${viceCaptain}`,
 
     actionsLabel: "Tindakan untuk seluruh tim",
@@ -2640,6 +2718,14 @@ export const id: Strings = withEnglish({
     },
     moreActions: "Tindakan lain",
     moreActionsTitle: "Tindakan untuk seluruh tim, satu per satu",
+    chooseButtons: "Pilih tombol…",
+    chooseButtonsTitle: "Pilih tindakan mana yang menjadi tombol di baris",
+    buttonsDialog: {
+      title: "Tombol di baris",
+      note: "Tindakan yang dicentang menjadi tombol; sisanya ada di Tindakan lain.",
+      reset: "Atur ulang",
+      close: "Tutup",
+    },
     destroyDialog: {
       title: "Buat tim dalam kondisi terburuk?",
       doesHeading: "Untuk setiap pemain di daftar, termasuk yang sedang dipinjamkan",
@@ -2898,6 +2984,7 @@ export const id: Strings = withEnglish({
       probability: "peluang",
       fee: "biaya",
       similarity: "kemiripan",
+      gain: "tambahan",
     },
     backToScoutOrder: "Kembali ke urutan pemandu bakat",
     showMore: (count: number) => `Tampilkan ${format(count)} lagi`,
@@ -2916,11 +3003,14 @@ export const id: Strings = withEnglish({
       wage: "Gaji",
       note: "Catatan pemandu",
       money: "Biaya",
+      gain: "Tambahan",
       value: "Nilai",
     },
     probabilityInfo:
       "Seberapa besar peluang pemain bergabung dengan klubmu — perkiraan dari nilai, kontrak, klub, dan reputasinya.",
     probabilityInfoLabel: "Apa itu peluang?",
+    /** The hover of the Gain column. */
+    gainTitle: "Berapa poin total kecocokan XI terbaik akan naik dengan adanya dia",
     fitTitle: (inPossession: string | null, outOfPossession: string | null, position: string) =>
       [
         inPossession !== null && `Saat menguasai bola: ${inPossession}`,
@@ -2959,7 +3049,14 @@ export const id: Strings = withEnglish({
       },
       attention: "Perlu dilihat:",
       allFine: "Setiap lini terlihat seimbang.",
-      views: { label: "Tampilkan skuad sebagai", pitch: "Lapangan", table: "Tabel" },
+      views: { label: "Tampilkan skuad sebagai", pitch: "Lapangan", table: "Tabel", eleven: "XI terbaik" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "tidak ada",
+        total: (n: string) => `Total kecocokan ${n}`,
+        leftOut: (names: string) => `Tidak dipilih: ${names}`,
+        withUnavailable: "Hitung juga yang cedera dan yang dilarang bermain",
+      },
       pitchLabel: "Skuad di lapangan, lini demi lini",
       coverCount: (count) => `${format(count)} bisa menggantikan`,
       adviceFor: (position) => `Saran transfer untuk ${position}`,
@@ -3366,13 +3463,21 @@ export const id: Strings = withEnglish({
     leftLabel: "Yang dibiarkan resep",
     undo: "Urungkan resep ini",
     undoTitle: "Tulis kembali ke game semua yang diubah resep ini",
+    templates: "Templat",
+    template: "Templat",
+    templateValues: (count: number) => `${format(count)} nilai`,
+    templateNow: "Sekarang",
+    templateAfter: "Sesudah",
+    templateTable: "Nilai yang akan ditulis templat",
+    templateNothing: "Tidak ada yang ditulis: nilainya sudah sama.",
+    deleteTemplate: "Hapus templat",
+    cancel: "Batal",
+    templateApplied: (written: number, refused: number) => `${format(written)} nilai ditulis, ${format(refused)} ditolak`,
   },
 
   /** A player's development: the Development tab of his profile, the note under his abilities, the squad's arrows (see en.ts). */
   progress: {
     tabsLabel: "Bagian profil pemain",
-    tabs: { overview: "Profil", progress: "Perkembangan" },
-    lockedWhileEdited: "Selesaikan pengeditan untuk membuka tab ini",
     openTab: "Buka tab Perkembangan",
     loading: "Membaca catatan…",
     failed: (reason: string) => `Catatan tidak dapat dibaca: ${reason}`,
@@ -3385,6 +3490,9 @@ export const id: Strings = withEnglish({
     valueTitle: "Nilai",
     attributesTitle: "Atribut yang berubah",
     noAttributeChanges: (date: string) => `Tidak ada atribut yang berubah sejak ${date}.`,
+    gameGave: "Game",
+    editorGave: "Editor",
+    shares: (game: string, editor: string) => `Game ${game} · editor ${editor}`,
     emptyTitle: "Belum ada yang bisa dibandingkan",
     emptyText:
       "Selama aplikasi terbuka, aplikasi mencatat kemampuan, nilai, dan atribut semua pemain sekali seminggu waktu permainan. Lanjutkan bermain dengan aplikasi tetap terbuka, dan perkembangan pemain ini akan tampil di sini.",
@@ -3397,21 +3505,25 @@ export const id: Strings = withEnglish({
   development: {
     label: "Kecepatan perkembangan",
     normal: "Normal",
-    times: (speed: number) => `×${speed}`,
+    perMonth: (amount: string) => `+${amount} per bulan`,
     mixed: "Campuran",
-    title: "Setiap kenaikan CA dari game dihitung sekian kali, hingga PA, selama aplikasi terbuka",
+    title: "CA minimal yang ia dapat tiap bulan, hingga PA, selama aplikasi terbuka",
     info: {
       label: "Bagaimana kecepatan perkembangan bekerja?",
-      note:
-        "Saat game menaikkan kemampuan saat ini seorang pemain, aplikasi mengalikan kenaikan itu dengan kecepatan, " +
-        "hingga potensinya. Game membaginya ke atribut pada langkah perkembangan berikutnya, sekitar sebulan sekali. " +
-        "Ini bekerja selama aplikasi terbuka dan terhubung, dan diingat untuk save ini.",
+      note: "Ia mendapat setidaknya sebanyak ini kemampuan saat ini per bulan; yang diberikan game ikut dihitung. Berhenti di potensinya.",
     },
-    set: (count: number, speed: number) => `Kecepatan perkembangan ×${speed} untuk ${playerCount(count)}`,
+    set: (count: number, amount: string) => `Perkembangan +${amount} per bulan untuk ${playerCount(count)}`,
     normalAgain: (count: number) => `Perkembangan normal untuk ${playerCount(count)}`,
-    tagTitle: (speed: number) => `Berkembang ${speed} kali lebih cepat selama aplikasi terbuka`,
+    tagTitle: (amount: string) => `Mendapat setidaknya ${amount} kemampuan saat ini per bulan selama aplikasi terbuka`,
     nationLabel: "Kecepatan perkembangan pemainnya",
     nationTitle: (count: number) => `Mencakup ${playerCount(count)} negara ini di game, di mana pun mereka bermain`,
+    target: {
+      label: "Target",
+      ability: "Kemampuan saat ini yang dituju",
+      date: "Batas tanggal",
+      set: "Atur",
+      title: "Atur laju yang membawanya ke kemampuan saat ini tersebut paling lambat pada tanggal ini",
+    },
   },
 
   /** The command palette and the names of the keys in the keyboard shortcuts (see en.ts). */
@@ -3421,6 +3533,8 @@ export const id: Strings = withEnglish({
     placeholder: "Cari pemain, staf, klub, dan perintah",
     placeholderCommands: "Cari perintah",
     commands: "Perintah",
+    recent: "Baru dibuka",
+    favourites: "Favorit",
     goTo: (list: string) => `Buka ${list}`,
     searchList: "Cari di daftar ini",
     editProfile: "Edit profil ini",
@@ -3434,7 +3548,20 @@ export const id: Strings = withEnglish({
     hintMove: "Pindah",
     hintOpen: "Buka",
     hintClose: "Tutup",
+    undoLast: "Urungkan perubahan terakhir",
+    redo: "Ulangi",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    shortcuts: {
+      menu: "Pintasan keyboard…",
+      title: "Pintasan keyboard",
+      action: "Tindakan",
+      keys: "Tombol",
+      press: "Tekan tombol baru",
+      reset: "Atur ulang",
+      resetAll: "Atur ulang semua",
+      taken: (keys, action) => `${keys} sudah dipakai untuk ${action}`,
+      reserved: (keys) => `${keys} adalah pintasan sistem`,
+    },
   },
 
   /** "My club", the page the app opens on (see en.ts). */
@@ -3444,6 +3571,12 @@ export const id: Strings = withEnglish({
     failed: (reason: string) => `Klubmu tidak bisa dicari: ${reason}`,
     manager: (name: string) => `Manajer: ${name}`,
     following: "Klub yang kamu ikuti",
+    nextMatch: (date: string) => `Laga berikutnya: ${date}`,
+    atHome: "K",
+    away: "T",
+    atHomeTitle: "Kandang",
+    awayTitle: "Tandang",
+    opponentTitle: "Buka profil klub ini",
     clubsLabel: "Klub-klubmu",
     openProfile: "Profil klub",
     openProfileTitle: "Buka klub ini di tab Klub: fasilitas, keuangan, stadion, dan lainnya",
@@ -3462,10 +3595,12 @@ export const id: Strings = withEnglish({
       bannedHint: "Pemain yang terkena larangan bermain",
       lowMoraleHint: (below: string) => `Pemain dengan moral di bawah ${below}`,
       tiredHint: (below: string) => `Pemain dengan energi di bawah ${below}`,
-      unrestHint: "Pemain yang membuat sebagian rekan setimnya tidak senang",
       contractsHint: (months: number) => `Pemain yang kontraknya habis dalam ${months} bulan`,
-      none: "Tidak ada",
+      development: "Perkembangan",
+      developmentHint: "Kemampuan saat ini dibandingkan sebulan lalu, dari catatan mingguan aplikasi",
       more: (count: number) => `dan ${format(count)} lainnya`,
+      listed: (title: string, count: number) => `${title}: ${format(count)} pemain`,
+      showAll: "Tampilkan semua",
     },
   },
 
@@ -3481,6 +3616,44 @@ export const id: Strings = withEnglish({
     link: "Yang baru",
     command: "Yang baru di versi ini",
     versions: {
+      "0.6.0": [
+        {
+          title: "Lebih cepat, dan tidak macet lagi.",
+          text: "Jendela tidak lagi berhenti saat editor membaca game: jeda terlamanya turun dari 3,5 detik menjadi seperlima puluh detik. Pencarian menjawab dalam sekitar 60 ms, sebelumnya 220; profil terbuka dalam 60, sebelumnya 170; dan saat dimulai, aplikasi memuat sekitar sepertujuh dari yang dulu.",
+        },
+        {
+          title: "Tabel.",
+          text: "Daftar menampilkan setiap baris, bukan hanya beberapa ratus yang pertama. Pindahkan, ubah lebar, sembunyikan, dan tambahkan kolom, urutkan berdasarkan beberapa kolom, dan simpan tata letak dengan sebuah nama. Pilih beberapa baris, klik kanan sebuah baris untuk membuka menunya, dan klik dua kali sebuah sel untuk mengedit nilainya langsung di situ.",
+        },
+        {
+          title: "Profil.",
+          text: "Profil tampil dalam tab di bawah bagian atas yang tetap di tempatnya, dan bisa memenuhi seluruh jendela. Biarkan beberapa terbuka sebagai tab, sematkan, kembali dan maju, atau tampilkan dua berdampingan. Diamkan penunjuk di atas sebuah nama untuk melihat profil kecil, dan beri bintang pada favoritmu.",
+        },
+        {
+          title: "Karier terpisah.",
+          text: "Yang kamu bekukan, kecepatan perkembangan, riwayat perubahan, dan catatan mingguan kini mengikuti file save, jadi salinan karier yang disimpan dengan nama lain dimulai dengan miliknya sendiri.",
+        },
+        {
+          title: "Kecepatan perkembangan.",
+          text: "+1, +2, +3 atau +5 kemampuan saat ini per bulan, atau kemampuan yang dituju paling lambat pada suatu tanggal, sebagai ganti ×2 hingga ×10: yang diberikan game ikut dihitung, jadi sebulan membawa sebanyak yang ditetapkan kecepatannya.",
+        },
+        {
+          title: "Perubahan.",
+          text: "Pemberitahuan menawarkan Urungkan tepat setelah penulisan. Di tab Perubahan, beri catatan pada perubahan, urungkan beberapa sekaligus, tulis lagi yang sudah diurungkan, pasang tanda di riwayat, dan simpan nilai sebagai templat untuk ditulis ke yang lain.",
+        },
+        {
+          title: "Klubku dan Pemanduan Bakat.",
+          text: "Klubku menampilkan laga berikutnya, rata-rata tim, dan siapa yang berkembang belakangan ini, dan kamu memilih tindakan tim mana yang menjadi tombol. Pemanduan Bakat punya XI terbaik untuk taktik yang kamu mainkan dan apa yang akan ditambahkan seorang rekrutan padanya; tab Taktik pemain mencantumkan kecocokannya untuk setiap peran.",
+        },
+        {
+          title: "Hal baru lainnya.",
+          text: "Pengaturan Tampilan (skala, tinggi baris, warna atribut, aksen dari klubmu, tiga tema tambahan), pintasan keyboard yang bisa kamu ubah, lebih banyak filter pemain, serta tindakan tim dan pembekuan untuk tim nasional.",
+        },
+        {
+          title: "Perbaikan.",
+          text: "Pemain tim B tidak lagi dianggap pemain pinjaman: transfernya bisa diatur untuk hari berikutnya.",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0.",
@@ -3662,6 +3835,154 @@ export const id: Strings = withEnglish({
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  career: {
+    heldBack: "Aplikasi tidak tahu file save mana ini, jadi belum ada yang dibekukan atau dipercepat.",
+    heldLast: (frozen, development) => {
+      const parts = [
+        frozen > 0 && `${format(frozen)} pembekuan`,
+        development > 0 && `${format(development)} kecepatan perkembangan`,
+      ].filter(Boolean);
+      return parts.length === 0
+        ? "Ada yang ditahan terakhir kali."
+        : `Terakhir kali ${parts.join(" dan ")} aktif.`;
+    },
+    turnOn: "Aktifkan",
+    notNow: "Nanti saja",
+    unseen: "Aplikasi belum pernah melihat file save ini, jadi tidak ada yang dibekukan atau dipercepat di dalamnya.",
+    continueHint: "Kalau ini karier yang dikenal aplikasi, lanjutkan di sini.",
+    continueNamed: (name) => `Lanjutkan “${name}”`,
+    continueEarlier: "Lanjutkan save sebelumnya",
+    brings: (frozen, development, count) =>
+      [
+        frozen > 0 && `${format(frozen)} pembekuan`,
+        development > 0 && `${format(development)} kecepatan perkembangan`,
+        count > 0 && changeCount(count),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    newSave: "Ini save baru",
+    test: "Uji",
+    menu: "Karier…",
+    title: "Karier",
+    name: "Nama",
+    save: "Simpan",
+    noFile: "Aplikasi tidak tahu file save ini, jadi tidak bisa membedakan karier dari salinannya.",
+    testSave: "Save uji coba",
+    testNote: "Save untuk mencoba-coba. Ditandai di baris status.",
+    frozen: (count) => `Dibekukan: ${format(count)}`,
+    development: (count) => `Kecepatan perkembangan: ${format(count)}`,
+    unfreezeAll: "Lepas semua pembekuan",
+    allToNormal: "Semua ke normal",
+    unfrozen: (count) => `${format(count)} pembekuan dilepas`,
+    normalAgain: (count) => `${format(count)} kembali ke laju game`,
+    close: "Tutup",
+    allSpeedsNormal: "Semua kecepatan ke normal",
+  },
+
+  tableColumns: {
+    menu: "Kolom",
+    general: "Umum",
+    reset: "Atur ulang kolom",
+    resize: (name: string) => `Ubah lebar ${name}`,
+    sortKey: (place: number) => `Kunci urutan ${place}`,
+    layout: "Tata letak",
+    layoutDefault: "Bawaan",
+    layoutCustom: "Kustom",
+    saveLayout: "Simpan tata letak sebagai…",
+    layoutName: "Nama tata letak",
+    layoutPlaceholder: "Nama tata letak",
+    deleteLayout: "Hapus tata letak",
+    replaceLayout: (name: string) => `Tata letak bernama “${name}” sudah ada. Ganti?`,
+    layoutsFull: (max: number) =>
+      `Paling banyak ${max} tata letak bisa disimpan. Hapus satu dulu, atau ganti satu lewat namanya.`,
+    ready: {
+      wonderkids: "Cari wonderkid",
+      contracts: "Pantau kontrak",
+      hidden: "Atribut tersembunyi",
+      transfers: "Daftar transfer",
+      goalkeepers: "Analisis kiper",
+      physical: "Performa fisik",
+    },
+  },
+
+  listRows: {
+    picked: (count) => `${format(count)} dipilih`,
+    cut: (max) => `Shift+klik memilih hingga ${format(max)} baris`,
+    clear: "Hapus pilihan",
+    menu: "Tindakan baris",
+    open: "Buka profil",
+    favourite: "Tambahkan ke favorit",
+    unfavourite: "Hapus dari favorit",
+    copyUid: "Salin UID",
+    copyName: "Salin nama",
+    massEdit: "Edit massal…",
+    cellChanges: "Perubahan di daftar",
+    cellProblem: (name: string, problem: string) => `${name}: ${problem}`,
+  },
+
+  appearance: {
+    menu: "Tampilan…",
+    title: "Tampilan",
+    scale: "Skala antarmuka",
+    density: "Kerapatan tabel",
+    compact: "Rapat",
+    normal: "Normal",
+    comfortable: "Longgar",
+    bands: "Warna atribut",
+    bandColour: (from: number, to: number) => `Warna ${from}–${to}`,
+    limit: (band: number) => `Nilai tertinggi rentang ${band}`,
+    reset: "Atur ulang",
+    clubAccent: "Aksen dari klubku",
+    clubAccentNote: "Mengambil warna dari logo klubmu.",
+    close: "Tutup",
+  },
+
+  profileTabs: {
+    tabs: {
+      overview: "Ringkasan",
+      attributes: "Atribut",
+      tactics: "Taktik",
+      contract: "Kontrak",
+      health: "Kesehatan",
+      personal: "Pribadi",
+      progress: "Perkembangan",
+      history: "Riwayat",
+    },
+    staffTabsLabel: "Bagian profil staf",
+    hasChanges: "ada perubahan",
+    fullWindow: "Jendela penuh",
+    besideList: "Di samping daftar",
+    none: "Tidak ada",
+    frozen: "Dibekukan",
+    frozenParts: { attributes: "Atribut", fitness: "Energi dan ketajaman", positions: "Posisi" },
+    noHistory: "Belum ada yang diubah di sini dengan editor",
+    roleFit: {
+      title: "Kecocokan peran",
+      showAll: (n: number) => `Tampilkan semua (${format(n)})`,
+      showFewer: "Tampilkan lebih sedikit",
+      lowestNote: "Menaikkan atribut kunci terendah paling menaikkan kecocokan.",
+    },
+  },
+
+  openProfiles: {
+    label: "Profil terbuka",
+    notApplied: "perubahan belum diterapkan",
+    close: "Tutup tab",
+    pin: "Sematkan tab",
+    unpin: "Lepas sematan tab",
+    menu: "Tindakan tab",
+    closeOne: "Tutup",
+    closeOthers: "Tutup yang lain",
+    back: "Kembali",
+    forward: "Maju",
+    noBack: "Tidak ada profil sebelumnya",
+    noForward: "Tidak ada profil berikutnya",
+    pair: "Dua profil berdampingan",
+    single: "Satu profil",
+    openInTab: "Buka di tab baru",
+    reopen: "Buka lagi profil yang ditutup",
   },
 
   errors,

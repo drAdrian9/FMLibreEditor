@@ -127,6 +127,12 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "This substitution rule cannot be selected.",
   "subs.noSettings": () => "This competition has no started stage with substitution settings.",
   "team.nobodyInjured": () => "Nobody in this team is injured.",
+  "development.targetDate": () => "Pick a date after the game's date.",
+  "development.targetLow": (p) =>
+    p.ability ? `He has ${p.ability} current ability already: pick more.` : "He has that much current ability already.",
+  "development.targetHigh": (p) =>
+    p.potential ? `That is above his potential of ${p.potential}.` : "That is above his potential.",
+  "development.targetFast": () => "That needs more than +20 a month: pick a later date or a lower target.",
   "team.noCohesion": () =>
     "The editor cannot read this team's cohesion: this version of the game has not been checked for it, or none of its players has an entry for the club.",
   "boost.noDate": () =>
@@ -137,6 +143,10 @@ const errors: ErrorTexts = {
       : "This team plays no match today: the boost is for a match day only.",
   "boost.noFixtures": () =>
     "The editor cannot read the game's matches in this version of the game, so it cannot tell a match day.",
+  "template.name": () => "Give the template a name.",
+  "template.empty": () => "None of the picked changes is a value a template can hold.",
+  "template.mixed": () => "A template holds values of one kind of thing. Pick changes of players, of staff or of clubs only.",
+  "template.full": () => "There is no room for another template. Delete one first.",
   "team.noTactics": () =>
     "The editor cannot read how well this team knows its tactic: this version of the game has not been checked for it, or the team does not play a tactic you pick.",
   "edit.unknownField": (p) => `There is no editable field “${p.field}” here.`,
@@ -202,6 +212,7 @@ const errors: ErrorTexts = {
   "scout.noClub": () => "You do not manage a club in this save, so there is nobody to scout for.",
   "scout.noTactic": (p) => `Could not read the tactic of ${p.club} from the game.`,
   "scout.notPlaced": () => "The player is not in a slot of the tactic.",
+  "scouting.noTactic": () => "The game has no tactic for this team.",
   "scout.unknownRole": (p) => `The editor does not know the role ${p.role}.`,
   "setup.steamRunning": () =>
     "Steam is running, so FM27's launch options were left alone; the bridge itself is installed. Quit Steam and " +
@@ -657,6 +668,9 @@ export const en = {
 
   profile: {
     close: "Close profile",
+    /** The star in the header of a player's, a member of staff's or a club's profile: its note, off and on. */
+    addFavourite: "Add to favourites",
+    removeFavourite: "Remove from favourites",
     loading: "Loading profile…",
     /** The handle on the left edge of the panel. */
     resize: "Resize the profile panel",
@@ -956,14 +970,11 @@ export const en = {
      * The line beside the search box. `sorted` is the order a column header was clicked for, or null while the
      * list is in its default order (best current ability first); its `by` is a name from `sortNames`.
      */
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} players`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · showing the top ${shown} by current ability`
-        : `${count} · showing the first ${shown} by ${sorted.by}, ${sorted.ascending ? "ascending" : "descending"}`;
+        ? `${count} · sorted by current ability`
+        : `${count} · sorted by ${sorted.by}, ${sorted.ascending ? "ascending" : "descending"}`;
     },
     /** The message under an empty table; `filtered` is whether any filter is in effect. */
     empty: (query: string, filtered: boolean) => {
@@ -1052,11 +1063,9 @@ export const en = {
         hasReleaseClause: "Has a release clause",
         nationPlaceholder: "e.g. Indonesia, Brazil",
         excludePlaceholder: "Nations to leave out",
-        standing: "Homegrown / quota",
-        standingTitle: "With the club you manage; the first use of the homegrown ones takes a moment",
+        standing: "Local / foreign",
+        standingTitle: "Against the nation of the club you manage, as its foreign-player quota counts them",
         standings: {
-          trainedAtClub: "Homegrown at my club",
-          trainedInNation: "Homegrown in my club's nation",
           domestic: "Local to my club's nation",
           foreign: "Foreign to my club's nation",
         },
@@ -1074,10 +1083,28 @@ export const en = {
       /** The nation filter's small "2" button: its name, and its hover text while it is pressed. */
       nationSecondary: "Also match secondary nationality",
       nationSecondaryActive: "Secondary nationality included",
+      /** The button that shows the rest of the fields, and the one that hides them again. */
+      more: "More filters",
+      fewer: "Fewer filters",
+      /** The chips of the filters in effect, in the head of the bar: their name for assistive technology, the hover
+          text that takes one away, and how a chip names its value. */
+      chips: "Filters in effect",
+      removeChip: (label: string) => `Remove the filter: ${label}`,
+      chipValue: (label: string, value: string) => `${label}: ${value}`,
+      /** The row under a picker's box when nothing matches what was typed. */
+      noMatch: "No matches",
       clear: "Clear",
       /** The entry of the position select that is no filter. */
       any: "Any",
       position: "Position",
+      /**
+       * The select that keeps the list to the career's favourites or to the profiles opened last: its name, and its
+       * choices. The last two also name the ready-made filters that do the same, and the chip.
+       */
+      show: "Show",
+      everyone: "Everyone",
+      favourites: "Favourites",
+      recent: "Recently opened",
       /** Whom the list shows: the select's name, and its choices after `any`. */
       gender: "Gender",
       men: "Men",
@@ -1089,10 +1116,36 @@ export const en = {
       minPlaceholder: "Min",
       maxPlaceholder: "Max",
       currentAbility: "CA",
-      currentAbilityTitle: "Current ability, 1–200: the least and the most",
+      currentAbilityTitle: "Current ability",
       potentialAbility: "PA",
-      potentialAbilityTitle: "Potential ability, 1–200: the least and the most",
-      wage: (symbol: string) => `Wage (${symbol}/week)`,
+      potentialAbilityTitle: "Potential ability",
+      /** Bounds on his height in centimetres, and on his wage in pounds a week. */
+      height: "Height",
+      minHeight: "Minimum height",
+      maxHeight: "Maximum height",
+      wage: "Wage",
+      /** Part of the name of a nation he was trained in, and of a club he was trained at. */
+      homegrownNation: "Homegrown nation",
+      homegrownClub: "Homegrown club",
+      /** Leaves out the players of the clubs the user's human managers run. */
+      hideOwnClub: "Hide my club",
+      /** His stronger foot: the select's name, and its choices after `any`. */
+      strongFoot: "Strong foot",
+      footLeft: "Left",
+      footRight: "Right",
+      injured: "Injured",
+      injuredOnly: "Injured only",
+      notInjuredOnly: "Not injured only",
+      banned: "Banned",
+      bannedOnly: "Banned only",
+      notBannedOnly: "Not banned only",
+      /** Traits (preferred moves) to keep: at least one of the ones picked. */
+      traits: "Traits",
+      traitsTitle: "Preferred moves: match players with at least one of the ones chosen",
+      traitsPick: "Trait",
+      traitsAdd: "Add trait",
+      traitsRemove: (name: string) => (name ? `Remove ${name}` : "Remove this row"),
+      wageIn: (symbol: string) => `Wage (${symbol}/week)`,
       wageTitle: "The wage of his contract, a week; players without a contract are left out by this filter",
       transferValue: (symbol: string) => `Transfer value (${symbol})`,
       transferValueTitle: "What the game works out a player is worth, as it keeps it: one figure, where it shows a range for players it knows less",
@@ -1107,7 +1160,6 @@ export const en = {
       minValue: "Min value",
       maxValue: "Max value",
       /** The hint in an empty ability input: what it accepts. */
-      abilityPlaceholder: "1–200",
       nation: "Nation",
       club: "Club",
       freeAgentsOnly: "Free agents only",
@@ -1177,14 +1229,11 @@ export const en = {
      * list is in its default order (the human manager first, then the best current ability); its `by` is a name from
      * `sortNames`.
      */
-    summary: (total: number, shown: number, sorted: { by: string; ascending: boolean } | null) => {
+    summary: (total: number, sorted: { by: string; ascending: boolean } | null) => {
       const count = `${format(total)} staff`;
-      if (total <= shown) {
-        return count;
-      }
       return sorted === null
-        ? `${count} · showing the top ${shown} by current ability`
-        : `${count} · showing the first ${shown} by ${sorted.by}, ${sorted.ascending ? "ascending" : "descending"}`;
+        ? `${count} · sorted by current ability`
+        : `${count} · sorted by ${sorted.by}, ${sorted.ascending ? "ascending" : "descending"}`;
     },
     /** The message under an empty table; `filtered` is whether any filter is in effect. */
     empty: (query: string, filtered: boolean) => {
@@ -1495,10 +1544,7 @@ export const en = {
     /** In the status line, once connected. */
     count: (total: number) => `${format(total)} clubs`,
     search: "Search clubs by name or UID",
-    summary: (total: number, shown: number) =>
-      total > shown
-        ? `${format(total)} clubs · showing the top ${shown} by reputation`
-        : `${format(total)} clubs`,
+    summary: (total: number) => `${format(total)} clubs · sorted by reputation`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1543,8 +1589,7 @@ export const en = {
     /** The name of the Clubs tab's switch between the clubs and the national teams, for assistive technology. */
     switchLabel: "Clubs or national teams",
     search: "Search nations by name, code or UID",
-    summary: (total: number, shown: number) =>
-      total > shown ? `${format(total)} national teams · showing the top ${shown} by reputation` : `${format(total)} national teams`,
+    summary: (total: number) => `${format(total)} national teams · sorted by reputation`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
@@ -1647,8 +1692,10 @@ export const en = {
       team: "Team",
       staffNote: "Read from the game; not edited here. The job is the one each has with the federation, not the one at a club.",
     },
-    /** Beside Heal all, Inspire all and Refresh all, which the senior team has: whom they cover, and where undoing is. */
-    actionsHint: "The actions cover every player the senior team lists. Undo is in the Changes view as well.",
+    /** Beside the actions on a national team's squad: whom they cover, and where undoing is. */
+    actionsHint: "The actions cover every player this team lists. Undo is in the Changes view as well.",
+    /** Hover text of Team at its best in a national team's squad, whose cohesion and tactics are not steps. */
+    atItsBestTitle: "Heal all, Inspire all and Refresh all in one press; one Undo takes it back",
     /** For a nation the game keeps no team for. */
     noTeams: "The game keeps no teams for this one, so there is no squad or reputation to show.",
     reading: "Reading the squad…",
@@ -1956,11 +2003,15 @@ export const en = {
     settingsLabel: "Settings",
     languageLabel: "Language",
     currencyLabel: "Currency",
-    /** The theme's heading, and its three choices: as the system is, always light, always dark. */
+    /** The theme's row and page, and its first three choices: as the system is, always light, always dark. */
     themeLabel: "Theme",
     themeSystem: "System",
     themeLight: "Light",
     themeDark: "Dark",
+    /** The three night editions after Dark: dark blue, near black for OLED screens, and high contrast. */
+    themeNavy: "Navy",
+    themeBlack: "Black",
+    themeContrast: "High contrast",
     /** The button at the top of the language or currency list that goes back to the settings. */
     settingsBack: "Back",
 
@@ -1975,6 +2026,8 @@ export const en = {
 
     // The status line and the busy texts beside it
     notConnected: "Not connected",
+    /** The status bar's word while the app is connected to the game. */
+    connected: "Connected",
     /** Beside the status line in a plain browser, where fixtures stand in for the game. */
     previewTag: "browser preview · sample data",
     /** In place of the game's date when it could not be read, and the note it shows on hover. */
@@ -2508,7 +2561,11 @@ export const en = {
       /** The player, member of staff or club the change was made to. */
       name: "Name",
       field: "Field",
-      change: "Change",
+      before: "Before",
+      /** The value written; under it, what the change says more (a fee, the league of a prize). */
+      after: "After",
+      /** How long the change stays (see `lasting`). */
+      lasts: "Lasts",
       status: "Status",
     },
     /** The small tag after a name. */
@@ -2552,7 +2609,7 @@ export const en = {
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "Search changes by name, UID, field or club",
+    searchPlaceholder: "Search changes by name, UID, field, club or note",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "Session",
     sessions: { all: "All", this: "This session", earlier: "Earlier sessions" } satisfies Record<SessionChoice, string>,
@@ -2571,6 +2628,47 @@ export const en = {
     batchMatching: (matching: number, total: number) => `${format(matching)} of ${format(total)} match`,
     /** In the place of the list when the search and the filters leave no change. */
     noMatches: "No change matches the search and the filters.",
+
+    // How long a change stays, notes, picking several, redo and marks
+    /** The Lasts column: in the save, until the next season, or while the app is connected; and their hover texts. */
+    lasting: { save: "In the save", season: "This season", open: "While open" },
+    lastingTitle: {
+      save: "Kept once the game saves.",
+      season: "Until the game sets the next season up.",
+      open: "The game puts its own back when it loads the save; the app writes this again while it is connected.",
+    },
+    /** The pencil under a change's name that opens the box for the user's note about it, and the box's name. */
+    addNote: "Add a note",
+    editNote: "Edit the note",
+    /** The names of the check boxes that pick changes to undo together: the one in the head, and a row's. */
+    pickAll: "Pick every change on show",
+    pickChange: "Pick this change",
+    /** In the toolbar while changes are picked: how many, the button that undoes them, and the one that unpicks them. */
+    picked: (count: number) => `${format(count)} picked`,
+    undoPicked: "Undo picked",
+    clearPicked: "Clear",
+    /** Beside the time an undone change was undone at: writes its value again; and its hover text. */
+    redo: "Redo",
+    redoTitle: "Writes the value again, as a new change.",
+    /** The button that opens the form for a mark in the history, the form's box and its button. */
+    mark: "Mark",
+    markPlaceholder: "Name of the mark",
+    addMark: "Add",
+    /** While changes are picked: the button that saves them as a template, its form's box and button, and the outcome. */
+    saveTemplate: "Save as template",
+    saveTemplateTitle: (menu: string) => `Keeps these values to write to others, from ${menu} in a profile.`,
+    templatePlaceholder: "Name of the template",
+    saveTemplateButton: "Save",
+    templateSaved: (name: string) => `Saved as "${name}"`,
+    /** On a mark's row: how many changes since it can still be undone, the button that undoes them and its hover text. */
+    markSince: (count: number) => `${changeCount(count)} since`,
+    undoSince: "Undo since",
+    undoSinceTitle: "Undoes what the editor wrote since this mark. What the game did since stays.",
+    /** The name of the small button that takes a mark away. */
+    removeMark: "Remove the mark",
+    /** In the foot of the dialogs that move, release or rename: how long their undo lasts; for an arranged one, until the game makes it. */
+    undoUntilLoad: "Undo works until the game loads a save or the app closes.",
+    undoUntilMove: "Can be undone until the game makes the move, the next day.",
   },
 
   /** Exporting players or clubs to a file: the button in the toolbar of the player and club lists and its dialog. */
@@ -2701,6 +2799,14 @@ export const en = {
       "Narrow the search or the filters first.",
     loadingFields: "Reading the fields…",
     fieldsFailed: (reason: string) => `Could not read the fields: ${reason}`,
+    /** At the top of the dialog of a list: whom it is for, and its choices; `count` is how many each has. */
+    applyTo: "Apply to",
+    targetPicked: (count: number) => `The picked rows (${format(count)})`,
+    targetView: (count: number) => `The rows in view (${format(count)})`,
+    targetAll: (count: number) => `All that match (${format(count)})`,
+    /** The scope when the dialog is for the rows picked, or for those in view. */
+    scopePicked: (entity: Entity, total: number) => `The ${entityCount[entity](total)} picked in the list`,
+    scopeView: (entity: Entity, total: number) => `The ${entityCount[entity](total)} in view in the list`,
 
     // The fields to change
     /** The groups of the field select, in the order the dialog lists them. */
@@ -3631,6 +3737,9 @@ export const en = {
     players: (count: number) => (count === 1 ? "1 player" : `${format(count)} players`),
     /** `age` is written out already, with one decimal. */
     averageAge: (age: string) => `average age ${age}`,
+    /** For the players who play for the team. `value` is written out already: a percentage, a morale. */
+    averageEnergy: (value: string) => `average energy ${value}`,
+    averageMorale: (value: string) => `average morale ${value}`,
     /** `captain` and `viceCaptain` are names, or `profile.none` for nobody. */
     captains: (captain: string, viceCaptain: string) => `Captain: ${captain} · Vice-captain: ${viceCaptain}`,
 
@@ -3712,6 +3821,15 @@ export const en = {
     /** The menu with the actions on the whole team one at a time: Heal all to Max tactics. */
     moreActions: "More actions",
     moreActionsTitle: "The actions on the whole team, one at a time",
+    /** The last item of More actions, and its dialog: which of the team's actions are buttons in the row. */
+    chooseButtons: "Choose buttons…",
+    chooseButtonsTitle: "Pick which actions are buttons in the row",
+    buttonsDialog: {
+      title: "Buttons in the row",
+      note: "A checked action is a button; the others are in More actions.",
+      reset: "Reset",
+      close: "Close",
+    },
     /** Destroy's question, asked before anything is written. */
     destroyDialog: {
       title: "Destroy this team?",
@@ -4013,6 +4131,7 @@ export const en = {
       probability: "probability",
       fee: "fee",
       similarity: "similarity",
+      gain: "gain",
     },
     backToScoutOrder: "Back to the scout's order",
     showMore: (count: number) => `Show ${format(count)} more`,
@@ -4032,11 +4151,14 @@ export const en = {
       wage: "Wage",
       note: "Scout's note",
       money: "Fee",
+      gain: "Gain",
       value: "Value",
     },
     probabilityInfo:
       "How likely the player is to join your club — an estimate from his value, contract, club and reputation.",
     probabilityInfoLabel: "What is probability?",
+    /** The hover of the Gain column. */
+    gainTitle: "How many points the best XI's total fit would rise with him",
     /** The hover of a fit: his attributes for each role (1–20) and how well he plays the position. */
     fitTitle: (inPossession: string | null, outOfPossession: string | null, position: string) =>
       [
@@ -4077,7 +4199,14 @@ export const en = {
       attention: "Needs a look:",
       allFine: "Every line looks balanced.",
       /** The switch between the pitch and the table. */
-      views: { label: "Show the squad as", pitch: "Pitch", table: "Table" },
+      views: { label: "Show the squad as", pitch: "Pitch", table: "Table", eleven: "Best XI" },
+      /** The Best XI view: the best eleven for the first team's tactic, with the second choices. */
+      eleven: {
+        nobody: "nobody",
+        total: (n: string) => `Total fit ${n}`,
+        leftOut: (names: string) => `Left out: ${names}`,
+        withUnavailable: "Count the injured and the banned too",
+      },
       pitchLabel: "The squad on the pitch, line by line",
       /** Under a line on the pitch: how many players of other lines can play there. */
       coverCount: (count: number) => `${format(count)} can cover`,
@@ -4474,6 +4603,15 @@ export const en = {
     /** Under the club's name: who manages it, or that it is a club picked to follow. */
     manager: (name: string) => `Manager: ${name}`,
     following: "A club you follow",
+    /** Under the manager's line: the senior team's next match. `date` is written out already. */
+    nextMatch: (date: string) => `Next match: ${date}`,
+    /** After the opponent's name: at home or away, and their hover texts. */
+    atHome: "H",
+    away: "A",
+    atHomeTitle: "Home",
+    awayTitle: "Away",
+    /** The hover text of the opponent's name, which opens its club's profile. */
+    opponentTitle: "Open this club's profile",
     /** The name of the switch between the clubs, in a save with several managers of the user's. */
     clubsLabel: "Your clubs",
     /** The button that opens the club in the Clubs tab, and its hover text. */
@@ -4487,7 +4625,7 @@ export const en = {
     searchLabel: "Club to follow",
     /** The name of the page's squad part. */
     squad: "Squad",
-    /** The cards over the squad: who in the shown team needs a look. Injured, Banned and Unrest take the squad's tags. */
+    /** The cards over the squad: who in the shown team needs a look. Injured and Banned take the squad's tags. */
     cards: {
       label: "Who needs a look",
       lowMorale: "Low morale",
@@ -4498,12 +4636,15 @@ export const en = {
       bannedHint: "Players with a ban",
       lowMoraleHint: (below: string) => `Players whose morale is below ${below}`,
       tiredHint: (below: string) => `Players whose energy is below ${below}`,
-      unrestHint: "Players some of their teammates are unhappy about",
       contractsHint: (months: number) => `Players whose contracts end within ${months} months`,
-      /** In a card that counts nobody. */
-      none: "None",
+      /** The card after those about who needs a look: who developed. */
+      development: "Development",
+      developmentHint: "Current ability against a month ago, from the app's weekly records",
       /** After the first few names. */
       more: (count: number) => `and ${format(count)} more`,
+      /** Over the table while it lists only a card's players: the card's title, how many, and the button. */
+      listed: (title: string, count: number) => `${title}: ${count === 1 ? "1 player" : `${format(count)} players`}`,
+      showAll: "Show all",
     },
   },
 
@@ -4560,6 +4701,19 @@ export const en = {
     leftLabel: "What the recipe leaves alone",
     undo: "Undo this recipe",
     undoTitle: "Write everything this recipe changed back to the game",
+    /** The last section of the menu: the user's templates for this kind of thing, and an item's note. */
+    templates: "Templates",
+    template: "Template",
+    templateValues: (count: number) => (count === 1 ? "1 value" : `${format(count)} values`),
+    /** The dialog of a template: its table's columns and name, its buttons, and what Apply did. */
+    templateNow: "Now",
+    templateAfter: "After",
+    templateTable: "Values the template would write",
+    templateNothing: "Nothing to write: the values are the same already.",
+    deleteTemplate: "Delete template",
+    cancel: "Cancel",
+    templateApplied: (written: number, refused: number) =>
+      `${written === 1 ? "1 value" : `${format(written)} values`} written, ${format(refused)} refused`,
   },
 
   /**
@@ -4567,11 +4721,8 @@ export const en = {
    * profile, the note under his abilities in its header, and the change beside an ability in a squad's table.
    */
   progress: {
-    /** The name of the profile's tabs, and the two tabs. */
+    /** The name of the profile's tabs for assistive technology; the tabs themselves are in `profileTabs`. */
     tabsLabel: "Sections of the player's profile",
-    tabs: { overview: "Profile", progress: "Development" },
-    /** Hover text of the Development tab while the player is edited. */
-    lockedWhileEdited: "Finish editing to open this tab",
     /** Hover text of the note under the abilities, under what changed. */
     openTab: "Open the Development tab",
     loading: "Reading the records…",
@@ -4590,6 +4741,11 @@ export const en = {
     valueTitle: "Value",
     attributesTitle: "Attributes that changed",
     noAttributeChanges: (date: string) => `No attribute has changed since ${date}.`,
+    /** A paced player's chart: the quiet line of what the game gave, the band of what the app added, and how much of
+     * the period's rise each gave ("+3", "+22"). */
+    gameGave: "Game",
+    editorGave: "Editor",
+    shares: (game: string, editor: string) => `Game ${game} · editor ${editor}`,
     /** With no record before today's: how the records come about. */
     emptyTitle: "Nothing to compare with yet",
     emptyText:
@@ -4601,35 +4757,41 @@ export const en = {
   },
 
   /**
-   * Development speed (`DevelopmentSpeed`): while the app is connected, each rise of current ability the game gives a
-   * player counts that many times, up to his potential. Set in the Development tab, a squad and a national team.
+   * Development speed (`DevelopmentSpeed`): while the app is connected, a player gains at least a pace of current
+   * ability a month, up to his potential; what the game gives counts towards it. Set in the Development tab, a squad
+   * and a national team.
    */
   development: {
     /** The label of the select. */
     label: "Development speed",
-    /** The game's own pace, and a speed. */
+    /** The game's own pace, and a pace: `amount` is points a month, written out ("2", "1.5"). */
     normal: "Normal",
-    times: (speed: number) => `×${speed}`,
-    /** The select over a team whose players have different speeds. */
+    perMonth: (amount: string) => `+${amount} a month`,
+    /** The select over a team whose players have different paces. */
     mixed: "Mixed",
     /** Hover text of the select. */
-    title: "Each rise of current ability the game gives counts this many times, up to PA, while the app is open",
+    title: "The least current ability he gains a month, up to PA, while the app is open",
     /** The (i) after the select. */
     info: {
       label: "How does development speed work?",
-      note:
-        "When the game raises a player's current ability, the app multiplies the rise by the speed, up to his " +
-        "potential. The game spreads it over his attributes at his next development step, about once a month. It " +
-        "works while the app is open and connected, and is remembered for this save.",
+      note: "He gains at least this much current ability a month; what the game gives counts towards it. It stops at his potential.",
     },
     /** In a squad's result line: what the select did, to `count` players. */
-    set: (count: number, speed: number) => `Development speed ×${speed} for ${playerCount(count)}`,
+    set: (count: number, amount: string) => `Development +${amount} a month for ${playerCount(count)}`,
     normalAgain: (count: number) => `Normal development for ${playerCount(count)}`,
-    /** Hover text of the tag after a sped-up player's name in a squad. */
-    tagTitle: (speed: number) => `Develops ${speed} times as fast while the app is open`,
+    /** Hover text of the tag after a paced player's name in a squad. */
+    tagTitle: (amount: string) => `Gains at least ${amount} current ability a month while the app is open`,
     /** A national team's profile: the select covers every player of the nation, men or women as the team. */
     nationLabel: "Its players' development speed",
     nationTitle: (count: number) => `Covers the nation's ${playerCount(count)} in the game, wherever they play`,
+    /** The target after the select in the Development tab: a current ability, a date, and the button. */
+    target: {
+      label: "Target",
+      ability: "Current ability to reach",
+      date: "Date to reach it by",
+      set: "Set",
+      title: "Set the pace that takes him to this current ability by this date",
+    },
   },
 
   /**
@@ -4646,6 +4808,9 @@ export const en = {
     placeholderCommands: "Search commands",
     /** The heading over the commands; the names of the lists head the people and the clubs found. */
     commands: "Commands",
+    /** The headings over the profiles opened last and the favourites, above the commands while nothing is typed. */
+    recent: "Recently opened",
+    favourites: "Favourites",
     /** The command that shows one of the app's lists; `list` is the name of its tab. */
     goTo: (list: string) => `Go to ${list}`,
     /** The command that puts the caret in the search box of the list on show. */
@@ -4667,7 +4832,27 @@ export const en = {
     hintOpen: "Open",
     hintClose: "Close",
     /** The names of the keys as Windows keyboards have them ("Ctrl+K"); macOS shows the keys' signs instead. */
+    /** The commands that undo the newest change of this session, and write the change undone last again. */
+    undoLast: "Undo the last change",
+    redo: "Redo",
     keys: { ctrl: "Ctrl", shift: "Shift", enter: "Enter", escape: "Esc" },
+    /** The Keyboard shortcuts dialog, opened from the settings menu: the keys of each action, which can be changed. */
+    shortcuts: {
+      /** The settings menu's item that opens it. */
+      menu: "Keyboard shortcuts…",
+      title: "Keyboard shortcuts",
+      /** The names of the table's two columns. */
+      action: "Action",
+      keys: "Keys",
+      /** In the button of a row that waits for the new keys. */
+      press: "Press the new keys",
+      /** Gives one action, or all, the keys the app comes with. */
+      reset: "Reset",
+      resetAll: "Reset all",
+      /** Why new keys were refused; `keys` as they are shown ("Ctrl+K"), `action` the name of what has them. */
+      taken: (keys: string, action: string) => `${keys} is taken by ${action}`,
+      reserved: (keys: string) => `${keys} belongs to the system`,
+    },
   },
 
   /**
@@ -4695,6 +4880,44 @@ export const en = {
      * the dialog shows it in English. A release adds its version here (see docs/DEVELOPING.md).
      */
     versions: {
+      "0.6.0": [
+        {
+          title: "Faster, and no more freezing.",
+          text: "The window no longer stops while the editor reads the game: its longest hold went from 3.5 seconds to a fiftieth of one. A search answers in about 60 ms where it took 220, a profile opens in 60 where it took 170, and the app loads about a seventh of what it did when it starts.",
+        },
+        {
+          title: "Tables.",
+          text: "The lists show every row, not the first few hundred. Move, resize, hide and add columns, sort by several, and keep layouts under a name. Pick several rows, right-click a row for its menu, and double-click a cell to edit its value there.",
+        },
+        {
+          title: "Profiles.",
+          text: "A profile is in tabs under a head that stays in place, and can take the whole window. Keep several open as tabs, pin them, go back and forward, or put two side by side. Rest the pointer on a name for a small profile, and star your favourites.",
+        },
+        {
+          title: "Careers kept apart.",
+          text: "What you freeze, the development paces, the change history and the weekly records now go by the save file, so a copy of a career saved under another name starts with its own.",
+        },
+        {
+          title: "Development pace.",
+          text: "+1, +2, +3 or +5 current ability a month, or a target ability by a date, in place of ×2 to ×10: what the game gives counts towards it, so a month brings what the pace says.",
+        },
+        {
+          title: "Changes.",
+          text: "A notice offers Undo right after a write. In the Changes view, give a change a note, undo several at once, write an undone one again, put marks in the history, and keep values as a template to write to someone else.",
+        },
+        {
+          title: "My club and Scouting.",
+          text: "My club shows the next match, the team's averages and who developed lately, and you choose which team actions are buttons. Scouting has the Best XI for the tactic you play and what a signing would add to it; a player's Tactics tab lists his fit for each role.",
+        },
+        {
+          title: "Also new.",
+          text: "Appearance settings (scale, row height, attribute colours, an accent from your club, three more themes), keyboard shortcuts you can change, more player filters, and the team actions and freezes for a national team.",
+        },
+        {
+          title: "Fixes.",
+          text: "A B team's player is no longer taken for a player on loan: his transfer can be arranged for the next day.",
+        },
+      ],
       "0.5.7": [
         {
           title: "FM 27.2.0.",
@@ -4876,6 +5099,217 @@ export const en = {
         },
       ],
     } as Record<string, { title: string; text: string }[]>,
+  },
+
+  /**
+   * The career the game has loaded (`CareerNotice`, `CareerDialog`): the notice when the app cannot tell which save
+   * file it is, or has not seen it, the Career dialog of the settings menu, and the buttons of the frozen notice.
+   */
+  career: {
+    /** The notice when the save file is not known: what waits, by its counts (`frozen` and `development`). */
+    heldBack: "The app cannot tell which save file this is, so nothing is frozen or sped up yet.",
+    heldLast: (frozen: number, development: number) => {
+      const parts = [
+        frozen > 0 && (frozen === 1 ? "1 freeze" : `${format(frozen)} freezes`),
+        development > 0 && (development === 1 ? "1 development speed" : `${format(development)} development speeds`),
+      ].filter(Boolean);
+      if (parts.length === 0) {
+        return "Something was held last time.";
+      }
+      const one = parts.length === 1 && frozen + development === 1;
+      return `${parts.join(" and ")} ${one ? "was" : "were"} on last time.`;
+    },
+    turnOn: "Turn on",
+    notNow: "Not now",
+    /** The notice for a save file the app has not seen, with a button for each career it may be. */
+    unseen: "The app has not seen this save file before, so nothing is frozen or sped up in it.",
+    continueHint: "If it is a career the app knows, continue it here.",
+    continueNamed: (name: string) => `Continue “${name}”`,
+    continueEarlier: "Continue the earlier saves",
+    /** The hover text of a Continue button: what it brings, the parts that are 0 left out. */
+    brings: (frozen: number, development: number, changes: number) =>
+      [
+        frozen > 0 && (frozen === 1 ? "1 freeze" : `${format(frozen)} freezes`),
+        development > 0 && (development === 1 ? "1 development speed" : `${format(development)} development speeds`),
+        changes > 0 && changeCount(changes),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    newSave: "It is a new save",
+    /** The small tag after a test save's name. */
+    test: "Test",
+    /** The settings menu's item, and the dialog it opens. */
+    menu: "Career…",
+    title: "Career",
+    name: "Name",
+    save: "Save",
+    noFile: "The app cannot tell this save's file, so it cannot tell the career from a copy of it.",
+    testSave: "Test save",
+    testNote: "A save to try things in. Marked in the status line.",
+    frozen: (count: number) => `Frozen: ${format(count)}`,
+    development: (count: number) => `Development speeds: ${format(count)}`,
+    unfreezeAll: "Unfreeze all",
+    allToNormal: "All to normal",
+    /** What the two buttons did. */
+    unfrozen: (count: number) => `${format(count)} unfrozen`,
+    normalAgain: (count: number) => `${format(count)} back to the game's pace`,
+    close: "Close",
+    /** The frozen notice's button for the development speeds it lists. */
+    allSpeedsNormal: "All speeds to normal",
+  },
+
+  /** The columns of the player and staff lists, which the user moves, resizes, hides and adds (see columns.tsx). */
+  tableColumns: {
+    /** The button at the end of the head row that opens the menu of the columns: its hover note. */
+    menu: "Columns",
+    /** The heading of the columns every row has, first in the menu, over the attributes. */
+    general: "General",
+    /** At the end of the menu: the list's own columns again, at their own widths. */
+    reset: "Reset columns",
+    /** The handle on the right edge of a head cell, for assistive technology; `name` is the column's. */
+    resize: (name: string) => `Resize ${name}`,
+    /** The hover text of a head that is a later sort key (Shift+click adds one); `place` is 2 or 3. */
+    sortKey: (place: number) => `Sort key ${place}`,
+    /** The select at the top of the menu that sets the columns, their widths and the sort at once: its name. */
+    layout: "Layout",
+    /** In it: the list's own layout, and what it shows while the table is unlike every layout it offers. */
+    layoutDefault: "Default",
+    layoutCustom: "Custom",
+    /** Under the check boxes: keeps the layout under a name; the name input, for assistive technology, and its hint. */
+    saveLayout: "Save layout as…",
+    layoutName: "Name of the layout",
+    layoutPlaceholder: "Layout name",
+    /** Deletes the saved layout chosen in the select. */
+    deleteLayout: "Delete layout",
+    /** The question when the name is taken; `name` is the one typed. */
+    replaceLayout: (name: string) => `A layout named “${name}” already exists. Replace it?`,
+    /** When the name is a new one and `max` layouts are saved already. */
+    layoutsFull: (max: number) => `Up to ${max} layouts can be saved. Delete one first, or replace one by its name.`,
+    /** The ready-made layouts of the player list: they set the columns and the sort, and filter nothing. */
+    ready: {
+      wonderkids: "Wonderkid search",
+      contracts: "Contract watch",
+      hidden: "Hidden attributes",
+      transfers: "Transfer list",
+      goalkeepers: "Goalkeeper analysis",
+      physical: "Physical performance",
+    },
+  },
+
+  /** The rows picked in the player and staff lists, and the menu a row opens on the right mouse button. */
+  listRows: {
+    /** Beside the list's summary while rows are picked; `max` is the most one Shift+click picks, when it was cut. */
+    picked: (count: number) => `${format(count)} picked`,
+    cut: (max: number) => `a Shift+click picks up to ${format(max)} rows`,
+    clear: "Clear",
+    /** The menu's name for assistive technology, and its items. */
+    menu: "Row actions",
+    open: "Open profile",
+    favourite: "Add to favourites",
+    unfavourite: "Remove from favourites",
+    copyUid: "Copy UID",
+    copyName: "Copy name",
+    massEdit: "Mass edit…",
+    /** The bar of the values kept in a list's cells, for assistive technology (see `CellEditBar`). */
+    cellChanges: "Changes in the list",
+    /** A line of what Apply in that bar said: whose value it is, and what the profile's bar says (`edit`). */
+    cellProblem: (name: string, problem: string) => `${name}: ${problem}`,
+  },
+
+  /** The Appearance dialog of the settings menu (see AppearanceDialog.tsx). */
+  appearance: {
+    /** The settings menu's item, and the dialog it opens. */
+    menu: "Appearance…",
+    title: "Appearance",
+    /** The size of everything in the window, in per cent. */
+    scale: "Interface scale",
+    /** How tall the rows of the tables are, and its three choices. */
+    density: "Table density",
+    compact: "Compact",
+    normal: "Normal",
+    comfortable: "Comfortable",
+    /**
+     * The four colour bands of a 1–20 value: the heading, the colour of a band (`from` and `to` are its values), and
+     * the highest value of a band (1, 2 or 3).
+     */
+    bands: "Attribute colours",
+    bandColour: (from: number, to: number) => `Colour of ${from}–${to}`,
+    limit: (band: number) => `Highest value of band ${band}`,
+    /** Puts back the bands' limits and colours. */
+    reset: "Reset",
+    /** The check box that takes the accent colour from the logo of the user's club, and its note. */
+    clubAccent: "Accent from my club",
+    clubAccentNote: "Takes its colour from your club's logo.",
+    close: "Close",
+  },
+
+  /**
+   * The tabs of a player's, a member of staff's and a club's profile (see `ProfileTabs`), the button that gives a
+   * profile the whole window, the digest on the Overview tab and the History tab.
+   */
+  profileTabs: {
+    /** A player's profile has all of them, a member of staff's five; a club's takes History for its last tab. */
+    tabs: {
+      overview: "Overview",
+      attributes: "Attributes",
+      tactics: "Tactics",
+      contract: "Contract",
+      health: "Health",
+      personal: "Personal",
+      progress: "Development",
+      history: "History",
+    },
+    /** The name of a member of staff's tabs for assistive technology. */
+    staffTabsLabel: "Sections of the staff member's profile",
+    /** What the dot after the name of a tab says: a value in its panel is being changed. */
+    hasChanges: "has changes",
+    /** The note of the button in the head that gives the profile the whole window, and takes it back. */
+    fullWindow: "Full window",
+    besideList: "Beside the list",
+    /** On the Overview: no injuries, no bans or nothing frozen; and what the app keeps frozen for him. */
+    none: "None",
+    frozen: "Frozen",
+    frozenParts: { attributes: "Attributes", fitness: "Energy and sharpness", positions: "Positions" },
+    /** The History tab when the change log has nothing for the profile. */
+    noHistory: "Nothing has been changed here with the editor yet",
+    /** Role fit, in the Tactics tab: the heading, the button under a long table, and the line over a role's attributes. */
+    roleFit: {
+      title: "Role fit",
+      showAll: (n: number) => `Show all (${format(n)})`,
+      showFewer: "Show fewer",
+      lowestNote: "Raising the lowest key attributes raises the fit most.",
+    },
+  },
+
+  /**
+   * The profiles a list keeps open in tabs (see `ListBrowser`): the strip over the profile, its buttons, and the menu a
+   * tab opens on the right mouse button.
+   */
+  openProfiles: {
+    /** The strip's name for assistive technology. */
+    label: "Open profiles",
+    /** What the dot after the name of a tab says: its profile has edits that were not applied. */
+    notApplied: "changes not applied",
+    /** A tab's close button, and its pin: a pinned tab comes first, and a click on a row never replaces it. */
+    close: "Close tab",
+    pin: "Pin tab",
+    unpin: "Unpin tab",
+    /** The menu a tab opens on the right mouse button: its name, and its items besides Pin tab and Unpin tab. */
+    menu: "Tab actions",
+    closeOne: "Close",
+    closeOthers: "Close the others",
+    /** Back and forward through the profiles the tab showed, and why each waits at its end. */
+    back: "Back",
+    forward: "Forward",
+    noBack: "Nothing to go back to",
+    noForward: "Nothing to go forward to",
+    /** The button at the end of the strip that shows two profiles side by side, and one again. */
+    pair: "Two profiles side by side",
+    single: "One profile",
+    /** The item of a row's menu that opens its profile in a tab of its own. */
+    openInTab: "Open in new tab",
+    /** The command of the palette, and the name of its shortcut, that opens the profile closed last again. */
+    reopen: "Reopen the closed profile",
   },
 
   errors,

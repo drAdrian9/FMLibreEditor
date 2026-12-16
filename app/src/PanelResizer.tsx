@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { profileText } from "./labels";
 
 // The left edge of the profile panel can be dragged to make the panel wider or narrower. The width is kept, one for
@@ -69,7 +69,10 @@ export function usePanelWidth(kind: PanelKind) {
 
 /** The widest `panel` can be made in the space it has now: the list keeps `LIST_MIN`. */
 function widest(panel: HTMLElement): number {
-  const space = panel.parentElement?.clientWidth ?? window.innerWidth;
+  // A list wraps each of its profiles in a box that takes no room (see `.profile-slot`): its workspace has the space.
+  const parent = panel.parentElement;
+  const box = parent?.classList.contains("profile-slot") ? panel.closest(".workspace") : parent;
+  const space = box?.clientWidth ?? window.innerWidth;
   return Math.max(PANEL_MIN, space - LIST_MIN);
 }
 
@@ -83,6 +86,15 @@ export function PanelResizer({ panelWidth }: { panelWidth: ReturnType<typeof use
   const [dragging, setDragging] = useState(false);
   // For assistive technology: the width now, which the style sheet decides while the user has set none.
   const [shown, setShown] = useState<{ now: number; max: number } | null>(null);
+
+  // While it is dragged the document says so, for the style sheet (see `.resizing-panel` in App.css).
+  useEffect(() => {
+    if (!dragging) {
+      return;
+    }
+    document.documentElement.classList.add("resizing-panel");
+    return () => document.documentElement.classList.remove("resizing-panel");
+  }, [dragging]);
 
   const panelOf = (handle: HTMLElement) => handle.parentElement as HTMLElement;
 

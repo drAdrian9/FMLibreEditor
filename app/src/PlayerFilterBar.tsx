@@ -1,11 +1,11 @@
 // The filter bar of the player list: its head, the filters in effect as chips, and the panel with the inputs, in cards
 // by what they are about. Every change counts at once. What the inputs hold is in PlayerFilters.ts.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { call } from "./api";
 import { AttributeFilters, PLAYER_ATTRIBUTES, toAttributeBounds } from "./AttributeFilters";
 import { isoFromNumber, numberFromDate } from "./editing";
-import { FilterBar, type Gender } from "./FilterBar";
+import { FilterBar, type FilterChip, type Gender, type Only } from "./FilterBar";
 import {
   cleanNames,
   Field,
@@ -19,21 +19,30 @@ import {
   Toggle,
 } from "./FilterPanel";
 import { currencySymbol } from "./format";
-import { ATTRIBUTE_LABELS, PERSONALITY_TYPE_LABELS, playerListText, POSITION_LABELS, type PositionKey } from "./labels";
+import {
+  ATTRIBUTE_LABELS,
+  PERSONALITY_TYPE_LABELS,
+  playerListText,
+  POSITION_LABELS,
+  profileText,
+  type PositionKey,
+} from "./labels";
 import { PERSONALITY_TYPES, type PersonalityType } from "./personality";
-import { FEET, NO_PLAYER_FILTERS, POSITION_ORDER, STANDINGS, type PlayerFilterFields } from "./PlayerFilters";
+import {
+  NO_PLAYER_FILTERS,
+  NO_TRAIT,
+  POSITION_ORDER,
+  STANDINGS,
+  STRONG_FEET,
+  type HealthState,
+  type PlayerFilterFields,
+} from "./PlayerFilters";
+import { Picker, SuggestInput, type Suggestion, type SuggestSource } from "./Suggest";
 import { roleName } from "./ScoutParts";
 import type { FmDate, Role } from "./types";
 
 const text = playerListText.filters;
 const panel = text.panel;
-
-/** One filter in effect, as its chip says it, and the fields without it. */
-interface Chip {
-  key: string;
-  label: string;
-  without: Partial<PlayerFilterFields>;
-}
 
 /** "≥ 10", "≤ 20" or "10–20"; null for no bound. */
 function rangeText(min: string, max: string, show: (value: string) => string = (value) => value): string | null {
@@ -48,26 +57,43 @@ const personalityName = (value: string) =>
     ? panel.personalityGroups[value]
     : (PERSONALITY_TYPE_LABELS[value as PersonalityType] ?? value);
 
-/** The filters in effect, in the order of the cards. */
-function chipsOf(f: PlayerFilterFields): Chip[] {
-  const chips: Chip[] = [];
+/** The filters in effect, in the order of the cards; each chip's `remove` sets the fields without it. */
+function chipsOf(f: PlayerFilterFields, set: (values: Partial<PlayerFilterFields>) => void, ownsClubs: boolean) {
+  const chips: FilterChip[] = [];
   const add = (key: string, label: string | null, without: Partial<PlayerFilterFields>) => {
     if (label !== null) {
-      chips.push({ key, label, without });
+      chips.push({ key, label, remove: () => set(without) });
     }
   };
+  const health = (value: HealthState, only: string, notOnly: string) =>
+    value === "" ? null : value === "only" ? only : notOnly;
   const named = (name: string, value: string | null) => (value === null ? null : `${name}: ${value}`);
 
   add("position", named(text.position, f.position === "" ? null : POSITION_LABELS[f.position as PositionKey]), {
     position: "",
   });
-  add("age", named(text.age, rangeText(f.minAge, f.maxAge)), { minAge: "", maxAge: "" });
-  add("foot", named(panel.foot, f.foot === "" ? null : panel.feet[f.foot]), { foot: "" });
-  add("height", named(panel.height, rangeText(f.minHeight, f.maxHeight)), { minHeight: "", maxHeight: "" });
+  add("age", named(text.age, rangeText(f.minAge, f.maxAge)), {
+    minAge: "",
+    maxAge: "",
+  });
+  add("show", named(text.show, f.only === "" ? null : f.only === "favourites" ? text.favourites : text.recent), {
+    only: "",
+  });
+  add("foot", named(panel.foot, f.strongFoot === "" ? null : panel.feet[f.strongFoot]), { strongFoot: "" });
+  add("height", named(panel.height, rangeText(f.minHeight, f.maxHeight)), {
+    minHeight: "",
+    maxHeight: "",
+  });
   add("positions", f.minPositions === "" ? null : panel.positionsCount(Number(f.minPositions)), { minPositions: "" });
   add("gender", f.gender === "" ? null : f.gender === "men" ? text.men : text.women, { gender: "" });
   const newgens = f.newgens === "" ? null : f.newgens === "only" ? text.newgensOnly : text.newgensExcluded;
   add("newgens", named(text.newgens, newgens), { newgens: "" });
+  add("injured", health(f.injured, text.injuredOnly, text.notInjuredOnly), {
+    injured: "",
+  });
+  add("banned", health(f.banned, text.bannedOnly, text.notBannedOnly), {
+    banned: "",
+  });
 
   add("ca", named(text.currentAbility, rangeText(f.minCurrentAbility, f.maxCurrentAbility)), {
     minCurrentAbility: "",
@@ -77,13 +103,19 @@ function chipsOf(f: PlayerFilterFields): Chip[] {
     minPotentialAbility: "",
     maxPotentialAbility: "",
   });
-  add("growth", named(panel.growthShort, rangeText(f.minGrowth, f.maxGrowth)), { minGrowth: "", maxGrowth: "" });
+  add("growth", named(panel.growthShort, rangeText(f.minGrowth, f.maxGrowth)), {
+    minGrowth: "",
+    maxGrowth: "",
+  });
   add("personality", named(panel.personality, f.personality === "" ? null : personalityName(f.personality)), {
     personality: "",
   });
 
   add("value", named(panel.value, rangeText(f.minValue, f.maxValue, shortAmount)), { minValue: "", maxValue: "" });
-  add("wage", named(panel.wage, rangeText(f.minWage, f.maxWage, shortAmount)), { minWage: "", maxWage: "" });
+  add("wage", named(panel.wage, rangeText(f.minWage, f.maxWage, shortAmount)), {
+    minWage: "",
+    maxWage: "",
+  });
   add("price", named(panel.askingPrice, rangeText(f.minAskingPrice, f.maxAskingPrice, shortAmount)), {
     minAskingPrice: "",
     maxAskingPrice: "",
@@ -92,16 +124,37 @@ function chipsOf(f: PlayerFilterFields): Chip[] {
     minReleaseClause: "",
     maxReleaseClause: "",
   });
-  add("ends", named(text.contractEndsBy, f.contractExpiresBy || null), { contractExpiresBy: "" });
-  add("listed", f.transferListed ? panel.transferListed : null, { transferListed: false });
+  add("ends", named(text.contractEndsBy, f.contractExpiresBy || null), {
+    contractExpiresBy: "",
+  });
+  add("listed", f.transferListed ? panel.transferListed : null, {
+    transferListed: false,
+  });
   add("loan", f.loanListed ? panel.loanListed : null, { loanListed: false });
   add("free", f.freeAgents ? panel.freeAgents : null, { freeAgents: false });
-  add("hasClause", f.releaseClause ? panel.hasReleaseClause : null, { releaseClause: false });
+  add("hasClause", f.releaseClause ? panel.hasReleaseClause : null, {
+    releaseClause: false,
+  });
 
-  add("nation", named(text.nation, cleanNames(f.nation) || null), { nation: "" });
-  add("not", named(text.excludeNation, cleanNames(f.excludeNation) || null), { excludeNation: "" });
+  add("nation", named(text.nation, cleanNames(f.nation) || null), {
+    nation: "",
+  });
+  add("not", named(text.excludeNation, cleanNames(f.excludeNation) || null), {
+    excludeNation: "",
+  });
   add("club", named(text.club, f.club.trim() || null), { club: "" });
-  add("standing", f.standing === "" ? null : panel.standings[f.standing], { standing: "" });
+  add("standing", f.standing === "" ? null : panel.standings[f.standing], {
+    standing: "",
+  });
+  add("homegrownNation", named(text.homegrownNation, f.homegrownNation.trim() || null), { homegrownNation: "" });
+  add("homegrownClub", named(text.homegrownClub, f.homegrownClub.trim() || null), { homegrownClub: "" });
+  add("hideOwnClub", ownsClubs && f.hideOwnClub ? text.hideOwnClub : null, {
+    hideOwnClub: false,
+  });
+  const traits = f.traits.filter((bit) => bit !== NO_TRAIT);
+  add("traits", named(text.traits, traits.length === 0 ? null : traits.map(profileText.traitName).join(", ")), {
+    traits: [],
+  });
 
   f.attributes.forEach((row, index) => {
     if (toAttributeBounds([row]) !== undefined) {
@@ -119,7 +172,13 @@ function monthsAfter(date: FmDate, months: number): string {
   const month = date.month - 1 + months;
   const year = date.year + Math.floor(month / 12);
   const last = new Date(Date.UTC(year, (month % 12) + 1, 0)).getUTCDate();
-  return isoFromNumber(numberFromDate({ year, month: (month % 12) + 1, day: Math.min(date.day, last) }));
+  return isoFromNumber(
+    numberFromDate({
+      year,
+      month: (month % 12) + 1,
+      day: Math.min(date.day, last),
+    }),
+  );
 }
 
 /** The fields that hold a text: all the inputs but the boxes and the rows of attributes. */
@@ -136,6 +195,8 @@ interface PlayerFilterBarProps {
   genderKnown: boolean;
   /** Whether the game's layout places its mark of the players it made: only then can the list keep to or leave them. */
   madeByGameKnown: boolean;
+  /** Whether a human manager runs a club: only then are there players of the user's clubs to leave out. */
+  ownsClubs: boolean;
   /** The in-game date, which the quick contract ends count from. */
   gameDate: FmDate | null;
   /** More controls after Clear in the head of the bar, e.g. those of the saved filters. */
@@ -143,7 +204,7 @@ interface PlayerFilterBarProps {
 }
 
 export function PlayerFilterBar(props: PlayerFilterBarProps) {
-  const { fields, onChange, active, genderKnown, madeByGameKnown, gameDate, actions } = props;
+  const { fields, onChange, active, genderKnown, madeByGameKnown, ownsClubs, gameDate, actions } = props;
   const set = (values: Partial<PlayerFilterFields>) => onChange({ ...fields, ...values });
   const end = (key: TextField) => ({
     value: fields[key] as string,
@@ -161,7 +222,7 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
     return <Pill key={label} label={label} pressed={pressed} onPress={() => set(pressed ? none : values)} />;
   };
   const reset = () => onChange(NO_PLAYER_FILTERS);
-  const chips = chipsOf(fields);
+  const chips = chipsOf(fields, set, ownsClubs);
 
   return (
     <FilterBar
@@ -169,20 +230,7 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
       active={active}
       onClear={reset}
       actions={actions}
-      chips={
-        chips.length > 0 && (
-          <div className="filter-chips" role="group" aria-label={panel.inEffect}>
-            {chips.map((chip) => (
-              <span key={chip.key} className="filter-token">
-                {chip.label}
-                <button type="button" aria-label={panel.remove(chip.label)} onClick={() => set(chip.without)}>
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )
-      }
+      chips={chips}
       footer={(close) => (
         <>
           <button type="button" disabled={active === 0} onClick={reset}>
@@ -212,8 +260,8 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
           </span>
         </NumberRange>
         <Field label={panel.foot}>
-          <select {...pick("foot")}>
-            {FEET.map((foot) => (
+          <select {...pick("strongFoot")}>
+            {STRONG_FEET.map((foot) => (
               <option key={foot} value={foot}>
                 {foot === "" ? text.any : panel.feet[foot]}
               </option>
@@ -240,6 +288,15 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
             </select>
           </Field>
         )}
+        <HealthField label={text.injured} only={text.injuredOnly} notOnly={text.notInjuredOnly} {...pick("injured")} />
+        <HealthField label={text.banned} only={text.bannedOnly} notOnly={text.notBannedOnly} {...pick("banned")} />
+        <Field label={text.show}>
+          <select value={fields.only} onChange={(e) => set({ only: e.currentTarget.value as Only })}>
+            <option value="">{text.everyone}</option>
+            <option value="favourites">{text.favourites}</option>
+            <option value="recent">{text.recent}</option>
+          </select>
+        </Field>
         {madeByGameKnown && (
           <Field label={text.newgens} title={text.newgensTitle}>
             <select className="newgens-select" {...pick("newgens")}>
@@ -302,7 +359,12 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
           min={end("minValue")}
           max={end("maxValue")}
         />
-        <MoneyRange label={text.wage(currencySymbol)} title={text.wageTitle} min={end("minWage")} max={end("maxWage")} />
+        <MoneyRange
+          label={text.wageIn(currencySymbol)}
+          title={text.wageTitle}
+          min={end("minWage")}
+          max={end("maxWage")}
+        />
         <MoneyRange
           label={text.askingPrice(currencySymbol)}
           title={text.askingPriceTitle}
@@ -321,7 +383,9 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
           {gameDate && (
             <span className="filter-pills">
               {([6, 12, 24] as const).map((months) =>
-                pill(panel.within[months], { contractExpiresBy: monthsAfter(gameDate, months) }),
+                pill(panel.within[months], {
+                  contractExpiresBy: monthsAfter(gameDate, months),
+                }),
               )}
             </span>
           )}
@@ -357,9 +421,7 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
           )}
         </NamesInput>
         <NamesInput label={text.excludeNation} placeholder={panel.excludePlaceholder} {...end("excludeNation")} />
-        <Field label={text.club}>
-          <input type="text" autoComplete="off" spellCheck={false} {...pick("club")} />
-        </Field>
+        <SuggestField label={text.club} source="clubs" {...end("club")} />
         <Field label={panel.standing} title={panel.standingTitle}>
           <select {...pick("standing")}>
             {STANDINGS.map((standing) => (
@@ -369,6 +431,19 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
             ))}
           </select>
         </Field>
+        <SuggestField label={text.homegrownNation} source="nations" {...end("homegrownNation")} />
+        <SuggestField label={text.homegrownClub} source="clubs" {...end("homegrownClub")} />
+        {ownsClubs && (
+          <div className="filter-cell">
+            <span className="filter-boxes">
+              <Toggle
+                label={text.hideOwnClub}
+                value={fields.hideOwnClub}
+                onChange={(hideOwnClub) => set({ hideOwnClub })}
+              />
+            </span>
+          </div>
+        )}
       </FilterCard>
 
       <FilterCard title={panel.attributes} wide>
@@ -378,6 +453,7 @@ export function PlayerFilterBar(props: PlayerFilterBarProps) {
           choices={PLAYER_ATTRIBUTES}
           onChange={(attributes) => set({ attributes })}
         />
+        <TraitsInput selected={fields.traits} onChange={(traits) => set({ traits })} />
       </FilterCard>
     </FilterBar>
   );
@@ -444,5 +520,103 @@ function RolePreset({ onPick }: { onPick: (rows: PlayerFilterFields["attributes"
         </select>
       </Field>
     </>
+  );
+}
+
+/** Who is injured or banned: anyone, only those who are, or only those who are not. */
+function HealthField(props: {
+  label: string;
+  only: string;
+  notOnly: string;
+  value: string;
+  onChange: (event: { currentTarget: { value: string } }) => void;
+}) {
+  return (
+    <Field label={props.label}>
+      <select value={props.value} onChange={props.onChange}>
+        <option value="">{text.any}</option>
+        <option value="only">{props.only}</option>
+        <option value="excluded">{props.notOnly}</option>
+      </select>
+    </Field>
+  );
+}
+
+/** A name typed with the nations or the clubs of the game offered as it is. */
+function SuggestField(props: {
+  label: string;
+  source: SuggestSource;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="filter-cell">
+      <span>{props.label}</span>
+      <SuggestInput label={props.label} source={props.source} value={props.value} onChange={props.onChange} />
+    </div>
+  );
+}
+
+/** The bits the game names a trait for: all but 61 and 62, which it shows no trait for. */
+const TRAIT_FILTER_BITS = Array.from({ length: 64 }, (_, bit) => bit).filter((bit) => bit !== 61 && bit !== 62);
+
+/** The traits a row can pick, by name. */
+const TRAIT_OPTIONS: readonly Suggestion[] = TRAIT_FILTER_BITS.map((bit) => ({
+  value: String(bit),
+  label: profileText.traitName(bit),
+})).sort((a, b) => a.label.localeCompare(b.label));
+
+/**
+ * The traits (preferred moves) to keep, picked as the attribute bounds are: a row each, and a button for one more,
+ * which starts with no trait picked. The players who have at least one of the ones picked match.
+ */
+function TraitsInput({ selected, onChange }: { selected: number[]; onChange: (bits: number[]) => void }) {
+  const id = useId();
+  const [added, setAdded] = useState(false);
+  const name = (bit: number) => (bit === NO_TRAIT ? "" : profileText.traitName(bit));
+  const set = (index: number, bit: number) => onChange(selected.map((old, i) => (i === index ? bit : old)));
+  return (
+    <div className="filter-attributes" role="group" aria-labelledby={id}>
+      <div className="filter-attributes-head">
+        <span id={id} data-tip={text.traitsTitle}>
+          {text.traits}
+        </span>
+        {selected.length < TRAIT_FILTER_BITS.length && (
+          <button
+            type="button"
+            className="bound-add"
+            onClick={() => {
+              setAdded(true);
+              onChange([...selected, NO_TRAIT]);
+            }}
+          >
+            {text.traitsAdd}
+          </button>
+        )}
+      </div>
+      {selected.map((bit, index) => (
+        <div key={index} className="attribute-bound trait-bound">
+          <Picker
+            label={text.traitsPick}
+            value={bit === NO_TRAIT ? "" : String(bit)}
+            options={TRAIT_OPTIONS.filter(
+              (option) => option.value === String(bit) || !selected.includes(Number(option.value)),
+            )}
+            onChange={(value) => set(index, Number(value))}
+            placeholder={text.traitsPick}
+            autoFocus={added && index === selected.length - 1}
+          />
+          <button
+            type="button"
+            className="bound-remove"
+            aria-label={text.traitsRemove(name(bit))}
+            title={text.traitsRemove(name(bit))}
+            onClick={() => onChange(selected.filter((_, i) => i !== index))}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }

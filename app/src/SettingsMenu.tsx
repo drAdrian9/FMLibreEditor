@@ -1,17 +1,23 @@
 // The settings menu at the right of the masthead: a button with a gear, which opens a short menu of one row for each
 // setting. The language and the currency each show the one in use and lead to a page of their own in the same box: the
-// languages, each with its flag and its own name, and the currencies, each with its sign and its name. The theme's
-// three choices sit side by side on the first page, as a change of theme is seen at once. The menu is drawn over the
-// window under its button, as the captain menu of a squad row is (see CaptainMenu.tsx), so that the masthead's styles
-// stay off it.
+// languages, each with its flag and its own name, and the currencies, each with its sign and its name; the theme leads
+// to its six choices the same way, each with a swatch of its page and its accent. While connected, the first row opens
+// the Career dialog of the save the game has loaded (see CareerDialog.tsx); the rows after it, always there, the
+// Keyboard shortcuts dialog (see ShortcutsDialog.tsx) and the Appearance dialog (see AppearanceDialog.tsx). The menu is
+// drawn over the window under its button, as the captain menu of a squad row is (see CaptainMenu.tsx), so that the
+// masthead's styles stay off it.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { AppearanceDialog } from "./AppearanceDialog";
+import { CareerDialog } from "./CareerDialog";
 import { CURRENCIES, currency, setCurrency, type Currency } from "./currency";
 import { currencyName, currencySymbolOf } from "./format";
 import { locale, setLocale, type Locale } from "./i18n";
-import { appText } from "./labels";
+import { appearanceText, appText, careerText, paletteText } from "./labels";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { THEMES, setTheme, theme as savedTheme, type Theme } from "./theme";
+import type { CareerInfo } from "./types";
 import { askToLeave } from "./useProfileEditing";
 
 /** The room the menu keeps between itself and its button. */
@@ -172,13 +178,30 @@ const LANGUAGES: readonly { id: Locale; name: string }[] = [
 /** The name and hover text of the button: "Settings: English, Euro". */
 const BUTTON_LABEL = `${appText.settingsLabel}: ${LANGUAGES.find(({ id }) => id === locale)?.name ?? locale}, ${currencyName()}`;
 
-
 /** The name of each theme, as the menu shows it. */
 const THEME_NAMES: Record<Theme, string> = {
   system: appText.themeSystem,
   light: appText.themeLight,
   dark: appText.themeDark,
+  navy: appText.themeNavy,
+  black: appText.themeBlack,
+  contrast: appText.themeContrast,
 };
+
+/**
+ * A small swatch of a theme: its page with its accent on it. The swatch carries the theme as `data-theme`, so it takes
+ * the theme's colours from App.css whatever the window's theme is; the system's is half light, half dark.
+ */
+function ThemeSwatch({ choice }: { choice: Theme }) {
+  const halves: readonly Theme[] = choice === "system" ? ["light", "dark"] : [choice];
+  return (
+    <span className="theme-swatch" aria-hidden="true">
+      {halves.map((half) => (
+        <span key={half} data-theme={half} />
+      ))}
+    </span>
+  );
+}
 
 /** Where the open menu hangs: the window's coordinates of its button, from the right edge and the top. */
 interface Anchor {
@@ -187,7 +210,7 @@ interface Anchor {
 }
 
 /** The page of the menu on show: the settings, or the list of one of them. */
-type Page = "settings" | "language" | "currency";
+type Page = "settings" | "language" | "currency" | "theme";
 
 const CHECK = (
   <svg className="settings-check" viewBox="0 0 20 20" aria-hidden="true">
@@ -207,21 +230,35 @@ const BACK = (
   </svg>
 );
 
+interface SettingsMenuProps {
+  busy: boolean;
+  /** The career the game has loaded, while connected: the menu then offers its dialog first. */
+  career: CareerInfo | null;
+  /** Called with the career as the dialog changed it. */
+  onCareer: (career: CareerInfo | null) => void;
+  /** Called once the dialog cleared freezes or speeds, so that the lists read the game again. */
+  onCareerChanged: () => void;
+  /** The names of the tabs, in their order, for the Keyboard shortcuts dialog. */
+  views: readonly string[];
+}
+
 /**
  * The button and, once it is pressed, its menu. Choosing another language or currency reloads the window (see
  * `setLocale` and `setCurrency`), which the app survives connected (see `current_connection`), so edits pending in an
  * open profile are asked about first. A theme takes effect at once and leaves the menu open, so that it can be seen.
  * While the app is `busy` the button waits.
  */
-export function SettingsMenu({ busy }: { busy: boolean }) {
+export function SettingsMenu({ busy, career, onCareer, onCareerChanged, views }: SettingsMenuProps) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const [careerOpen, setCareerOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [page, setPage] = useState<Page>("settings");
   const [theme, setThemeState] = useState<Theme>(savedTheme);
   // The row of the settings page to take focus when it shows again: the one whose list was open.
   const returnTo = useRef<Page>("settings");
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const id = useId();
   const open = anchor !== null;
 
   const show = () => {
@@ -238,7 +275,7 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
     button.current?.focus();
   };
 
-  const openPage = (next: "language" | "currency") => {
+  const openPage = (next: Exclude<Page, "settings">) => {
     returnTo.current = next;
     setPage(next);
   };
@@ -300,8 +337,8 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
     setThemeState(next);
   };
 
-  // The arrow keys go up and down through the items of the page, and across through the themes. On the settings, the
-  // right arrow opens a row's list; on a list, the left arrow and Escape go back to the settings.
+  // The arrow keys go up and down through the items of the page. On the settings, the right arrow opens a row's list;
+  // on a list, the left arrow and Escape go back to the settings.
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-item]"));
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -323,23 +360,14 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
       case "ArrowRight":
       case "ArrowLeft": {
         const forward = event.key === "ArrowRight";
-        const themes = focused?.closest(".settings-themes");
-        if (themes) {
-          const choices = Array.from(themes.querySelectorAll<HTMLElement>("[data-item]"));
-          const from = choices.findIndex((choice) => choice === focused);
-          next = choices[(from + (forward ? 1 : -1) + choices.length) % choices.length];
-        } else if (forward && focused?.dataset.page) {
+        if (forward && focused?.dataset.page) {
           event.preventDefault();
-          openPage(focused.dataset.page as "language" | "currency");
-          return;
+          openPage(focused.dataset.page as Exclude<Page, "settings">);
         } else if (!forward && page !== "settings") {
           event.preventDefault();
           back();
-          return;
-        } else {
-          return;
         }
-        break;
+        return;
       }
       case "Escape":
         // An open profile closes on Escape too: this one is the menu's.
@@ -426,9 +454,74 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
         ))}
       </div>
     );
+  } else if (page === "theme") {
+    body = (
+      <div role="group" aria-label={appText.themeLabel}>
+        {pageHead(appText.themeLabel)}
+        {THEMES.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            role="menuitemradio"
+            aria-checked={choice === theme}
+            data-item
+            tabIndex={-1}
+            onClick={() => chooseTheme(choice)}
+          >
+            <ThemeSwatch choice={choice} />
+            {THEME_NAMES[choice]}
+            {choice === theme && CHECK}
+          </button>
+        ))}
+      </div>
+    );
   } else {
     body = (
       <>
+        {career !== null && (
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            data-item
+            tabIndex={-1}
+            onClick={() => {
+              setAnchor(null);
+              setCareerOpen(true);
+            }}
+          >
+            <span className="currency-sign" aria-hidden="true" />
+            {careerText.menu}
+          </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          aria-haspopup="dialog"
+          data-item
+          tabIndex={-1}
+          onClick={() => {
+            setAnchor(null);
+            setShortcutsOpen(true);
+          }}
+        >
+          <span className="currency-sign" aria-hidden="true" />
+          {paletteText.shortcuts.menu}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          aria-haspopup="dialog"
+          data-item
+          tabIndex={-1}
+          onClick={() => {
+            setAnchor(null);
+            setAppearanceOpen(true);
+          }}
+        >
+          <span className="currency-sign" aria-hidden="true" />
+          {appearanceText.menu}
+        </button>
         <button
           type="button"
           role="menuitem"
@@ -463,26 +556,21 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
           <span className="settings-value">{currencyName()}</span>
           {NEXT}
         </button>
-        <div role="group" aria-labelledby={`${id}-theme`}>
-          <div id={`${id}-theme`} className="settings-heading">
-            {appText.themeLabel}
-          </div>
-          <div className="settings-themes">
-            {THEMES.map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                role="menuitemradio"
-                aria-checked={choice === theme}
-                data-item
-                tabIndex={-1}
-                onClick={() => chooseTheme(choice)}
-              >
-                {THEME_NAMES[choice]}
-              </button>
-            ))}
-          </div>
-        </div>
+        <button
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-label={`${appText.themeLabel}: ${THEME_NAMES[theme]}`}
+          data-item
+          data-page="theme"
+          tabIndex={-1}
+          onClick={() => openPage("theme")}
+        >
+          <ThemeSwatch choice={theme} />
+          {appText.themeLabel}
+          <span className="settings-value">{THEME_NAMES[theme]}</span>
+          {NEXT}
+        </button>
       </>
     );
   }
@@ -528,6 +616,34 @@ export function SettingsMenu({ busy }: { busy: boolean }) {
           </div>,
           document.body,
         )}
+      {careerOpen && career !== null && (
+        <CareerDialog
+          career={career}
+          onCareer={onCareer}
+          onChanged={onCareerChanged}
+          onClose={() => {
+            setCareerOpen(false);
+            button.current?.focus();
+          }}
+        />
+      )}
+      {appearanceOpen && (
+        <AppearanceDialog
+          onClose={() => {
+            setAppearanceOpen(false);
+            button.current?.focus();
+          }}
+        />
+      )}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          views={views}
+          onClose={() => {
+            setShortcutsOpen(false);
+            button.current?.focus();
+          }}
+        />
+      )}
     </>
   );
 }

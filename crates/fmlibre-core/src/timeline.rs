@@ -56,21 +56,31 @@ pub const CURRENT_ABILITY: &str = "current_ability";
 pub const POTENTIAL_ABILITY: &str = "potential_ability";
 pub const VALUE: &str = "value";
 
+/// The field a record holds after the attributes: all the current ability the editor has given a player under a
+/// development pace by then, so that a profile tells what the game gave him from what the editor added. Last, so that
+/// the fields before it keep their places.
+pub const DEVELOPMENT_GIVEN: &str = "development_given";
+
 /// What a record holds of a player, in the order of [`timeline_values`]: his abilities, his transfer value in pounds,
-/// and his attributes as FM shows them (1–20).
+/// his attributes as FM shows them (1–20), and what the editor gave him.
 pub fn timeline_fields() -> Vec<String> {
     [CURRENT_ABILITY, POTENTIAL_ABILITY, VALUE]
         .into_iter()
         .chain(attribute_keys(ATTRIBUTE_GROUPS))
+        .chain([DEVELOPMENT_GIVEN])
         .map(str::to_owned)
         .collect()
 }
 
-/// The values of `player` for [`timeline_fields`]; none for what the layout does not place.
-pub fn timeline_values(player: &PlayerSummary) -> Vec<Option<i32>> {
+/// The values of `player` for [`timeline_fields`], with `given`, what the editor has given him under a pace; none for
+/// what the layout does not place, and for what was given to a player without a pace, whose records keep what they
+/// last held.
+pub fn timeline_values(player: &PlayerSummary, given: Option<i32>) -> Vec<Option<i32>> {
     let abilities = [Some(i32::from(player.current_ability)), Some(i32::from(player.potential_ability))];
-    let attributes = player.attributes.iter().map(|&value| (value > 0).then_some(i32::from(value)));
-    abilities.into_iter().chain([player.transfer_value]).chain(attributes).collect()
+    // Every attribute has its place, also where the summary holds none, so that what was given keeps its own.
+    let count = attribute_keys(ATTRIBUTE_GROUPS).count();
+    let attributes = (0..count).map(|at| player.attributes.get(at).filter(|&&value| value > 0).map(|&v| i32::from(v)));
+    abilities.into_iter().chain([player.transfer_value]).chain(attributes).chain([given]).collect()
 }
 
 /// One record as its line has it.
@@ -454,6 +464,13 @@ impl Timeline {
         Progress { dates, series }
     }
 
+    /// The last value the records hold of the field `field` of the player `uid`; none where none holds one.
+    pub fn latest(&self, uid: u32, field: &str) -> Option<i32> {
+        let field = self.fields.iter().position(|name| name == field)?;
+        let points = self.players.get(&uid)?;
+        points.iter().rev().find(|point| usize::from(point.field) == field).map(|point| point.value)
+    }
+
     /// For each of the players `uids` that a record before `today` holds, his current ability at the record to compare
     /// him with: the oldest of the last `days` days, or the last one where all are older.
     pub fn earlier(&self, uids: &[u32], today: FmDate, days: i64) -> Vec<Earlier> {
@@ -469,6 +486,25 @@ impl Timeline {
                 let points = self.players.get(&uid)?;
                 let record = oldest.max(usize::from(points.first()?.record));
                 (record < before).then_some(())?;
+                let current_ability = Self::value_at(points, field, record)?;
+                Some(Earlier { uid, date: self.records[record], current_ability })
+            })
+            .collect()
+    }
+
+    /// Like [`Timeline::earlier`], with another record to compare with: the newest one at least `days` days before
+    /// `today` and at most twice `days` before it. None where there is no such record.
+    pub fn earlier_by(&self, uids: &[u32], today: FmDate, days: i64) -> Vec<Earlier> {
+        let days = days.max(1);
+        let end = self.records.partition_point(|&record| record <= today.plus_days(-days));
+        let Some(record) = end.checked_sub(1).filter(|&at| self.records[at] >= today.plus_days(-2 * days)) else {
+            return Vec::new();
+        };
+        let field = self.fields.iter().position(|field| field == CURRENT_ABILITY).unwrap_or(0);
+        uids.iter()
+            .filter_map(|&uid| {
+                let points = self.players.get(&uid)?;
+                (usize::from(points.first()?.record) <= record).then_some(())?;
                 let current_ability = Self::value_at(points, field, record)?;
                 Some(Earlier { uid, date: self.records[record], current_ability })
             })
@@ -555,6 +591,30 @@ mod tests {
     }
 
     #[test]
+    fn records_what_the_editor_gave() {
+        let fields = timeline_fields();
+        assert_eq!(fields.last().map(String::as_str), Some(DEVELOPMENT_GIVEN));
+        let summary = |ca: u16| PlayerSummary { current_ability: ca, ..PlayerSummary::test(7, "A") };
+        let now = timeline_values(&summary(120), Some(12));
+        assert_eq!(now.len(), fields.len());
+        assert_eq!(now.last(), Some(&Some(12)));
+        let mut timeline = Timeline::new();
+        let mut file = Vec::new();
+        file.extend(timeline.record(date(2026, 7, 1), 0, [(7, timeline_values(&summary(100), Some(0)))]).expect("due"));
+        file.extend(timeline.record(date(2026, 7, 8), 0, [(7, timeline_values(&summary(105), Some(4)))]).expect("due"));
+        // Without a pace he is given nothing more: the records keep what they held.
+        file.extend(timeline.record(date(2026, 7, 15), 0, [(7, timeline_values(&summary(106), None))]).expect("due"));
+        let (read, _) = Timeline::read(&file);
+        for timeline in [&timeline, &read] {
+            let progress = timeline.progress(7, date(2026, 7, 20), &timeline_values(&summary(106), None));
+            // What he is now holds nothing given: the caller passes what the records last held, where it wants it.
+            assert_eq!(series(&progress, DEVELOPMENT_GIVEN), [Some(0), Some(4), Some(4), None]);
+            assert_eq!(timeline.latest(7, DEVELOPMENT_GIVEN), Some(4));
+            assert_eq!(timeline.latest(9, DEVELOPMENT_GIVEN), None);
+        }
+    }
+
+    #[test]
     fn a_record_is_due_a_week_on() {
         let mut timeline = Timeline::new();
         assert!(timeline.due_later(date(2026, 7, 1)));
@@ -628,6 +688,33 @@ mod tests {
         // A record of today is not one to compare with.
         assert_eq!(timeline.earlier(&[7], date(2026, 6, 1), 365)[0].date, date(2026, 3, 1));
         assert!(timeline.earlier(&[7], date(2025, 1, 1), 365).is_empty());
+    }
+
+    #[test]
+    fn compares_with_the_newest_record_some_days_back() {
+        let mut timeline = Timeline::new();
+        timeline.record(date(2026, 5, 1), 0, [(7, values(90, 160, 0, 10, 10))]);
+        timeline.record(date(2026, 5, 25), 0, [(7, values(95, 160, 0, 10, 10))]);
+        timeline.record(date(2026, 6, 8), 0, [(7, values(100, 160, 0, 10, 10)), (9, values(50, 60, 0, 1, 1))]);
+        timeline.record(date(2026, 6, 22), 0, [(7, values(105, 160, 0, 10, 10)), (9, values(55, 60, 0, 1, 1))]);
+        // A month before 10 July is 9 June: the newest record on or before it is the one of 8 June. Player 11 is in
+        // none.
+        let earlier = timeline.earlier_by(&[7, 9, 11], date(2026, 7, 10), 31);
+        assert_eq!(
+            earlier,
+            [
+                Earlier { uid: 7, date: date(2026, 6, 8), current_ability: 100 },
+                Earlier { uid: 9, date: date(2026, 6, 8), current_ability: 50 },
+            ]
+        );
+        // On 26 June it is the one of 25 May, which player 9 is not in yet.
+        let earlier = timeline.earlier_by(&[7, 9], date(2026, 6, 26), 31);
+        assert_eq!(earlier, [Earlier { uid: 7, date: date(2026, 5, 25), current_ability: 95 }]);
+        // No record a month back, or only one more than two months back: none.
+        assert!(timeline.earlier_by(&[7], date(2026, 5, 20), 31).is_empty());
+        assert!(timeline.earlier_by(&[7], date(2026, 10, 1), 31).is_empty());
+        // Within two months: the last record.
+        assert_eq!(timeline.earlier_by(&[7], date(2026, 8, 20), 31)[0].date, date(2026, 6, 22));
     }
 
     #[test]
