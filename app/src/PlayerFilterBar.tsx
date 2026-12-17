@@ -16,6 +16,7 @@ import {
   Pill,
   readNames,
   shortAmount,
+  SuggestField,
   Toggle,
 } from "./FilterPanel";
 import { currencySymbol } from "./format";
@@ -37,7 +38,7 @@ import {
   type HealthState,
   type PlayerFilterFields,
 } from "./PlayerFilters";
-import { Picker, SuggestInput, type Suggestion, type SuggestSource } from "./Suggest";
+import { Picker, type Suggestion } from "./Suggest";
 import { roleName } from "./ScoutParts";
 import type { FmDate, Role } from "./types";
 
@@ -539,21 +540,6 @@ function HealthField(props: {
         <option value="excluded">{props.notOnly}</option>
       </select>
     </Field>
-  );
-}
-
-/** A name typed with the nations or the clubs of the game offered as it is. */
-function SuggestField(props: {
-  label: string;
-  source: SuggestSource;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="filter-cell">
-      <span>{props.label}</span>
-      <SuggestInput label={props.label} source={props.source} value={props.value} onChange={props.onChange} />
-    </div>
   );
 }
 

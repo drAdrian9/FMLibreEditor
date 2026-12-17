@@ -2,9 +2,10 @@
 // team plays in this season and their reputation. Mass edit and Export take the clubs it shows, as they do in the player
 // list. The league select offers the leagues the other filters leave, grouped by their nation (see `club_leagues`).
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call } from "./api";
-import { FilterBar, isNumberText, TextInput, textOr, whole } from "./FilterBar";
+import { FilterBar, isNumberText, textOr, whole, type FilterChip } from "./FilterBar";
+import { Field, FilterCard, NumberRange, PanelFoot, SuggestField } from "./FilterPanel";
 import { formatNumber } from "./format";
 import { clubListText, playerListText } from "./labels";
 import type { ClubFilter, League } from "./types";
@@ -137,71 +138,98 @@ export function ClubFilterBar({ fields, onChange, active, version }: ClubFilterB
   }
   const picked = fields.league === "" ? undefined : Number(fields.league);
   const pickedElsewhere = picked !== undefined && !leagues.some((league) => league.uid === picked);
-  const reputation = useId();
+
+  const reset = () => onChange(NO_CLUB_FILTERS);
+  const panel = playerListText.filters.panel;
+  const chipText = playerListText.filters.chipValue;
+  const chips: FilterChip[] = [];
+  if (fields.kind !== "all") {
+    chips.push({
+      key: "kind",
+      label: chipText(text.kind, fields.kind === "men" ? text.men : text.women),
+      remove: () => set("kind", "all"),
+    });
+  }
+  if (fields.nation.trim() !== "") {
+    chips.push({ key: "nation", label: chipText(text.nation, fields.nation.trim()), remove: () => set("nation", "") });
+  }
+  if (picked !== undefined) {
+    const league = seen.current.get(picked);
+    chips.push({
+      key: "league",
+      label: chipText(text.league, league ? leagueOption(league) : fields.league),
+      remove: () => set("league", ""),
+    });
+  }
+  if (fields.minReputation.trim() !== "" || fields.maxReputation.trim() !== "") {
+    chips.push({
+      key: "reputation",
+      label: chipText(text.reputation, `${fields.minReputation.trim() || "…"}–${fields.maxReputation.trim() || "…"}`),
+      remove: () => onChange({ ...fields, minReputation: "", maxReputation: "" }),
+    });
+  }
 
   return (
-    <FilterBar active={active} onClear={() => onChange(NO_CLUB_FILTERS)} className="club-filter-bar">
-      <label className="filter-field">
-        <span>{text.kind}</span>
-        <select value={fields.kind} onChange={(e) => set("kind", e.currentTarget.value as ClubKind)}>
-          <option value="all">{text.all}</option>
-          <option value="men">{text.men}</option>
-          <option value="women">{text.women}</option>
-        </select>
-      </label>
-      <TextInput label={text.nation} suggest="nations" value={fields.nation} onChange={(nation) => set("nation", nation)} />
-      <label className="filter-field" data-tip={text.leagueTitle}>
-        <span>{text.league}</span>
-        <select className="league-select" value={fields.league} onChange={(e) => set("league", e.currentTarget.value)}>
-          <option value="">{text.anyLeague}</option>
-          {pickedElsewhere && (
-            <option value={fields.league}>
-              {seen.current.has(picked) ? leagueOption(seen.current.get(picked) as League) : fields.league}
-            </option>
-          )}
-          {byNation(leagues).map((group) =>
-            group.nation === null ? (
-              group.leagues.map((league) => (
-                <option key={league.uid} value={String(league.uid)}>
-                  {leagueOption(league)}
-                </option>
-              ))
-            ) : (
-              <optgroup key={group.nation} label={group.nation}>
-                {group.leagues.map((league) => (
+    <FilterBar
+      active={active}
+      onClear={reset}
+      className="player-filter-bar club-filter-bar"
+      chips={chips}
+      footer={(close) => <PanelFoot reset={reset} show={panel.showClubs} active={active} close={close} />}
+    >
+      <FilterCard title={panel.club} wide>
+        <Field label={text.kind}>
+          <select value={fields.kind} onChange={(e) => set("kind", e.currentTarget.value as ClubKind)}>
+            <option value="all">{text.all}</option>
+            <option value="men">{text.men}</option>
+            <option value="women">{text.women}</option>
+          </select>
+        </Field>
+        <SuggestField
+          label={text.nation}
+          source="nations"
+          value={fields.nation}
+          onChange={(nation) => set("nation", nation)}
+        />
+        <Field label={text.league} title={text.leagueTitle}>
+          <select
+            className="league-select"
+            value={fields.league}
+            onChange={(e) => set("league", e.currentTarget.value)}
+          >
+            <option value="">{text.anyLeague}</option>
+            {pickedElsewhere && (
+              <option value={fields.league}>
+                {seen.current.has(picked) ? leagueOption(seen.current.get(picked) as League) : fields.league}
+              </option>
+            )}
+            {byNation(leagues).map((group) =>
+              group.nation === null ? (
+                group.leagues.map((league) => (
                   <option key={league.uid} value={String(league.uid)}>
                     {leagueOption(league)}
                   </option>
-                ))}
-              </optgroup>
-            ),
-          )}
-        </select>
-      </label>
-      <div className="filter-field" role="group" aria-labelledby={reputation} data-tip={text.reputationTitle}>
-        <span id={reputation}>{text.reputation}</span>
-        <input
-          type="number"
-          min={REPUTATION_RANGE.min}
-          max={REPUTATION_RANGE.max}
-          step={100}
-          placeholder={playerListText.filters.minPlaceholder}
-          aria-label={text.minReputation}
-          value={fields.minReputation}
-          onChange={(e) => set("minReputation", e.currentTarget.value)}
+                ))
+              ) : (
+                <optgroup key={group.nation} label={group.nation}>
+                  {group.leagues.map((league) => (
+                    <option key={league.uid} value={String(league.uid)}>
+                      {leagueOption(league)}
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+            )}
+          </select>
+        </Field>
+        <NumberRange
+          label={text.reputation}
+          title={text.reputationTitle}
+          min={{ value: fields.minReputation, onChange: (value) => set("minReputation", value) }}
+          max={{ value: fields.maxReputation, onChange: (value) => set("maxReputation", value) }}
+          bounds={[REPUTATION_RANGE.min, REPUTATION_RANGE.max]}
         />
-        <span aria-hidden="true">–</span>
-        <input
-          type="number"
-          min={REPUTATION_RANGE.min}
-          max={REPUTATION_RANGE.max}
-          step={100}
-          placeholder={playerListText.filters.maxPlaceholder}
-          aria-label={text.maxReputation}
-          value={fields.maxReputation}
-          onChange={(e) => set("maxReputation", e.currentTarget.value)}
-        />
-      </div>
+      </FilterCard>
     </FilterBar>
   );
 }

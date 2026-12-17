@@ -4,6 +4,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { playerListText } from "./labels";
 import { UNITS } from "./quickSearchParse";
+import { SuggestInput, type SuggestSource } from "./Suggest";
 
 const text = playerListText.filters;
 
@@ -133,7 +134,11 @@ export function readNames(value: string): { names: string[]; draft: string } {
 
 /** `value` without empty names, for a filter: "Indonesia, Brazil"; "" for none. */
 export const cleanNames = (value: string) =>
-  value.split(",").map((part) => part.trim()).filter(Boolean).join(", ");
+  value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(", ");
 
 interface NamesInputProps extends RangeEnd {
   label: string;
@@ -161,7 +166,12 @@ export function NamesInput({ label, placeholder, value, onChange, children }: Na
             <button
               type="button"
               aria-label={text.panel.remove(name)}
-              onClick={() => join(names.filter((_, at) => at !== index), draft)}
+              onClick={() =>
+                join(
+                  names.filter((_, at) => at !== index),
+                  draft,
+                )
+              }
             >
               ×
             </button>
@@ -209,5 +219,44 @@ export function Toggle(props: { label: string; value: boolean; onChange: (value:
       <input type="checkbox" checked={props.value} onChange={(e) => props.onChange(e.currentTarget.checked)} />
       <span>{props.label}</span>
     </label>
+  );
+}
+
+/** A name typed with the nations or the clubs of the game offered as it is. */
+export function SuggestField(props: {
+  label: string;
+  source: SuggestSource;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="filter-cell">
+      <span>{props.label}</span>
+      <SuggestInput label={props.label} source={props.source} value={props.value} onChange={props.onChange} />
+    </div>
+  );
+}
+
+/** The foot of a panel of cards: Reset all, and the button that closes the panel on the list it filtered. */
+export function PanelFoot({
+  reset,
+  show,
+  active,
+  close,
+}: {
+  reset: () => void;
+  show: string;
+  active: number;
+  close: () => void;
+}) {
+  return (
+    <>
+      <button type="button" disabled={active === 0} onClick={reset}>
+        {playerListText.filters.panel.reset}
+      </button>
+      <button type="button" className="filter-show" onClick={close}>
+        {show}
+      </button>
+    </>
   );
 }

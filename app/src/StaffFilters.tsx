@@ -1,21 +1,17 @@
 import type { ReactNode } from "react";
+import { Field, FilterCard, NumberRange, PanelFoot, SuggestField, Toggle } from "./FilterPanel";
 import { AttributeFilters, STAFF_ATTRIBUTES } from "./AttributeFilters";
 import {
-  AbilityRangeInputs,
-  AgeInputs,
   attributeChips,
-  CheckInput,
-  ContractEndInput,
   countPersonFilters,
   FilterBar,
-  GenderInput,
   NO_PERSON_FILTERS,
   personChips,
   readPersonFields,
-  ShowInput,
-  TextInput,
   toPersonFilter,
   type FilterChip,
+  type Gender,
+  type Only,
   type PersonFilterFields,
 } from "./FilterBar";
 import { JOB_FILTER_OPTIONS, playerListText, staffListText } from "./labels";
@@ -24,6 +20,7 @@ import type { KeptLists, StaffFilter } from "./types";
 
 const text = playerListText.filters;
 const staffText = staffListText.filters;
+const panel = text.panel;
 
 /** What the filter inputs of the staff list hold, as typed: an empty string, or `false`, is no filter. */
 export interface StaffFilterFields extends PersonFilterFields {
@@ -101,27 +98,26 @@ export function StaffFilterBar({ fields, onChange, active, genderKnown, actions 
   }
   chips.push(...attributeChips(fields.attributes, STAFF_ATTRIBUTES, (rows) => set("attributes", rows)));
 
+  const reset = () => onChange(NO_STAFF_FILTERS);
+  const end = (
+    key:
+      "minAge" | "maxAge" | "minCurrentAbility" | "maxCurrentAbility" | "minPotentialAbility" | "maxPotentialAbility",
+  ) => ({
+    value: fields[key],
+    onChange: (value: string) => set(key, value),
+  });
+
   return (
     <FilterBar
+      className="player-filter-bar"
       active={active}
-      onClear={() => onChange(NO_STAFF_FILTERS)}
+      onClear={reset}
       chips={chips}
       actions={actions}
-      more={
-        <>
-          {genderKnown && <GenderInput {...input("gender")} />}
-          <CheckInput label={staffText.unemployedOnly} {...input("unemployed")} />
-          <AttributeFilters
-            rows={fields.attributes}
-            choices={STAFF_ATTRIBUTES}
-            onChange={(rows) => set("attributes", rows)}
-          />
-        </>
-      }
+      footer={(close) => <PanelFoot reset={reset} show={panel.showStaff} active={active} close={close} />}
     >
-      <div className="filter-primary">
-        <label className="filter-field">
-          <span>{staffText.job}</span>
+      <FilterCard title={panel.staffRole}>
+        <Field label={staffText.job}>
           <select value={fields.job} onChange={(e) => set("job", e.currentTarget.value)}>
             <option value="">{staffText.anyJob}</option>
             {JOB_FILTER_OPTIONS.map(({ code, label }) => (
@@ -130,25 +126,67 @@ export function StaffFilterBar({ fields, onChange, active, genderKnown, actions 
               </option>
             ))}
           </select>
-        </label>
-        <AgeInputs min={input("minAge")} max={input("maxAge")} />
-        <AbilityRangeInputs
+        </Field>
+        <NumberRange label={text.age} min={end("minAge")} max={end("maxAge")} bounds={[0, 99]} />
+        {genderKnown && (
+          <Field label={text.gender}>
+            <select value={fields.gender} onChange={(e) => set("gender", e.currentTarget.value as Gender)}>
+              <option value="">{text.any}</option>
+              <option value="men">{text.men}</option>
+              <option value="women">{text.women}</option>
+            </select>
+          </Field>
+        )}
+        <Field label={text.show}>
+          <select value={fields.only} onChange={(e) => set("only", e.currentTarget.value as Only)}>
+            <option value="">{text.everyone}</option>
+            <option value="favourites">{text.favourites}</option>
+            <option value="recent">{text.recent}</option>
+          </select>
+        </Field>
+        <div className="filter-cell">
+          <span className="filter-boxes">
+            <Toggle label={staffText.unemployedOnly} {...input("unemployed")} />
+          </span>
+        </div>
+      </FilterCard>
+
+      <FilterCard title={panel.ability}>
+        <NumberRange
           label={text.currentAbility}
           title={text.currentAbilityTitle}
-          min={input("minCurrentAbility")}
-          max={input("maxCurrentAbility")}
+          min={end("minCurrentAbility")}
+          max={end("maxCurrentAbility")}
+          bounds={[1, 200]}
         />
-        <AbilityRangeInputs
+        <NumberRange
           label={text.potentialAbility}
           title={text.potentialAbilityTitle}
-          min={input("minPotentialAbility")}
-          max={input("maxPotentialAbility")}
+          min={end("minPotentialAbility")}
+          max={end("maxPotentialAbility")}
+          bounds={[1, 200]}
         />
-        <TextInput label={text.nation} suggest="nations" {...input("nation")} />
-        <TextInput label={text.club} suggest="clubs" {...input("club")} />
-        <ContractEndInput {...input("contractExpiresBy")} />
-        <ShowInput {...input("only")} />
-      </div>
+      </FilterCard>
+
+      <FilterCard title={panel.staffOrigin}>
+        <SuggestField label={text.nation} source="nations" {...input("nation")} />
+        <SuggestField label={text.club} source="clubs" {...input("club")} />
+        <Field label={text.contractEndsBy}>
+          <input
+            type="date"
+            value={fields.contractExpiresBy}
+            onChange={(e) => set("contractExpiresBy", e.currentTarget.value)}
+          />
+        </Field>
+      </FilterCard>
+
+      <FilterCard title={panel.staffAttributes} wide>
+        <AttributeFilters
+          rows={fields.attributes}
+          choices={STAFF_ATTRIBUTES}
+          onChange={(rows) => set("attributes", rows)}
+        />
+      </FilterCard>
     </FilterBar>
   );
 }
