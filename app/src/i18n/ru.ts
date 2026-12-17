@@ -3641,6 +3641,20 @@ export const ru: Strings = withEnglish({
       more: (count: number) => `и ещё ${format(count)}`,
       listed: (title: string, count: number) => `${title}: ${playerCount(count)}`,
       showAll: "Показать всех",
+      lowSharpness: "Слабая форма",
+      lowCohesion: "Низкая сыгранность",
+      lowTactics: "Слабое знание тактики",
+      growth: "Запас роста",
+      lowSharpnessHint: (below: string) => `Игроки с игровой формой ниже ${below}`,
+      lowCohesionHint: (below: string) => `Игроки со сыгранностью с клубом ниже ${below}`,
+      lowTacticsHint: (below: string) => `Игроки со знанием тактики ниже ${below}`,
+      unrestHint: "Игроки, которыми недовольны некоторые партнёры по команде",
+      growthHint: (points: number) => `Игроки, чей потенциал выше текущего уровня минимум на ${points}`,
+      none: "Никого",
+      choose: "Выбрать блоки",
+      chooseNote: "Отмеченный блок показан; стрелки меняют порядок.",
+      moveUp: (card: string) => `Поднять «${card}»`,
+      moveDown: (card: string) => `Опустить «${card}»`,
     },
   },
 
@@ -3656,6 +3670,12 @@ export const ru: Strings = withEnglish({
     link: "Что нового",
     command: "Что нового в этой версии",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1.",
+          text: "Обновление от 15 декабря распознаётся в Game Pass, Steam и на Mac, и всё работает в нём, как прежде.",
+        },
+      ],
       "0.6.0": [
         {
           title: "Быстрее и без зависаний.",

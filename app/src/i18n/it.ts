@@ -3778,6 +3778,20 @@ export const it: Strings = withEnglish({
       listed: (title: string, count: number) =>
         `${title}: ${count === 1 ? "1 giocatore" : `${format(count)} giocatori`}`,
       showAll: "Mostra tutti",
+      lowSharpness: "Forma bassa",
+      lowCohesion: "Affiatamento basso",
+      lowTactics: "Familiarità bassa",
+      growth: "Margine di crescita",
+      lowSharpnessHint: (below: string) => `Giocatori con la forma partita sotto ${below}`,
+      lowCohesionHint: (below: string) => `Giocatori con l'affiatamento con la società sotto ${below}`,
+      lowTacticsHint: (below: string) => `Giocatori con la familiarità tattica sotto ${below}`,
+      unrestHint: "Giocatori di cui alcuni compagni sono scontenti",
+      growthHint: (points: number) => `Giocatori con l'abilità potenziale almeno ${points} sopra quella attuale`,
+      none: "Nessuno",
+      choose: "Scegli le schede",
+      chooseNote: "Una scheda spuntata è mostrata; le frecce cambiano l'ordine.",
+      moveUp: (card: string) => `Sposta su ${card}`,
+      moveDown: (card: string) => `Sposta giù ${card}`,
     },
   },
 
@@ -3793,6 +3807,12 @@ export const it: Strings = withEnglish({
     link: "Novità",
     command: "Novità di questa versione",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1.",
+          text: "L'aggiornamento del 15 dicembre è riconosciuto su Game Pass, Steam e Mac, e tutto funziona come prima.",
+        },
+      ],
       "0.6.0": [
         {
           title: "Più veloce, e niente più blocchi.",

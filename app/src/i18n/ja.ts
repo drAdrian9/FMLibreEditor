@@ -3613,6 +3613,20 @@ export const ja: Strings = withEnglish({
       more: (count: number) => `ほか${format(count)}人`,
       listed: (title: string, count: number) => `${title}：${format(count)}人`,
       showAll: "すべて表示",
+      lowSharpness: "試合勘が低い",
+      lowCohesion: "連携が低い",
+      lowTactics: "戦術理解度が低い",
+      growth: "伸びしろ",
+      lowSharpnessHint: (below: string) => `試合勘が${below}未満の選手`,
+      lowCohesionHint: (below: string) => `クラブとの連携が${below}未満の選手`,
+      lowTacticsHint: (below: string) => `戦術理解度が${below}未満の選手`,
+      unrestHint: "チームメイトの一部が不満を持っている選手",
+      growthHint: (points: number) => `潜在能力が現在能力より${points}以上高い選手`,
+      none: "なし",
+      choose: "カードを選ぶ",
+      chooseNote: "チェックしたカードが表示され、矢印で順番を変えられます。",
+      moveUp: (card: string) => `${card}を上へ`,
+      moveDown: (card: string) => `${card}を下へ`,
     },
   },
 
@@ -3628,6 +3642,12 @@ export const ja: Strings = withEnglish({
     link: "新機能",
     command: "このバージョンの新機能",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1：",
+          text: "12 月 15 日のアップデートに Game Pass、Steam、Mac で対応し、すべてこれまでどおり動作します。",
+        },
+      ],
       "0.6.0": [
         {
           title: "より速く、もう固まりません：",

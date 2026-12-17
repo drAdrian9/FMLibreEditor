@@ -3646,6 +3646,20 @@ export const ko: Strings = withEnglish({
       more: (count: number) => `외 ${format(count)}명`,
       listed: (title: string, count: number) => `${title}: ${format(count)}명`,
       showAll: "모두 보기",
+      lowSharpness: "낮은 경기력",
+      lowCohesion: "낮은 결속력",
+      lowTactics: "낮은 전술 숙련도",
+      growth: "성장 여지",
+      lowSharpnessHint: (below: string) => `경기력이 ${below} 미만인 선수`,
+      lowCohesionHint: (below: string) => `구단과의 결속력이 ${below} 미만인 선수`,
+      lowTacticsHint: (below: string) => `전술 숙련도가 ${below} 미만인 선수`,
+      unrestHint: "일부 동료가 불만을 가진 선수",
+      growthHint: (points: number) => `잠재 능력이 현재 능력보다 ${points} 이상 높은 선수`,
+      none: "없음",
+      choose: "카드 선택",
+      chooseNote: "체크한 카드가 표시되고, 화살표로 순서를 바꿉니다.",
+      moveUp: (card: string) => `${card} 위로`,
+      moveDown: (card: string) => `${card} 아래로`,
     },
   },
 
@@ -3661,6 +3675,12 @@ export const ko: Strings = withEnglish({
     link: "새 기능",
     command: "이 버전의 새 기능",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1.",
+          text: "12월 15일 업데이트를 Game Pass, Steam, Mac에서 인식하며, 모든 기능이 이전처럼 작동합니다.",
+        },
+      ],
       "0.6.0": [
         {
           title: "더 빨라지고, 더 이상 멈추지 않습니다.",

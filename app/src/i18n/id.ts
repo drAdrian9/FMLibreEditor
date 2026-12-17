@@ -3601,6 +3601,21 @@ export const id: Strings = withEnglish({
       more: (count: number) => `dan ${format(count)} lainnya`,
       listed: (title: string, count: number) => `${title}: ${format(count)} pemain`,
       showAll: "Tampilkan semua",
+      lowSharpness: "Ketajaman rendah",
+      lowCohesion: "Kekompakan rendah",
+      lowTactics: "Pemahaman taktik rendah",
+      growth: "Ruang berkembang",
+      lowSharpnessHint: (below: string) => `Pemain dengan ketajaman bertanding di bawah ${below}`,
+      lowCohesionHint: (below: string) => `Pemain dengan kekompakan dengan klub di bawah ${below}`,
+      lowTacticsHint: (below: string) => `Pemain dengan pemahaman taktik di bawah ${below}`,
+      unrestHint: "Pemain yang membuat sebagian rekan setimnya tidak senang",
+      growthHint: (points: number) =>
+        `Pemain yang kemampuan potensialnya setidaknya ${points} di atas kemampuan saat ini`,
+      none: "Tidak ada",
+      choose: "Pilih kartu",
+      chooseNote: "Kartu yang dicentang ditampilkan; panah mengubah urutan.",
+      moveUp: (card: string) => `Naikkan ${card}`,
+      moveDown: (card: string) => `Turunkan ${card}`,
     },
   },
 
@@ -3616,6 +3631,12 @@ export const id: Strings = withEnglish({
     link: "Yang baru",
     command: "Yang baru di versi ini",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1.",
+          text: "Pembaruan 15 Desember dikenali di Game Pass, Steam, dan Mac, dan semuanya berjalan seperti sebelumnya.",
+        },
+      ],
       "0.6.0": [
         {
           title: "Lebih cepat, dan tidak macet lagi.",

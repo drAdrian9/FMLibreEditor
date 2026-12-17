@@ -4007,6 +4007,20 @@ export const zhCN: Strings = withEnglish({
       more: (count: number) => `另有 ${format(count)} 人`,
       listed: (title: string, count: number) => `${title}：${format(count)} 名球员`,
       showAll: "显示全部",
+      lowSharpness: "比赛状态不佳",
+      lowCohesion: "凝聚力低",
+      lowTactics: "战术熟悉度低",
+      growth: "成长空间",
+      lowSharpnessHint: (below: string) => `比赛状态低于 ${below} 的球员`,
+      lowCohesionHint: (below: string) => `与俱乐部的凝聚力低于 ${below} 的球员`,
+      lowTacticsHint: (below: string) => `战术熟悉度低于 ${below} 的球员`,
+      unrestHint: "部分队友对其不满的球员",
+      growthHint: (points: number) => `潜力比当前能力至少高 ${points} 的球员`,
+      none: "无",
+      choose: "选择卡片",
+      chooseNote: "勾选的卡片会显示，箭头可调整顺序。",
+      moveUp: (card: string) => `上移“${card}”`,
+      moveDown: (card: string) => `下移“${card}”`,
     },
   },
 
@@ -4022,6 +4036,12 @@ export const zhCN: Strings = withEnglish({
     link: "新功能",
     command: "此版本的新功能",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1：",
+          text: "已支持 Game Pass、Steam 和 Mac 上的 12 月 15 日更新，一切功能照常可用。",
+        },
+      ],
       "0.6.0": [
         {
           title: "更快，不再卡顿：",

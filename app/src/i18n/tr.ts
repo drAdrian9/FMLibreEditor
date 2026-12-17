@@ -4091,6 +4091,20 @@ export const tr: Strings = withEnglish({
       more: (count: number) => `ve ${format(count)} kişi daha`,
       listed: (title: string, count: number) => `${title}: ${format(count)} oyuncu`,
       showAll: "Tümünü göster",
+      lowSharpness: "Düşük maç kondisyonu",
+      lowCohesion: "Düşük uyum",
+      lowTactics: "Düşük taktik aşinalığı",
+      growth: "Gelişim payı",
+      lowSharpnessHint: (below: string) => `Maç kondisyonu ${below} değerinin altında olan oyuncular`,
+      lowCohesionHint: (below: string) => `Kulüple uyumu ${below} değerinin altında olan oyuncular`,
+      lowTacticsHint: (below: string) => `Taktik aşinalığı ${below} değerinin altında olan oyuncular`,
+      unrestHint: "Bazı takım arkadaşlarının memnun olmadığı oyuncular",
+      growthHint: (points: number) => `Potansiyel yeteneği mevcut yeteneğinden en az ${points} fazla olan oyuncular`,
+      none: "Yok",
+      choose: "Kartları seç",
+      chooseNote: "İşaretlediğin kart gösterilir; oklar sırayı değiştirir.",
+      moveUp: (card: string) => `${card} kartını yukarı taşı`,
+      moveDown: (card: string) => `${card} kartını aşağı taşı`,
     },
   },
 
@@ -4106,6 +4120,12 @@ export const tr: Strings = withEnglish({
     link: "Yenilikler",
     command: "Bu sürümdeki yenilikler",
     versions: {
+      "0.6.1": [
+        {
+          title: "FM 27.2.1.",
+          text: "15 Aralık güncellemesi Game Pass, Steam ve Mac'te tanınıyor; her şey onda da eskisi gibi çalışıyor.",
+        },
+      ],
       "0.6.0": [
         {
           title: "Daha hızlı, takılma yok.",
