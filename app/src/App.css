@@ -5116,6 +5116,34 @@ button.destroy[aria-disabled="true"]:hover {
   font-size: 13px;
 }
 
+.compare-add-mine {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+/* The picker of the user's own players: as wide as a name with its positions and ability. */
+.compare-add-mine-picker {
+  flex: 0 1 18rem;
+  min-width: 12rem;
+  font-size: 13px;
+}
+
+/* At the bottom of the list and of the dialog, the picker's choices open upwards, where there is room. */
+.compare-add-mine-picker .suggest-list {
+  top: auto;
+  bottom: calc(100% + 2px);
+  min-width: 20rem;
+}
+
+.compare-add-mine-picker .suggest-host {
+  display: block;
+}
+
+.modal-foot .compare-add-mine,
+.modal-foot .compare-add-mine-picker {
+  margin-right: auto;
+}
+
 .compare-clear {
   border-color: transparent;
   background: transparent;

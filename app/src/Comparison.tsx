@@ -2,8 +2,11 @@
 // tray under the player list with the players picked so far (see `useComparison`).
 
 import { useEffect, useRef, useState } from "react";
+import { call } from "./api";
 import { ComparisonDialog } from "./ComparisonDialog";
-import { comparisonText as text } from "./labels";
+import { comparisonText as text, positionLabel } from "./labels";
+import { Picker, type Suggestion } from "./Suggest";
+import type { PlayerSummary } from "./types";
 import { MAX_COMPARED, type ComparedPlayer, type Comparison } from "./useComparison";
 
 /**
@@ -41,8 +44,9 @@ const searchBoxOf = (tray: HTMLElement) => tray.closest(".players")?.querySelect
  */
 export function ComparisonTray({ comparison }: { comparison: Comparison }) {
   const { players, remove, clear } = comparison;
-  // The players the dialog shows: those of the moment it was opened. Null while it is closed.
-  const [opened, setOpened] = useState<readonly ComparedPlayer[] | null>(null);
+  // Whether the dialog is up: it shows the players picked, and follows one of the user's added to them there.
+  const [open, setOpen] = useState(false);
+  const opened = open ? players : null;
   const tray = useRef<HTMLElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
@@ -101,6 +105,7 @@ export function ComparisonTray({ comparison }: { comparison: Comparison }) {
             </li>
           ))}
         </ul>
+        <AddMyPlayer comparison={comparison} />
         <button type="button" className="compare-clear" onClick={clearAll}>
           {text.clear}
         </button>
@@ -110,12 +115,85 @@ export function ComparisonTray({ comparison }: { comparison: Comparison }) {
           type="button"
           className={players.length >= 2 ? "primary compare-open" : "compare-open"}
           aria-haspopup="dialog"
-          onClick={() => setOpened(players)}
+          onClick={() => setOpen(true)}
         >
           {text.open(players.length)}
         </button>
       </section>
-      {opened && <ComparisonDialog players={opened} onClose={() => setOpened(null)} />}
+      {opened && (
+        <ComparisonDialog
+          players={opened}
+          onClose={() => setOpen(false)}
+          extra={<AddMyPlayer comparison={comparison} />}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * A picker of the players of the club the user manages, the best first: one picked joins the comparison, so a player
+ * of another club can be set beside one's own without going to My club and back. Nothing while the comparison is full,
+ * or while the user runs no club.
+ */
+function AddMyPlayer({ comparison }: { comparison: Comparison }) {
+  const [mine, setMine] = useState<PlayerSummary[] | null>(null);
+  const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    call<PlayerSummary[]>("my_players").then(
+      (found) => alive && setMine(found),
+      () => alive && setMine([]),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (comparison.full || !mine || mine.length === 0) {
+    return null;
+  }
+  if (!picking) {
+    return (
+      <button type="button" className="compare-add-mine" title={text.addMineLabel} onClick={() => setPicking(true)}>
+        {text.addMine}
+      </button>
+    );
+  }
+  const options: Suggestion[] = mine
+    .filter((player) => !comparison.has(player.uid))
+    .map((player) => ({
+      value: String(player.uid),
+      label: player.name,
+      hint: [player.positions.map(positionLabel).join(", "), `CA ${player.currentAbility}`, player.age && `${player.age}`]
+        .filter(Boolean)
+        .join(" · "),
+    }));
+  return (
+    <span
+      className="compare-add-mine-picker"
+      // Focus gone elsewhere without a pick: back to the button.
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setPicking(false);
+        }
+      }}
+    >
+      <Picker
+        label={text.addMineLabel}
+        value=""
+        options={options}
+        placeholder={text.addMinePlaceholder}
+        autoFocus
+        onChange={(value) => {
+          const player = mine.find((one) => String(one.uid) === value);
+          if (player) {
+            comparison.toggle({ uid: player.uid, name: player.name });
+          }
+          setPicking(false);
+        }}
+      />
+    </span>
   );
 }

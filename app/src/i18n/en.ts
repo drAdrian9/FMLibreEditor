@@ -2944,6 +2944,10 @@ export const en = {
     clear: "Clear",
     /** The button that opens the dialog; `count` is how many players are picked. */
     open: (count: number) => `Compare (${count})`,
+    /** The picker of the players of the club the user manages, in the tray and the dialog. */
+    addMine: "+ My player",
+    addMineLabel: "Add one of my players",
+    addMinePlaceholder: "Search my squad…",
 
     // The dialog
     title: "Comparison",

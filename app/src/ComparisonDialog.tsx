@@ -71,10 +71,12 @@ interface ComparisonDialogProps {
   /** The players as they were when the dialog was opened: the list cannot change while it is up. */
   players: readonly ComparedPlayer[];
   onClose: () => void;
+  /** More in the foot of the dialog, before Close: e.g. the picker that adds one of the user's players. */
+  extra?: ReactNode;
 }
 
 /** The dialog: the players side by side in a table, or a note that it takes two players at least. */
-export function ComparisonDialog({ players, onClose }: ComparisonDialogProps) {
+export function ComparisonDialog({ players, onClose, extra }: ComparisonDialogProps) {
   const titleId = useId();
   const noteId = useId();
   const dialog = useRef<HTMLDivElement>(null);
@@ -135,6 +137,7 @@ export function ComparisonDialog({ players, onClose }: ComparisonDialogProps) {
         </div>
 
         <footer className="modal-foot">
+          {extra}
           <button type="button" className="compare-close" onClick={onClose}>
             {text.close}
           </button>

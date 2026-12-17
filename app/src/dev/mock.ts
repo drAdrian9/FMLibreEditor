@@ -7055,6 +7055,10 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "human_club_nation":
       // The fixture clubs are made up: no country, so the currency stays as chosen.
       return null as T;
+    case "my_players": {
+      const human = staff.find((s) => s.isHuman)?.clubUid;
+      return players.filter((p) => human != null && p.clubUid === human).sort((a, b) => b.currentAbility - a.currentAbility) as T;
+    }
     case "human_clubs": {
       const human = staff.find((s) => s.isHuman)?.clubUid;
       return (human == null ? [] : [human]) as T;

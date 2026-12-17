@@ -2197,6 +2197,9 @@ export const id: Strings = withEnglish({
     compare: "Bandingkan",
     add: "Tambahkan ke perbandingan",
     remove: "Hapus dari perbandingan",
+    addMine: "+ Pemainku",
+    addMineLabel: "Tambah pemain dari klubku",
+    addMinePlaceholder: "Cari di skuadku…",
     full: (max: number) => `Perbandingan menampung paling banyak ${max} pemain. Hapus satu untuk menambahkan pemain ini.`,
 
     trayLabel: "Pemain yang dibandingkan",

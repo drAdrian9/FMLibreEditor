@@ -7062,6 +7062,21 @@ fn human_club_nation(state: State<'_, AppState>) -> Result<Option<String>, Failu
     Ok(nation.and_then(|nation| squad.iter().find(|p| p.nation_uid == Some(nation))?.nation.clone()))
 }
 
+/// The players of the clubs human managers run, the best first: what the comparison offers to add beside the others.
+#[tauri::command(async)]
+fn my_players(state: State<'_, AppState>) -> Result<Vec<PlayerSummary>, Failure> {
+    let guard = state.lock()?;
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let mut players: Vec<PlayerSummary> = connection
+        .players
+        .iter()
+        .filter(|p| p.club_uid.is_some_and(|club| connection.human_clubs.contains(&club)))
+        .cloned()
+        .collect();
+    players.sort_by_key(|p| std::cmp::Reverse(p.current_ability));
+    Ok(players)
+}
+
 /// The clubs human managers run in this save, for the advice's choice of club.
 #[tauri::command(async)]
 fn human_clubs(state: State<'_, AppState>) -> Result<Vec<u32>, Failure> {
@@ -9995,6 +10010,7 @@ pub fn run() {
             birth_cities,
             club_advice,
             human_clubs,
+            my_players,
             human_club_nation,
             set_captain,
             team_action,
