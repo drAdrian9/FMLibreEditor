@@ -11766,3 +11766,20 @@ kbd {
   background: transparent;
   color: var(--text);
 }
+
+/* Under the fee of an arranged transfer: the buying club's transfer window, and the box that waits for it. */
+.move-window {
+  margin-top: 8px;
+}
+
+.move-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.move-check input {
+  margin-top: 2px;
+}

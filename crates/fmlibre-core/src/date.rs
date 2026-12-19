@@ -89,7 +89,7 @@ pub(crate) fn is_leap(year: u16) -> bool {
 }
 
 /// Days in `month` (1–12) of `year`.
-fn month_length(year: u16, month: u8) -> u16 {
+pub(crate) fn month_length(year: u16, month: u8) -> u16 {
     if month == 2 && is_leap(year) { 29 } else { MONTH_LENGTHS[usize::from(month - 1)] }
 }
 

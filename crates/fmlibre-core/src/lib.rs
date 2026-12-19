@@ -71,6 +71,7 @@ mod timeline;
 mod transfer;
 mod tree;
 mod unity;
+mod windows;
 mod youth_intake;
 
 pub use advice::{
@@ -204,4 +205,5 @@ pub use timeline::{
 };
 pub use transfer::{Amounts, ClubMoney, ClubMove, FeePlan, MAX_FEE, MoveError, MovePlan, MoveTerms, Paid, RoomMaker};
 pub use tree::Tree;
+pub use windows::{RawEntry, RawWindows, WindowState};
 pub use youth_intake::{City, INTAKE_AGE, Intake, IntakePlayer, IntakeTeam, MADE_BY_GAME, YouthIntakes};

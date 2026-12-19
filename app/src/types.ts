@@ -2766,3 +2766,9 @@ export interface PlayerSeason {
   lines: SeasonLine[];
   comparison: SeasonComparison | null;
 }
+
+/** Where a club's transfer windows stand in the game today (`transfer_window`). */
+export type WindowState =
+  | { state: "open"; until: FmDate }
+  | { state: "closed"; opens: FmDate }
+  | { state: "unknown" };

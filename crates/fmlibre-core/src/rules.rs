@@ -594,7 +594,7 @@ fn sources_of(listed: &[Listed], recorded: &[Recorded], year: i32) -> Vec<Option
 
 /// The year the season `today` falls in began in, for a nation whose seasons turn on `turn` (month, day): rules good
 /// from a year are good from the season that begins in it.
-fn season_year(today: FmDate, turn: Option<(u8, u8)>) -> i32 {
+pub(crate) fn season_year(today: FmDate, turn: Option<(u8, u8)>) -> i32 {
     let year = i32::from(today.year);
     let Some(turn) = turn else {
         return year;

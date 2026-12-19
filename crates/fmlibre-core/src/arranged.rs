@@ -258,7 +258,10 @@ fn agreed_offer(t: &TransfersLayout, template: &[u8], agreed: Agreed, fee: u32, 
         put(at, &UNSET_DATE);
     }
     put(t.offer_made, &date(agreed.today));
-    put(t.offer_lapses, &date(agreed.today.plus_days(OFFER_STANDS)));
+    // An offer for a later day stands until after it, as one for the next day stands its usual time.
+    let usual = agreed.today.plus_days(OFFER_STANDS);
+    let lapses = if agreed.move_day < usual { usual } else { agreed.move_day.plus_days(OFFER_STANDS) };
+    put(t.offer_lapses, &date(lapses));
     put(t.offer_move_day, &date(agreed.move_day));
     put(t.offer_state, &[AGREED]);
     put(t.offer_kind, &[kind]);
@@ -591,8 +594,9 @@ impl Session {
         fee: i64,
         shares: TransferShares,
         human_clubs: &[u32],
+        on: Option<FmDate>,
     ) -> Result<ArrangedPlan, MoveError> {
-        self.plan_arranged(player, club, Deal::Transfer { terms, fee, shares }, human_clubs)
+        self.plan_arranged(player, club, Deal::Transfer { terms, fee, shares }, human_clubs, on)
     }
 
     /// Works out arranging the loan of `player` to the senior team of `club` from the next day, on the terms `loan` (see
@@ -605,7 +609,7 @@ impl Session {
         loan: LoanDeal,
         human_clubs: &[u32],
     ) -> Result<ArrangedPlan, MoveError> {
-        self.plan_arranged(player, club, Deal::Loan(loan), human_clubs)
+        self.plan_arranged(player, club, Deal::Loan(loan), human_clubs, None)
     }
 
     /// The last day of a loan of `player` agreed now until the end of the season (see [`season_loan_end`]).
@@ -630,6 +634,7 @@ impl Session {
         club: &ClubSummary,
         deal: Deal,
         human_clubs: &[u32],
+        on: Option<FmDate>,
     ) -> Result<ArrangedPlan, MoveError> {
         let t = self.transfers_layout()?;
         let loan_layouts = match deal {
@@ -641,7 +646,8 @@ impl Session {
             return Err(MoveError::NoPool);
         };
         let today = self.game_date().ok_or(MoveError::NoDate)?;
-        let move_day = today.plus_days(1);
+        // The next day, or a later one asked for: the day the buying club's transfer window opens.
+        let move_day = on.filter(|&day| day > today).unwrap_or_else(|| today.plus_days(1));
         match deal {
             Deal::Transfer { terms, fee, shares } => {
                 // An offer with both makes the game keep, and pay, the share of the profit alone: on Game Pass
@@ -665,7 +671,7 @@ impl Session {
                 if !(0..=MAX_FEE).contains(&fee) {
                     return Err(MoveError::OutOfRange { field: "fee", value: fee, min: 0, max: MAX_FEE });
                 }
-                self.check_terms(terms, Some(today))?;
+                self.check_terms(terms, Some(move_day))?;
             }
             Deal::Loan(loan) => check_loan(&loan)?,
         }
@@ -1199,6 +1205,20 @@ mod tests {
             today,
             move_day: today.plus_days(1),
         }
+    }
+
+    #[test]
+    fn an_offer_for_a_later_day_stands_until_after_it() {
+        let t = layout();
+        let template = vec![0xAA; t.offer_size as usize];
+        let today = FmDate::from_number(20330105).expect("a date");
+        let window = FmDate::from_number(20330301).expect("a date");
+        let offer = offer_bytes(&t, &template, Agreed { move_day: window, ..agreed(today) }, 0);
+        let half = |at: u64| u32::from_le_bytes(offer[at as usize..at as usize + 4].try_into().expect("4 bytes"));
+        let day =
+            |at: u64| FmDate::from_raw((half(at) & 0xFFFF) as u16, (half(at) >> 16) as u16).map(FmDate::to_number);
+        assert_eq!(day(t.offer_move_day), Some(20330301));
+        assert_eq!(day(t.offer_lapses), Some(20330331));
     }
 
     #[test]

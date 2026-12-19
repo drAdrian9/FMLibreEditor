@@ -3202,10 +3202,12 @@ impl Connection {
         terms: MoveTerms,
         fee: i64,
         shares: TransferShares,
+        on: Option<i64>,
     ) -> Result<ArrangedPlan, Failure> {
         let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
         let to = self.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
-        Ok(self.session.plan_arranged_transfer(player, to, terms, fee, shares, &self.human_clubs)?)
+        let on = on.and_then(FmDate::from_number);
+        Ok(self.session.plan_arranged_transfer(player, to, terms, fee, shares, &self.human_clubs, on)?)
     }
 
     /// Works out arranging the loan of the player `uid` to the club `club` from the next day, on the terms `loan`, for
@@ -7917,13 +7919,20 @@ async fn plan_arranged_transfer(
     fee: Option<i64>,
     sell_on: Option<u8>,
     profit_share: Option<u8>,
+    move_day: Option<i64>,
 ) -> Result<ArrangedPreview, Failure> {
     tauri::async_runtime::spawn_blocking(move || -> Result<ArrangedPreview, Failure> {
         let state = app.state::<AppState>();
         let guard = state.lock()?;
         let connection = guard.as_ref().ok_or_else(not_connected)?;
-        let plan =
-            connection.plan_arranged(uid, club, terms, fee.unwrap_or(0), TransferShares { sell_on, profit_share })?;
+        let plan = connection.plan_arranged(
+            uid,
+            club,
+            terms,
+            fee.unwrap_or(0),
+            TransferShares { sell_on, profit_share },
+            move_day,
+        )?;
         let name = |uid: u32| ClubName { uid, name: connection.club_name(uid) };
         Ok(ArrangedPreview {
             from: name(plan.from_club),
@@ -7950,15 +7959,39 @@ async fn arrange_transfer(
     fee: Option<i64>,
     sell_on: Option<u8>,
     profit_share: Option<u8>,
+    move_day: Option<i64>,
 ) -> Result<LoggedChange, Failure> {
     tauri::async_runtime::spawn_blocking(move || -> Result<LoggedChange, Failure> {
         let state = app.state::<AppState>();
         let mut guard = state.lock()?;
         let connection = guard.as_mut().ok_or_else(not_connected)?;
-        let plan =
-            connection.plan_arranged(uid, club, terms, fee.unwrap_or(0), TransferShares { sell_on, profit_share })?;
+        let plan = connection.plan_arranged(
+            uid,
+            club,
+            terms,
+            fee.unwrap_or(0),
+            TransferShares { sell_on, profit_share },
+            move_day,
+        )?;
         let done = connection.session.apply_arranged_transfer(&plan)?;
         Ok(connection.log_arranged(done, &plan))
+    })
+    .await?
+}
+
+/// Where the transfer windows of the league of the club `club` stand in the game today: open until a day, closed
+/// until the day the next opens, or unknown. Takes a second or two: the move dialog asks once for a club.
+#[tauri::command]
+async fn transfer_window(app: tauri::AppHandle, club: u32) -> Result<fmlibre_core::WindowState, Failure> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<fmlibre_core::WindowState, Failure> {
+        let state = app.state::<AppState>();
+        let guard = state.lock()?;
+        let connection = guard.as_ref().ok_or_else(not_connected)?;
+        let to = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
+        let Some(league) = to.league_uid else {
+            return Ok(fmlibre_core::WindowState::Unknown);
+        };
+        Ok(connection.session.transfer_window(league, to.women)?)
     })
     .await?
 }
@@ -9955,6 +9988,7 @@ pub fn run() {
             room_makers,
             move_player,
             plan_arranged_transfer,
+            transfer_window,
             arrange_transfer,
             season_loan_end,
             plan_arranged_loan,
