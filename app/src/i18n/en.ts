@@ -3009,11 +3009,6 @@ export const en = {
     arrangeChecking: "Checking the transfer… the first time, finding the game's transfers takes a few seconds.",
     /** The day the game makes the move, in the plan. */
     movesOn: (date: string) => `The game makes the move on ${date}`,
-    /** The buying club's transfer window, under the fee of an arranged transfer. */
-    windowChecking: "Checking the buying club's transfer window…",
-    windowOpen: (date: string) => `The buying club's transfer window is open until ${date}: the move is made the next day.`,
-    windowWait: (date: string) => `Wait for the buying club's transfer window: the move is made when it opens, on ${date}`,
-    windowUnknown: "The buying club's transfer window could not be read: the move is made the next day.",
     /**
      * A share of his next sale for the club he leaves (the game's own words), its hover note, the line the plan shows
      * for it, and the note under a percentage out of range.

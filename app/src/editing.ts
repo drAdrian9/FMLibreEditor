@@ -59,7 +59,6 @@ import type {
   Template,
   TemplatePlan,
   TieKind,
-  WindowState,
 } from "./types";
 
 /** The career's favourites and the profiles it opened last; empty lists for a save with no human manager. */
@@ -591,19 +590,16 @@ export const movePlayer = (uid: number, club: number, terms: MoveTerms, fee?: nu
  * `fee` pounds, on `terms`, and says what it would be. Nothing is written; when it cannot, the error says why. The
  * first time it looks for the game's transfers, which takes a few seconds.
  */
-export const planArrangedTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number, moveDay?: number) =>
-  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, terms, fee, sellOn, profitShare, moveDay });
-
-/** Where the transfer windows of the league of the club `club` stand in the game today. */
-export const transferWindow = (club: number) => call<WindowState>("transfer_window", { club });
+export const planArrangedTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number) =>
+  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, terms, fee, sellOn, profitShare });
 
 /**
  * Arranges the transfer for the game to make the next day: on that day the game moves him, writes the move into his
  * history (the season's row with his old club kept, the fee with the new one) and pays the fee. Logged as a change of
  * his club with `moved.arranged`; one undo takes it back until the day.
  */
-export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number, moveDay?: number) =>
-  call<LoggedChange>("arrange_transfer", { uid, club, terms, fee, sellOn, profitShare, moveDay });
+export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number) =>
+  call<LoggedChange>("arrange_transfer", { uid, club, terms, fee, sellOn, profitShare });
 
 /**
  * The last day of a loan of the player `uid` agreed now until the end of the season, as a number like 20280629: 29

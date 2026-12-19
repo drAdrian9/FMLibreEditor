@@ -407,9 +407,6 @@ enum Command {
         /// Only work it out and say what it would be (or why the editor refuses it): nothing is written.
         #[arg(long)]
         plan: bool,
-        /// The day of the move as YYYY-MM-DD, e.g. when the buying club's window opens; the next day otherwise.
-        #[arg(long)]
-        on: Option<String>,
         /// Take it back afterwards and check it.
         #[arg(long)]
         restore: bool,
@@ -546,8 +543,6 @@ enum Command {
         #[arg(long, default_value_t = 0, requires = "restore")]
         hold: u64,
     },
-    /// Show the transfer windows of the nation of competition UID, raw, as its rules record holds them.
-    Windows { uid: u32 },
     /// Show the rules competitions register their squads under (how many foreign players, goalkeepers, players in
     /// all), this season's and next season's, optionally only for the competitions matching TEXT. With --current or
     /// --next, change a rule of the one competition TEXT names in the running game: in the list the game counts squads
@@ -1720,9 +1715,8 @@ fn run(cli: Cli) -> Result<()> {
             println!("{}: {} -> {}; nothing written\n{plan:#x?}", team.name, name(plan.old), name(plan.new));
             Ok(())
         }
-        Command::Arrange { uid, club, fee, sell_on, profit_share, wage, expires, plan, on, restore, hold } => {
+        Command::Arrange { uid, club, fee, sell_on, profit_share, wage, expires, plan, restore, hold } => {
             let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
-            let on = on.as_deref().map(parse_iso_date).transpose()?;
             let session = connect(process, ArraySource::ProfileFirst)?;
             arrange_transfer(
                 &session,
@@ -1732,7 +1726,6 @@ fn run(cli: Cli) -> Result<()> {
                 fee,
                 TransferShares { sell_on, profit_share },
                 plan,
-                on,
                 restore.then_some(hold),
             )
         }
@@ -1774,12 +1767,6 @@ fn run(cli: Cli) -> Result<()> {
             let settings = settings.as_deref().map(parse_hex).transpose()?;
             let session = connect(process, ArraySource::ProfileFirst)?;
             prizes(&session, text.as_deref(), settings, &amounts, all, restore.then_some(hold))
-        }
-        Command::Windows { uid } => {
-            let session = connect(process, ArraySource::ProfileFirst)?;
-            let found = session.raw_transfer_windows(uid)?;
-            println!("{}", serde_json::to_string_pretty(&found)?);
-            Ok(())
         }
         Command::Rules { text, current, next, all, places, sources, list_only, restore, hold } => {
             let pairs = |season: Season, pairs: Option<Vec<i32>>| -> Vec<(Season, i32, i32)> {
@@ -5731,7 +5718,6 @@ fn arrange_transfer(
     fee: i64,
     shares: TransferShares,
     plan_only: bool,
-    on: Option<FmDate>,
     restore_after: Option<u64>,
 ) -> Result<()> {
     let players = PlayerIndex::new(session.players()?);
@@ -5740,7 +5726,7 @@ fn arrange_transfer(
     let to = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
     let human: Vec<u32> = session.staff()?.iter().filter(|s| s.is_human).filter_map(|s| s.club_uid).collect();
     let started = std::time::Instant::now();
-    let plan = session.plan_arranged_transfer(player, to, terms, fee, shares, &human, on)?;
+    let plan = session.plan_arranged_transfer(player, to, terms, fee, shares, &human)?;
     let from = clubs.get(plan.from_club).map_or("?", |club| club.name.as_str());
     println!(
         "{} (UID {uid}): {from} -> {}, fee £{}, offer {}, moves on {} (planned in {:.1} s)",

@@ -37,7 +37,6 @@ import {
   offeredStaffJobs,
   planArrangedLoan,
   planArrangedTransfer,
-  transferWindow,
   planClubMove,
   planClubSwap,
   planStaffMove,
@@ -86,7 +85,6 @@ import type {
   PlayerPage,
   PlayerSummary,
   RoomMaker,
-  WindowState,
 } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
@@ -255,8 +253,7 @@ const arrangeKey = (
   fee: number | undefined,
   sellOn: number | undefined,
   profitShare: number | undefined,
-  moveDay?: number,
-) => `arrange:${planKey(club, terms, fee, undefined)}:${sellOn ?? ""}:${profitShare ?? ""}:${moveDay ?? ""}`;
+) => `arrange:${planKey(club, terms, fee, undefined)}:${sellOn ?? ""}:${profitShare ?? ""}`;
 
 /** The same for an arranged loan: the club and the loan's terms, under a prefix of its own. */
 const loanKey = (club: number, loan: LoanRequest) =>
@@ -578,10 +575,6 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const [monthlyText, setMonthlyText] = useState("");
   const [optionText, setOptionText] = useState("");
   const [planned, setPlanned] = useState<Planned | null>(null);
-  // Where the picked club's transfer windows stand, for an arranged transfer; and whether the move waits for the next
-  // one to open when none is open now.
-  const [windowRead, setWindowRead] = useState<{ club: number; state: WindowState } | null>(null);
-  const [waitForWindow, setWaitForWindow] = useState(true);
   // How often the plan was asked again with nothing changed: after a move the game refused.
   const [replans, setReplans] = useState(0);
   const [moving, setMoving] = useState(false);
@@ -652,8 +645,6 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
 
   const swap = mode === "swap";
   const arrange = mode === "arrange";
-  const windowState = arrange && club !== null && windowRead?.club === club.uid ? windowRead.state : null;
-  const moveDay = waitForWindow && windowState?.state === "closed" ? numberFromDate(windowState.opens) : undefined;
   const loanMode = mode === "loan";
 
   // The loan's inputs, judged: the request to send, or null while one cannot be sent.
@@ -738,7 +729,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
         loanMode
           ? arrangeLoan(player.uid, club.uid, loanRequest as LoanRequest)
           : arrange
-            ? arrangeTransfer(player.uid, club.uid, terms, fee, sellOn, profitShare, moveDay)
+            ? arrangeTransfer(player.uid, club.uid, terms, fee, sellOn, profitShare)
             : staff
               ? moveStaff(player.uid, club.uid, askedJob, staffTerms, askedTeam)
               : movePlayer(player.uid, club.uid, terms, fee, release));
@@ -841,11 +832,11 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
     const asked = termsOf(wage, expires);
     const answer = (result: Planned["outcome"]) => {
       if (!cancelled) {
-        setPlanned({ key: arrangeKey(club.uid, asked, fee, sellOn, profitShare, moveDay), outcome: result });
+        setPlanned({ key: arrangeKey(club.uid, asked, fee, sellOn, profitShare), outcome: result });
       }
     };
     const timer = setTimeout(() => {
-      planArrangedTransfer(player.uid, club.uid, asked, fee, sellOn, profitShare, moveDay).then(
+      planArrangedTransfer(player.uid, club.uid, asked, fee, sellOn, profitShare).then(
         (made) => answer({ arranged: made }),
         (e) => answer({ error: describeError(e) }),
       );
@@ -854,23 +845,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [arrange, player.uid, club, valid, wage, expires, fee, sellOn, profitShare, moveDay, replans]);
-
-  // The picked club's transfer windows: asked once for each club an arranged transfer is planned to.
-  const windowClub = arrange ? (club?.uid ?? null) : null;
-  useEffect(() => {
-    if (windowClub === null) {
-      return;
-    }
-    let cancelled = false;
-    transferWindow(windowClub).then(
-      (state) => !cancelled && setWindowRead({ club: windowClub, state }),
-      () => !cancelled && setWindowRead({ club: windowClub, state: { state: "unknown" } }),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [windowClub]);
+  }, [arrange, player.uid, club, valid, wage, expires, fee, sellOn, profitShare, replans]);
 
   // The teams of the club picked, for one signed: read again for each club, the senior team picked again meanwhile.
   const pickedClub = club?.uid ?? null;
@@ -1483,27 +1458,6 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                         </div>
                       );
                     })}
-                  </div>
-                )}
-                {arrange && club !== null && (
-                  <div className="move-window" role="status">
-                    {windowState === null ? (
-                      <p className="move-note">{text.windowChecking}</p>
-                    ) : windowState.state === "open" ? (
-                      <p className="move-note">{text.windowOpen(formatDate(windowState.until))}</p>
-                    ) : windowState.state === "closed" ? (
-                      <label className="move-check">
-                        <input
-                          type="checkbox"
-                          checked={waitForWindow}
-                          disabled={moving}
-                          onChange={(e) => setWaitForWindow(e.currentTarget.checked)}
-                        />
-                        <span>{text.windowWait(formatDate(windowState.opens))}</span>
-                      </label>
-                    ) : (
-                      <p className="move-note">{text.windowUnknown}</p>
-                    )}
                   </div>
                 )}
               </div>
